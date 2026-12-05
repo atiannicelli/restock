@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: usda-fooddata-central
+title: USDA FoodData Central
+summary: 'Nutrient data for foods from the USDA: calories, vitamins and minerals for raw, prepared and branded foods.'
+category: food-agriculture
+tags:
+- nutrition
+phase: '2'
+languages:
+- en
+homepage: https://fdc.nal.usda.gov/
+publisher: US Department of Agriculture
+source:
+  adapter: http-index
+  config:
+    index_url: https://fdc.nal.usda.gov/download-datasets/
+    format: html
+    link_pattern: /fdc-datasets/FoodData_Central_foundation_food_csv_(?P<version>\d{4}-\d{2}-\d{2})\.zip$
+    select: newest
+    checksum:
+      kind: none
+    unpack: zip
+variants:
+- id: foundation
+  title: Foundation foods
+  tier: essential
+  approx_bytes: 1100000
+- id: full
+  title: All data types, including branded foods
+  tier: comprehensive
+  approx_bytes: 484700000
+  source:
+    link_pattern: /fdc-datasets/FoodData_Central_csv_(?P<version>\d{4}-\d{2}-\d{2})\.zip$
+default_variant: foundation
+licence:
+  spdx: CC0-1.0
+  name: Creative Commons Zero 1.0 (public domain dedication)
+  url: https://creativecommons.org/publicdomain/zero/1.0/
+attribution: USDA Agricultural Research Service, FoodData Central.
+size:
+  resolver: http-head
+  accuracy: exact
+  stored_ratio: 6
+  work_ratio: 0
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: files
+  section: files
+storage:
+  dir: files
+notes: The index links are relative; the adapter resolves them against index_url before matching.

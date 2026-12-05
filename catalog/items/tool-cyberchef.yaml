@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: tool-cyberchef
+title: CyberChef
+summary: GCHQ's browser-based toolkit for encoding, decoding, hashing and analysing data, served offline.
+category: computing
+tags:
+- tools
+- encoding
+phase: '2'
+languages:
+- en
+homepage: https://gchq.github.io/CyberChef/
+publisher: GCHQ
+source:
+  adapter: github-release
+  config:
+    repo: gchq/CyberChef
+    assets:
+    - ^CyberChef_v?[0-9.]+\.zip$
+    checksum:
+      kind: none
+    unpack: zip
+variants:
+- id: web
+  title: Static web app
+  tier: standard
+  approx_bytes: 83427608
+default_variant: web
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://www.apache.org/licenses/LICENSE-2.0
+attribution: GCHQ, Apache 2.0.
+size:
+  resolver: github-asset
+  accuracy: exact
+  stored_ratio: 1.5
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: tools
+  section: tools
+storage:
+  dir: tools

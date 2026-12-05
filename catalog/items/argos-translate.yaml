@@ -1,0 +1,76 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: argos-translate
+title: Argos Translate language packs
+summary: Offline machine translation models between English and about 50 other languages.
+category: language
+tags:
+- translation
+phase: '2'
+languages:
+- mul
+homepage: https://www.argosopentech.com/
+publisher: Argos Open Technologies
+source:
+  adapter: http-index
+  config:
+    index_url: https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json
+    format: json
+    items_path: $[*]
+    url_field: links[0]
+    version_field: package_version
+    key_field: code
+    select: all
+    include:
+    - translate-en_es
+    - translate-es_en
+    checksum:
+      kind: none
+variants:
+- id: spanish
+  title: English and Spanish
+  tier: essential
+  approx_bytes: 372700000
+- id: major
+  title: English with Spanish, French, Chinese and Arabic
+  tier: standard
+  approx_bytes: 820400000
+  source:
+    include:
+    - translate-en_es
+    - translate-es_en
+    - translate-en_fr
+    - translate-fr_en
+    - translate-en_zh
+    - translate-zh_en
+    - translate-en_ar
+    - translate-ar_en
+- id: all
+  title: Every language pair
+  tier: comprehensive
+  approx_bytes: 9000000000
+  approx_note: About 100 packages of 60 to 290 MB.
+  source:
+    include: null
+default_variant: major
+licence:
+  spdx: LicenseRef-Argos-Packages
+  name: Varies by package (mostly CC BY or CC BY-SA)
+  url: https://github.com/argosopentech/argospm-index
+  varies: true
+  review: true
+attribution: Argos Translate and the corpora credited in each package.
+size:
+  resolver: http-head
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: tools
+  section: tools
+storage:
+  dir: tools
+requires:
+- runtime-python
+- runtime-uv

@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: cdc-travelers-health
+title: CDC Travelers' Health
+summary: CDC guidance on infectious diseases, vaccines and staying healthy while travelling.
+category: medical
+tags:
+- medicine
+- public-health
+phase: mvp
+languages:
+- en
+homepage: https://wwwnc.cdc.gov/travel
+publisher: US Centers for Disease Control and Prevention
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wwwnc.cdc.gov_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 178327552
+default_variant: all
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://www.usa.gov/government-copyright
+attribution: US Centers for Disease Control and Prevention. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

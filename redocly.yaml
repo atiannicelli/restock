@@ -1,0 +1,16 @@
+extends:
+  - recommended
+
+apis:
+  admin:
+    root: api/admin.openapi.yaml
+  portal:
+    root: api/portal.openapi.yaml
+
+rules:
+  # The admin API is served over a Unix socket with Host: localhost.
+  no-server-example.com: off
+  # Read-only endpoints without parameters have no meaningful 4xx response.
+  operation-4xx-response: off
+  # catalog/schema.json uses if/then to require properties defined in sibling branches.
+  no-required-schema-properties-undefined: off

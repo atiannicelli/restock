@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: app-kiwix-android
+title: Kiwix for Android
+summary: The Kiwix reader for Android, so phones can carry their own copy of a library.
+category: apps
+tags:
+- android
+- reader
+phase: '2'
+languages:
+- mul
+homepage: https://kiwix.org/
+publisher: Kiwix
+source:
+  adapter: http-index
+  config:
+    index_url: https://download.kiwix.org/release/kiwix-android/
+    format: html
+    link_pattern: org\.kiwix\.kiwixmobile\.standalone-(?P<version>\d+(\.\d+)+)\.apk$
+    select: newest
+    checksum:
+      kind: sidecar
+      algorithm: sha256
+      url_suffix: .sha256
+variants:
+- id: android
+  title: Android (APK)
+  tier: standard
+  approx_bytes: 30000000
+default_variant: android
+licence:
+  spdx: GPL-3.0-or-later
+  name: GNU General Public License v3.0 or later
+  url: https://github.com/kiwix/kiwix-android/blob/main/LICENSE
+attribution: Kiwix, GPL 3.0.
+size:
+  resolver: http-head
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: apps
+  section: apps
+storage:
+  dir: apps
+notes: download.kiwix.org redirects to a mirror; follow redirects for HEAD and download.

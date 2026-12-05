@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: stackexchange-computing
+title: Computing Q&A (Stack Exchange)
+summary: Questions and answers on Linux, Raspberry Pi, Arduino, Ubuntu and everyday computer problems.
+category: computing
+tags:
+- q-and-a
+- linux
+phase: mvp
+languages:
+- en
+homepage: https://stackexchange.com/
+publisher: Stack Exchange
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: unix.stackexchange.com_en_all
+      flavour: ''
+    - name: raspberrypi.stackexchange.com_en_all
+      flavour: ''
+    - name: arduino.stackexchange.com_en_all
+      flavour: ''
+    - name: superuser.com_en_all
+      flavour: ''
+    - name: askubuntu.com_en_all
+      flavour: ''
+variants:
+- id: essential
+  title: Unix & Linux, Raspberry Pi and Arduino
+  tier: essential
+  approx_bytes: 1874334720
+  source:
+    books:
+    - name: unix.stackexchange.com_en_all
+      flavour: ''
+    - name: raspberrypi.stackexchange.com_en_all
+      flavour: ''
+    - name: arduino.stackexchange.com_en_all
+      flavour: ''
+- id: standard
+  title: Adds Super User and Ask Ubuntu
+  tier: standard
+  approx_bytes: 8656018432
+default_variant: standard
+licence:
+  spdx: CC-BY-SA-4.0 AND CC-BY-SA-3.0
+  name: Creative Commons Attribution-ShareAlike (4.0 for posts since May 2018, 3.0 before)
+  url: https://stackoverflow.com/help/licensing
+  varies: true
+attribution: Stack Exchange contributors, CC BY-SA. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

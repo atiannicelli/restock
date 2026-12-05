@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: overture-search
+title: Offline place and address search (Overture)
+summary: A search index of places, addresses and towns in your region, built from Overture data so you can search the map
+  offline.
+category: maps
+tags:
+- search
+- geocoding
+- overture
+phase: mvp
+languages:
+- mul
+homepage: https://docs.overturemaps.org/
+publisher: Overture Maps Foundation
+source:
+  adapter: overture-geoparquet
+  config:
+    release: latest
+    types:
+    - places/place
+    - divisions/division
+    extent: region
+    output: sqlite-fts5-rtree
+    min_confidence: 0.5
+variants:
+- id: places
+  title: Places and towns
+  tier: essential
+  approx_bytes: 350000000
+  approx_note: Massachusetts (573,567 places and 4,648 divisions in release 2026-11-18.0, at about 600 bytes a row)
+- id: places-addresses
+  title: Places, towns and street addresses
+  tier: standard
+  approx_bytes: 2100000000
+  approx_note: Massachusetts (adds 5,071,036 addresses at about 350 bytes a row)
+  source:
+    types:
+    - places/place
+    - addresses/address
+    - divisions/division
+default_variant: places-addresses
+params:
+- name: region
+  type: region
+  title: Region
+  required: true
+  description: A country, state or province from the bundled region list, or a bounding box drawn on the map.
+licence:
+  spdx: CDLA-Permissive-2.0 AND ODbL-1.0 AND LicenseRef-Overture-Addresses
+  name: CDLA Permissive 2.0, ODbL 1.0 and per-source address licences
+  url: https://docs.overturemaps.org/attribution/
+  varies: true
+  notes: Base, transportation, divisions and buildings are ODbL (they include OpenStreetMap). Places are CDLA Permissive 2.0.
+    Addresses carry per-source licences listed at https://docs.overturemaps.org/attribution/.
+attribution: Overture Maps Foundation, © OpenStreetMap contributors, and the sources listed at docs.overturemaps.org/attribution
+size:
+  resolver: geoparquet-estimate
+  accuracy: estimate
+  work_ratio: 1.0
+schedule:
+  kind: on_release
+  check_every: P1W
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: search
+  section: maps
+storage:
+  dir: search
+  prefer: fast
+notes: Built at stock time with DuckDB from the GeoParquet files on public S3; the result is a plain SQLite file.

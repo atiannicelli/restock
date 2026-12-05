@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: cd3wd
+title: CD3WD development library
+summary: 'A library of practical documents for developing communities: agriculture, water, health, construction and crafts.'
+category: survival
+tags:
+- appropriate-technology
+- agriculture
+- water
+phase: mvp
+languages:
+- en
+homepage: https://www.cd3wdproject.org/
+publisher: CD3WD project
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: cd3wdproject.org_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 572638208
+default_variant: all
+licence:
+  spdx: LicenseRef-CD3WD
+  name: Varies by document; terms to confirm
+  url: https://www.cd3wdproject.org/
+  varies: true
+  review: true
+attribution: The CD3WD project. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ollama-gemma3
+title: Gemma 3 vision model
+summary: Google's Gemma 3 can describe photos and read text in images. It can't use tools, so it isn't used for library answers.
+category: ai
+tags:
+- vision
+phase: '2'
+languages:
+- mul
+homepage: https://ollama.com/library/gemma3
+publisher: Google
+source:
+  adapter: ollama-registry
+  config:
+    model: gemma3
+    tag: 4b
+variants:
+- id: 4b
+  title: 4B
+  tier: essential
+  approx_bytes: 3350000000
+  ram_bytes: 5000000000
+- id: 12b
+  title: 12B
+  tier: standard
+  approx_bytes: 8160000000
+  ram_bytes: 11000000000
+  source:
+    tag: 12b
+default_variant: 4b
+licence:
+  spdx: LicenseRef-Gemma-Terms-of-Use
+  name: Gemma Terms of Use
+  url: https://ai.google.dev/gemma/terms
+attribution: Google, Gemma Terms of Use
+size:
+  resolver: ollama-manifest
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: ollama
+  section: ask
+storage:
+  dir: models
+  prefer: fast
+requires:
+- runtime-ollama
+model:
+  family: gemma3
+  capabilities:
+  - completion
+  - vision
+  roles:
+  - vision
+  context_length: 131072

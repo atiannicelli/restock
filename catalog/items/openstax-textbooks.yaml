@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: openstax-textbooks
+title: OpenStax textbooks
+summary: 'Peer-reviewed college textbooks from Rice University''s OpenStax as PDFs: sciences, maths, nursing, business and
+  humanities.'
+category: education
+tags:
+- textbooks
+- pdf
+phase: mvp
+languages:
+- en
+- es
+homepage: https://openstax.org/subjects
+publisher: OpenStax, Rice University
+source:
+  adapter: http-index
+  config:
+    index_url: https://openstax.org/apps/cms/api/v2/pages/?type=books.Book&fields=title,book_state,high_resolution_pdf_url,license_name&limit=250
+    format: json
+    items_path: $.items[*]
+    filter:
+      book_state: live
+    url_field: high_resolution_pdf_url
+    key_field: meta.slug
+    select: all
+    include:
+    - anatomy-and-physiology-2e
+    - biology-2e
+    - chemistry-2e
+    - college-physics-2e
+    - microbiology
+    - nutrition
+    - pharmacology
+    - fundamentals-nursing
+    - clinical-nursing-skills
+    - algebra-and-trigonometry-2e
+    - calculus-volume-1
+    - introductory-statistics-2e
+    - principles-economics-3e
+    - us-history
+    - psychology-2e
+    version_from: etag
+    checksum:
+      kind: none
+variants:
+- id: essential
+  title: Health, science and maths core
+  tier: essential
+  summary: '15 books: anatomy, biology, chemistry, physics, microbiology, nutrition, pharmacology, nursing, maths, statistics,
+    economics, history and psychology.'
+  approx_bytes: 2398326107
+- id: all
+  title: Every live textbook
+  tier: comprehensive
+  summary: All 84 live OpenStax books with a PDF, including Spanish editions.
+  approx_bytes: 8525998357
+  source:
+    include: null
+default_variant: essential
+licence:
+  spdx: CC-BY-4.0 AND CC-BY-NC-SA-4.0
+  name: Creative Commons Attribution 4.0 or Attribution-NonCommercial-ShareAlike 4.0, per book
+  url: https://openstax.org/license
+  varies: true
+  notes: Each book's licence is read from license_name and recorded at stock time.
+attribution: OpenStax, Rice University. Each book is credited on its title page.
+size:
+  resolver: http-head
+  accuracy: exact
+schedule:
+  kind: interval
+  every: P1M
+serve:
+  service: files
+  section: files
+storage:
+  dir: files
+notes: The CMS API is unofficial but public. version_from etag hashes the sorted ETags of the selected PDFs.

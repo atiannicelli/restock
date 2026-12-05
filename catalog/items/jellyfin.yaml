@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: jellyfin
+title: Jellyfin media server
+summary: Streams photos, music and videos from folders you choose on the Mac to devices on your network.
+category: media
+tags:
+- video
+- photos
+- music
+phase: '2'
+languages:
+- mul
+homepage: https://jellyfin.org/
+publisher: Jellyfin
+source:
+  adapter: http-index
+  config:
+    index_url: https://repo.jellyfin.org/files/server/macos/latest-stable/arm64/
+    format: html
+    link_pattern: jellyfin_(?P<version>\d+(\.\d+)+)-arm64\.tar\.xz$
+    select: newest
+    checksum:
+      kind: none
+    unpack: tar.xz
+variants:
+- id: macos-arm64
+  title: macOS on Apple silicon
+  tier: standard
+  approx_bytes: 120000000
+  approx_note: Rough estimate of the server download; metadata grows with your library.
+default_variant: macos-arm64
+licence:
+  spdx: GPL-2.0-only
+  name: GNU General Public License v2.0
+  url: https://github.com/jellyfin/jellyfin/blob/master/LICENSE
+attribution: Jellyfin contributors, GPL 2.0.
+size:
+  resolver: http-head
+  accuracy: exact
+  stored_ratio: 2.5
+  overhead_bytes: 2000000000
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: jellyfin
+  section: media
+storage:
+  dir: runtimes
+notes: Jellyfin only reads folders the admin picks; Restock never copies media into the stockpile.

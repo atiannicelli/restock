@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: librepathology
+title: Libre Pathology
+summary: A free pathology reference written by pathologists, with images of tissue and diagnoses.
+category: medical
+tags:
+- medicine
+- pathology
+phase: mvp
+languages:
+- en
+homepage: https://librepathology.org/
+publisher: Libre Pathology
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: librepathology_en_all
+      flavour: maxi
+variants:
+- id: maxi
+  title: Full, with images
+  tier: standard
+  approx_bytes: 79430656
+default_variant: maxi
+licence:
+  spdx: CC-BY-SA-3.0
+  name: Creative Commons Attribution-ShareAlike 3.0
+  url: https://creativecommons.org/licenses/by-sa/3.0/
+  review: true
+attribution: Libre Pathology contributors. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

@@ -1,0 +1,3078 @@
+openapi: 3.1.0
+info:
+  title: Restock portal API
+  version: 0.1.0
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  summary: The API behind the Restock web portal, served by restockd's gateway on the Mac and, when sharing is on, the LAN.
+  description: |
+    The portal API powers the web portal that people on the local network use: status, the library, maps, place and
+    address search, Ask (the local AI) and the Sources page. It is the contract between `restockd` (Go) and the
+    portal (TypeScript), which `restockd` embeds and serves. See [docs/architecture.md](../docs/architecture.md) for
+    how the pieces behave.
+
+    ## Transport and routes
+
+    - The gateway serves the portal and this API on `127.0.0.1` at all times, and on every LAN interface while sharing
+      is on. The port is 80, or 8080 when 80 can't be bound. The portal calls the API on its own origin, so the full
+      path of `GET /status` is `/api/v1/status` on whatever host the browser used (`restock.local`, the IP address or
+      `127.0.0.1`).
+    - The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never
+      collide with the content paths the gateway proxies. URLs in responses are root-relative paths on the same
+      origin, except inside map styles, which use absolute URLs built from the request's `Host` because pmtiles.js
+      and MapLibre need them.
+    - Content is served outside this API. Responses link to it:
+
+      | Path | Served by | Used for |
+      |---|---|---|
+      | `/library/content/{book_id}/...` | kiwix-serve | Book pages. `book_id` is the date-free alias (kiwix-serve runs with `--nodatealiases`), so links survive restocks |
+      | `/library/catalog/v2/illustration/{uuid}` | kiwix-serve | Book icons |
+      | `/maps/data/{stock_id}/{theme}.pmtiles` | Gateway | Map tiles, with HTTP Range support for pmtiles.js |
+      | `/maps/assets/...` | Gateway | Map fonts (glyph PBFs) and sprites |
+      | `/files/{stock_id}/...` | Gateway | Stocked files such as OpenStax PDFs |
+      | `/learn/`, `/media/`, `/tools/` | Kolibri, Jellyfin, static files | Phase 2 sections |
+
+    ## Who can do what
+
+    - There are no accounts. Everything here can be read by anyone who can reach the gateway.
+    - The LAN side is read-only apart from Ask: creating and deleting Ask sessions, sending messages, stopping an
+      answer and (when the admin allows it) uploading session documents. Nothing here changes what is stocked, the
+      schedules or sharing. That is the [admin API](admin.openapi.yaml), which is only on the Mac.
+    - **Client cookie.** The gateway gives every browser a random `restock_client` cookie (128 bits, `HttpOnly`,
+      `SameSite=Strict`, `Path=/`, one year), setting it on any response to a request that doesn't carry one. Ask
+      sessions and session documents belong to that cookie, and a browser sees only its own. Ask operations called
+      without the cookie return `401 client_required`; that response sets the cookie, so the client retries once.
+    - **Same origin.** `POST`, `PATCH` and `DELETE` requests must carry an `Origin` header whose host matches the
+      request's `Host`, or `Sec-Fetch-Site: same-origin`. Otherwise they get `403 cross_origin`. The API sends no CORS
+      headers.
+    - **Rate limits** apply per client (the cookie, or the IP address without one). By default: 20 requests per
+      second for search, places and library endpoints; 10 Ask messages per minute; 20 uploads per hour. Over the
+      limit, requests get `429 rate_limited` with `Retry-After`.
+
+    ## Conventions
+
+    - JSON bodies use `snake_case`. Timestamps are RFC 3339 in UTC. Sizes are integer bytes. Durations are ISO 8601.
+    - Ids carry a type prefix and a ULID: `ses_` Ask sessions, `msg_` messages, `doc_` documents, `stk_` stock
+      entries. Places, addresses and divisions use their Overture GERS ids. Books use their kiwix-serve name.
+    - Coordinates are WGS 84 decimal degrees, as separate `lat` and `lon` query parameters and as
+      `{"lat": …, "lon": …}` objects in bodies. A `bbox` query parameter is `west,south,east,north`. A `bbox` in a
+      body is the array `[west, south, east, north]`.
+    - Language parameters and fields are BCP 47 tags (`en`, `pt-BR`). `restockd` converts them to the ISO 639-3
+      codes kiwix-serve uses.
+    - Search endpoints page with `limit` and `offset`; `next_offset` is `null` on the last page. `total` may be an
+      estimate for library search.
+    - `GET` responses carry an `ETag`; send `If-None-Match` to get `304 Not Modified`.
+    - When a section has nothing stocked, or its service is down, its endpoints return `503 section_unavailable` with
+      `section` and `reason`, and `GET /sections` says the same up front.
+    - Operations marked `x-phase: "2"` are part of the contract but are implemented in Phase 2. Until then they return
+      `501` with the problem code `not_implemented`.
+
+    ## Errors
+
+    Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`).
+    `type` is `urn:restock:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
+
+    | Code | Status | Meaning |
+    |---|---|---|
+    | `bad_request` | 400 | The request is malformed |
+    | `client_required` | 401 | Ask needs the `restock_client` cookie. This response sets it; retry once |
+    | `cross_origin` | 403 | A state-changing request came from another origin |
+    | `uploads_disabled` | 403 | The admin hasn't allowed LAN uploads, or no embedding model is stocked |
+    | `not_found` | 404 | No such resource, or it belongs to another client |
+    | `session_busy` | 409 | The session is already answering a message |
+    | `document_limit` | 409 | The session already has the maximum number of documents |
+    | `file_too_large` | 413 | The upload is over the size limit |
+    | `unsupported_media_type` | 415 | The upload's format can't be read |
+    | `invalid_params` | 422 | A value is invalid; see `errors` |
+    | `rate_limited` | 429 | Too many requests; see `Retry-After` |
+    | `internal` | 500 | An unexpected error; details are in the daemon log on the Mac |
+    | `not_implemented` | 501 | The operation belongs to a later phase |
+    | `section_unavailable` | 503 | Nothing is stocked for the section or its service is down; see `section` and `reason` |
+    | `queue_full` | 503 | Ask already has the maximum number of requests waiting; see `Retry-After` |
+servers:
+  - url: /api/v1
+    description: Same origin as the portal (http://restock.local, the Mac's IP address, or 127.0.0.1)
+security: []
+tags:
+  - name: Status
+    description: Server status and the portal's sections
+  - name: Library
+    description: Books served by kiwix-serve and full-text search across them
+  - name: Search
+    description: One search box across the library, places, addresses, towns and documents
+  - name: Maps
+    description: Stocked map regions and generated MapLibre styles
+  - name: Places
+    description: Offline place, address and division search from the Overture search index
+  - name: Ask
+    description: Chat with the local AI. Sessions belong to the browser's `restock_client` cookie.
+  - name: Documents
+    description: Library documents the admin uploaded, which Ask can search
+  - name: Files
+    description: Stocked files such as textbooks, datasets and installers
+  - name: Sources
+    description: Publisher, licence, attribution and version of everything stocked
+  - name: Phase 2
+    description: Learn, Media, Get apps and Tools sections
+
+paths:
+  # ---------- Status ----------
+  /status:
+    get:
+      tags: [Status]
+      operationId: getStatus
+      summary: Server status for the Home page
+      description: |
+        Whether the internet is up, whether sharing is on, the addresses to show and encode as a QR code, and a
+        summary of what is stocked and how fresh it is. The portal draws the QR code itself.
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+  /sections:
+    get:
+      tags: [Status]
+      operationId: listSections
+      summary: The portal's sections and whether each has content
+      responses:
+        '200':
+          description: Every section, in display order, including those that are unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections]
+                properties:
+                  sections:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Section'
+
+  # ---------- Library ----------
+  /library/books:
+    get:
+      tags: [Library]
+      operationId: listBooks
+      summary: List stocked books
+      description: Every ZIM file that is stocked and served, from every volume that is online.
+      parameters:
+        - $ref: '#/components/parameters/Lang'
+        - name: category
+          in: query
+          description: Only books from catalog items in this category.
+          schema:
+            $ref: '#/components/schemas/Category'
+        - name: q
+          in: query
+          description: Only books whose title or description contains this text.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: Books, sorted by title
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [books, languages]
+                properties:
+                  books:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Book'
+                  languages:
+                    description: Languages of the stocked books with a count, for the language picker.
+                    type: array
+                    items:
+                      type: object
+                      required: [lang, count]
+                      properties:
+                        lang:
+                          type: string
+                        count:
+                          type: integer
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /library/books/{book_id}:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      tags: [Library]
+      operationId: getBook
+      summary: Get one book
+      responses:
+        '200':
+          description: The book
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /library/search:
+    get:
+      tags: [Library]
+      operationId: searchLibrary
+      summary: Full-text search across books
+      description: |
+        Proxies kiwix-serve's `/search` and returns JSON. kiwix-serve can search several books at once only when they
+        share a language, so a search covers one language. With `books` it searches those books, which must share a
+        language. Without `books` it searches every book with a full-text index in `lang`. When `lang` is omitted it
+        uses the first language in `Accept-Language` that has stocked books, then English, then the language with
+        the most books.
+      parameters:
+        - $ref: '#/components/parameters/RequiredQ'
+        - name: books
+          in: query
+          description: Comma-separated book ids to search. They must share a language.
+          style: form
+          explode: false
+          schema:
+            type: array
+            maxItems: 50
+            items:
+              type: string
+        - $ref: '#/components/parameters/Lang'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Matching pages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySearchResults'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /library/suggest:
+    get:
+      tags: [Library]
+      operationId: suggestLibrary
+      summary: Title suggestions while typing
+      description: |
+        Matches page titles with kiwix-serve's `/suggest`. With `book` it suggests from that book; without it, it asks
+        every book in `lang` and merges the results. A book with a full-text index adds a `full_text` suggestion
+        that links to a search.
+      parameters:
+        - $ref: '#/components/parameters/RequiredQ'
+        - name: book
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Lang'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        '200':
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LibrarySuggestion'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+
+  # ---------- Unified search ----------
+  /search:
+    get:
+      tags: [Search]
+      operationId: search
+      summary: Search everything at once
+      description: |
+        Runs the query against each group in parallel and returns the top results of each. Library search follows the
+        language rules of `GET /library/search`. Places and addresses are ranked by relevance and, with `lat` and
+        `lon`, by distance. Documents are matched by keyword against library documents only (session documents stay
+        inside their chat). A group whose section is unavailable comes back with `available: false` and no results
+        rather than failing the request.
+      parameters:
+        - $ref: '#/components/parameters/RequiredQ'
+        - name: groups
+          in: query
+          description: Comma-separated groups to search. Defaults to every group.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SearchGroupId'
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lon'
+        - $ref: '#/components/parameters/Lang'
+        - name: limit
+          in: query
+          description: Results per group.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 5
+      responses:
+        '200':
+          description: Results per group, in the order requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnifiedSearchResults'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  # ---------- Maps ----------
+  /maps:
+    get:
+      tags: [Maps]
+      operationId: getMaps
+      summary: Stocked maps, styles and the initial view
+      responses:
+        '200':
+          description: Maps
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapsInfo'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /maps/styles/{style_id}.json:
+    parameters:
+      - name: style_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          examples: [light]
+    get:
+      tags: [Maps]
+      operationId: getMapStyle
+      summary: Get a generated MapLibre style
+      description: |
+        A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stocked map: the world overview at low
+        zooms and each region at higher zooms, one source per theme file. Sources use `pmtiles://` URLs to
+        `/maps/data/...`, and `glyphs` and `sprite` point at `/maps/assets/...`. URLs are absolute, built from the
+        request's `Host`. The style references nothing outside the Mac. It changes whenever a map is stocked,
+        restocked or removed; use the `ETag`.
+      responses:
+        '200':
+          description: The style
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapStyleDocument'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+
+  # ---------- Places ----------
+  /places/search:
+    get:
+      tags: [Places]
+      operationId: searchPlaces
+      summary: Search places by name, category or emergency group
+      description: |
+        Needs at least one of `q`, `category` and `group`. Text matches are ranked by FTS5 relevance and, with `lat`
+        and `lon`, by distance too. When several regions are stocked, every index that overlaps the search area is
+        queried and the results are merged by GERS id.
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lon'
+        - $ref: '#/components/parameters/BBox'
+        - name: category
+          in: query
+          description: An Overture place category, for example `pharmacy`.
+          schema:
+            type: string
+        - name: group
+          in: query
+          schema:
+            $ref: '#/components/schemas/EmergencyGroup'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Matching places
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceResults'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /places/nearest:
+    get:
+      tags: [Places]
+      operationId: nearestPlaces
+      summary: Find the nearest places in an emergency group
+      description: |
+        Uses the R*Tree with an expanding box and exact great-circle distance. Results are sorted by distance and carry
+        `distance_m` and `bearing_deg`. A point outside every stocked region returns no results with
+        `in_coverage: false`.
+      parameters:
+        - $ref: '#/components/parameters/RequiredLat'
+        - $ref: '#/components/parameters/RequiredLon'
+        - name: group
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/EmergencyGroup'
+        - name: radius_m
+          in: query
+          schema:
+            type: integer
+            minimum: 100
+            maximum: 200000
+            default: 25000
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: The nearest places
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearestResults'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /places/categories:
+    get:
+      tags: [Places]
+      operationId: listPlaceCategories
+      summary: Emergency groups and the categories present in the index
+      responses:
+        '200':
+          description: Groups and categories with counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceCategories'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /places/{place_id}:
+    parameters:
+      - name: place_id
+        in: path
+        required: true
+        description: Overture GERS id.
+        schema:
+          $ref: '#/components/schemas/GersId'
+    get:
+      tags: [Places]
+      operationId: getPlace
+      summary: Get a place's details
+      responses:
+        '200':
+          description: The place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /addresses/search:
+    get:
+      tags: [Places]
+      operationId: searchAddresses
+      summary: Search addresses
+      description: |
+        Matches house number, street, unit, postcode and locality with FTS5, for example `12 Main St Springfield`.
+        Needs the `places-addresses` variant of the search index; otherwise it returns `503 section_unavailable` with
+        reason `no_address_index`.
+      parameters:
+        - $ref: '#/components/parameters/RequiredQ'
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lon'
+        - $ref: '#/components/parameters/BBox'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Matching addresses
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressResults'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /reverse:
+    get:
+      tags: [Places]
+      operationId: reverseGeocode
+      summary: What is at this point
+      description: |
+        The nearest address within `radius_m` (when addresses are stocked) and the divisions that contain the point,
+        smallest first (for example locality, county, region, country), from point-in-polygon on the simplified areas.
+      parameters:
+        - $ref: '#/components/parameters/RequiredLat'
+        - $ref: '#/components/parameters/RequiredLon'
+        - name: radius_m
+          in: query
+          schema:
+            type: integer
+            minimum: 10
+            maximum: 2000
+            default: 200
+      responses:
+        '200':
+          description: The nearest address and the containing divisions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReverseResult'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /divisions/search:
+    get:
+      tags: [Places]
+      operationId: searchDivisions
+      summary: Search towns, counties, regions and countries
+      parameters:
+        - $ref: '#/components/parameters/RequiredQ'
+        - name: subtype
+          in: query
+          description: Only divisions of this subtype.
+          schema:
+            $ref: '#/components/schemas/DivisionSubtype'
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lon'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Matching divisions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DivisionResults'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+
+  # ---------- Ask ----------
+  /ask:
+    get:
+      tags: [Ask]
+      operationId: getAsk
+      summary: Whether Ask is available, its model, tools and upload rules
+      responses:
+        '200':
+          description: Ask status. Returned even when Ask is unavailable, with `available` false and a reason.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskInfo'
+  /ask/sessions:
+    get:
+      tags: [Ask]
+      operationId: listAskSessions
+      summary: List this browser's Ask sessions
+      security:
+        - restockClient: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Sessions, most recently used first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions, total, next_offset]
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AskSessionSummary'
+                  total:
+                    type: integer
+                  next_offset:
+                    $ref: '#/components/schemas/NextOffset'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+    post:
+      tags: [Ask]
+      operationId: createAskSession
+      summary: Start an Ask session
+      security:
+        - restockClient: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskSessionCreate'
+      responses:
+        '201':
+          description: The new, empty session
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskSession'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /ask/sessions/{session_id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Ask]
+      operationId: getAskSession
+      summary: Get a session with its messages and documents
+      security:
+        - restockClient: []
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskSession'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Ask]
+      operationId: updateAskSession
+      summary: Rename a session
+      security:
+        - restockClient: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskSessionPatch'
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskSession'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+    delete:
+      tags: [Ask]
+      operationId: deleteAskSession
+      summary: Delete a session and its documents
+      description: Stops any answer in progress first.
+      security:
+        - restockClient: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ask/sessions/{session_id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Ask]
+      operationId: sendAskMessage
+      summary: Ask a question and stream the answer
+      description: |
+        Stores the user's message, queues the request and streams the answer as
+        [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). Browsers read the stream
+        with `fetch` and a stream reader, because `EventSource` can't send a `POST`.
+
+        Each event has an `event:` line naming its type, an `id:` line with a sequence number that starts at 1 for
+        each answer, and a `data:` line with one JSON object from `AskEvent` (whose `type` repeats the event name). A
+        comment line (`: ping`) is sent every 15 seconds to keep the connection open.
+
+        A typical stream is `queued` (only while waiting), `start`, then any number of `thinking`, `tool_call`,
+        `tool_result`, `citation` and `token` events, and finally `done` or `error`. Tools run for up to
+        `max_tool_rounds` rounds.
+
+        The answer keeps generating if the connection drops. Re-attach with
+        `GET /ask/sessions/{session_id}/messages/{message_id}/events`, or fetch the session once it's finished.
+        Errors found before the stream starts (validation, a busy session, a full queue) come back as ordinary
+        problem responses instead of a stream.
+      security:
+        - restockClient: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageCreate'
+      responses:
+        '200':
+          description: The answer as a stream of events. Each `data:` line is one AskEvent.
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/AskEvent'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/AskUnavailable'
+  /ask/sessions/{session_id}/messages/{message_id}/events:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - name: message_id
+        in: path
+        required: true
+        description: The assistant message's id, from the `start` event.
+        schema:
+          $ref: '#/components/schemas/MessageId'
+    get:
+      tags: [Ask]
+      operationId: streamAskMessage
+      summary: Re-attach to an answer's event stream
+      description: |
+        Replays the answer's events after `Last-Event-ID` (or from the start) and then follows it live. If the answer
+        has already finished, the stream holds only its `done` or `error` event. `EventSource` works here because this
+        is a `GET`.
+      security:
+        - restockClient: []
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The answer as a stream of events. Each `data:` line is one AskEvent.
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/AskEvent'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ask/sessions/{session_id}/stop:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Ask]
+      operationId: stopAskMessage
+      summary: Stop the answer in progress
+      description: |
+        Stops generating, or removes the request from the queue. The partial answer is kept with state `stopped`, and
+        an open stream ends with `done`. Does nothing when the session is idle.
+      security:
+        - restockClient: []
+      responses:
+        '204':
+          description: Stopped, or nothing was running
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ask/sessions/{session_id}/documents:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Ask]
+      operationId: listSessionDocuments
+      summary: List the documents attached to a session
+      security:
+        - restockClient: []
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents]
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Ask]
+      operationId: uploadSessionDocument
+      summary: Attach a document to a session
+      description: |
+        Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
+        is extracted and embedded in the background; the document is `processing` until then, and
+        `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
+        and 5 files per session by default.
+      security:
+        - restockClient: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+                title:
+                  type: string
+                  maxLength: 200
+      responses:
+        '201':
+          description: The document, usually still processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /ask/sessions/{session_id}/documents/{document_id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Ask]
+      operationId: getSessionDocument
+      summary: Get a session document
+      security:
+        - restockClient: []
+      responses:
+        '200':
+          description: The document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Ask]
+      operationId: deleteSessionDocument
+      summary: Remove a document from a session
+      security:
+        - restockClient: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ask/sessions/{session_id}/documents/{document_id}/content:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Ask]
+      operationId: getSessionDocumentContent
+      summary: Download a session document's original file
+      security:
+        - restockClient: []
+      responses:
+        '200':
+          $ref: '#/components/responses/DocumentFile'
+        '401':
+          $ref: '#/components/responses/ClientRequired'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ---------- Library documents ----------
+  /documents:
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: List library documents
+      description: Documents the admin uploaded from the Mac that are `ready`. Everyone's Ask can search them.
+      parameters:
+        - name: q
+          in: query
+          description: Only documents whose title or file name contains this text.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: Documents, sorted by title
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents]
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Document'
+  /documents/{document_id}:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: Get a library document
+      responses:
+        '200':
+          description: The document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /documents/{document_id}/content:
+    parameters:
+      - $ref: '#/components/parameters/DocumentId'
+    get:
+      tags: [Documents]
+      operationId: getDocumentContent
+      summary: Download a library document's original file
+      responses:
+        '200':
+          $ref: '#/components/responses/DocumentFile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ---------- Files and sources ----------
+  /files:
+    get:
+      tags: [Files]
+      operationId: listFiles
+      summary: List stocked files
+      description: |
+        Files from items served by the `files` service (OpenStax textbooks in the MVP; datasets, firmware and
+        installers in Phase 2), grouped by the stock entry they came from.
+      parameters:
+        - name: stock_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/StockId'
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/Category'
+        - name: q
+          in: query
+          description: Only files whose title or file name contains this text.
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Files and their collections
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileList'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /sources:
+    get:
+      tags: [Sources]
+      operationId: listSources
+      summary: Publisher, licence, attribution and version of every stocked item
+      description: |
+        Every stock entry that is serving or whose volume is offline, including runtimes such as kiwix-serve and
+        Ollama, so the Sources page can credit everything Restock serves.
+      responses:
+        '200':
+          description: Sources, grouped by category and sorted by title
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Source'
+
+  # ---------- Phase 2 ----------
+  /learn:
+    get:
+      tags: [Phase 2]
+      operationId: listLearnChannels
+      summary: Kolibri channels
+      x-phase: '2'
+      responses:
+        '200':
+          description: Channels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channels]
+                properties:
+                  channels:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LearnChannel'
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /media:
+    get:
+      tags: [Phase 2]
+      operationId: listMediaLibraries
+      summary: Shared media folders served by Jellyfin
+      x-phase: '2'
+      responses:
+        '200':
+          description: Libraries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [libraries]
+                properties:
+                  libraries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MediaLibrary'
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /apps:
+    get:
+      tags: [Phase 2]
+      operationId: listApps
+      summary: Installers for offline apps and firmware
+      x-phase: '2'
+      responses:
+        '200':
+          description: Apps
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apps]
+                properties:
+                  apps:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppDownload'
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+  /tools:
+    get:
+      tags: [Phase 2]
+      operationId: listTools
+      summary: Offline web tools such as CyberChef
+      x-phase: '2'
+      responses:
+        '200':
+          description: Tools
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tools]
+                properties:
+                  tools:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebTool'
+        '501':
+          $ref: '#/components/responses/NotImplemented'
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
+
+components:
+  securitySchemes:
+    restockClient:
+      type: apiKey
+      in: cookie
+      name: restock_client
+      description: Random per-browser id set by the gateway. Ask sessions and session documents belong to it.
+
+  parameters:
+    Q:
+      name: q
+      in: query
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    RequiredQ:
+      name: q
+      in: query
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+    Lat:
+      name: lat
+      in: query
+      description: Latitude to rank results by distance from.
+      schema:
+        type: number
+        minimum: -90
+        maximum: 90
+    Lon:
+      name: lon
+      in: query
+      description: Longitude to rank results by distance from. Required when `lat` is given.
+      schema:
+        type: number
+        minimum: -180
+        maximum: 180
+    RequiredLat:
+      name: lat
+      in: query
+      required: true
+      schema:
+        type: number
+        minimum: -90
+        maximum: 90
+    RequiredLon:
+      name: lon
+      in: query
+      required: true
+      schema:
+        type: number
+        minimum: -180
+        maximum: 180
+    BBox:
+      name: bbox
+      in: query
+      description: Only results inside `west,south,east,north`. West may be greater than east across the antimeridian.
+      schema:
+        type: string
+        pattern: '^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$'
+        examples: ['-71.2,42.2,-70.9,42.5']
+    Lang:
+      name: lang
+      in: query
+      description: BCP 47 language tag.
+      schema:
+        type: string
+        pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'
+        examples: [en]
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 10000
+        default: 0
+    BookId:
+      name: book_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/BookId'
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SessionId'
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/DocumentId'
+
+  headers:
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    NotFound:
+      description: No such resource, or it belongs to another client (`not_found`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ClientRequired:
+      description: The `restock_client` cookie is missing (`client_required`). This response sets it.
+      headers:
+        Set-Cookie:
+          schema:
+            type: string
+            examples: ['restock_client=3f9c…; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict']
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The request came from another origin (`cross_origin`), or uploads are off (`uploads_disabled`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The session is busy (`session_busy`) or has too many documents (`document_limit`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidParams:
+      description: A value is invalid (`invalid_params`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooLarge:
+      description: The upload is too large (`file_too_large`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: The upload's format can't be read (`unsupported_media_type`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: Too many requests (`rate_limited`)
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    SectionUnavailable:
+      description: Nothing is stocked for this section or its service is down (`section_unavailable`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    AskUnavailable:
+      description: Ask has no usable model or Ollama is down (`section_unavailable`), or the queue is full (`queue_full`)
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotImplemented:
+      description: The operation belongs to a later phase (`not_implemented`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DocumentFile:
+      description: The original file, with `Content-Disposition` set to `inline` and its file name
+      headers:
+        Content-Disposition:
+          schema:
+            type: string
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            contentMediaType: application/octet-stream
+
+  schemas:
+    # ---------- Primitives ----------
+    Timestamp:
+      type: string
+      format: date-time
+    NullableTimestamp:
+      type: [string, 'null']
+      format: date-time
+    Bytes:
+      type: integer
+      format: int64
+      minimum: 0
+    NextOffset:
+      type: [integer, 'null']
+      minimum: 0
+    ItemId:
+      type: string
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      minLength: 2
+      maxLength: 64
+    StockId:
+      type: string
+      pattern: '^stk_[0-9A-HJKMNP-TV-Z]{26}$'
+    SessionId:
+      type: string
+      pattern: '^ses_[0-9A-HJKMNP-TV-Z]{26}$'
+    MessageId:
+      type: string
+      pattern: '^msg_[0-9A-HJKMNP-TV-Z]{26}$'
+    DocumentId:
+      type: string
+      pattern: '^doc_[0-9A-HJKMNP-TV-Z]{26}$'
+    BookId:
+      description: |
+        The kiwix-serve name of the book without its date, for example `wikipedia_en_medicine_maxi`. It stays the same
+        when the book is restocked.
+      type: string
+      pattern: '^[a-z0-9_.-]+$'
+      examples: [wikipedia_en_medicine_maxi]
+    GersId:
+      description: Overture Global Entity Reference System id.
+      type: string
+      minLength: 16
+      maxLength: 64
+      examples: ['3c2b7e1a-8f4d-4b6e-9a5c-1d2e3f4a5b6c']
+    Category:
+      $ref: '../catalog/schema.json#/$defs/category'
+    Licence:
+      $ref: '../catalog/schema.json#/$defs/licence'
+    OvertureTheme:
+      $ref: '../catalog/schema.json#/$defs/overtureTheme'
+    Location:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+    BBox:
+      description: '[west, south, east, north] in WGS 84 degrees. West may be greater than east across the antimeridian.'
+      type: array
+      prefixItems:
+        - type: number
+          minimum: -180
+          maximum: 180
+        - type: number
+          minimum: -90
+          maximum: 90
+        - type: number
+          minimum: -180
+          maximum: 180
+        - type: number
+          minimum: -90
+          maximum: 90
+      minItems: 4
+      maxItems: 4
+    SectionId:
+      enum: [library, maps, ask, files, learn, media, apps, tools, sources]
+    UnavailableReason:
+      description: |
+        `not_stocked`: nothing is stocked for it. `coming_later`: a later phase. `service_down`: its service isn't
+        running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
+        index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
+        `no_tools_model`: no stocked chat model supports tools.
+      enum:
+        - not_stocked
+        - coming_later
+        - service_down
+        - volume_offline
+        - no_search_index
+        - no_address_index
+        - no_model
+        - no_tools_model
+        - null
+    Freshness:
+      description: |
+        `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
+        than twice the check interval. `unknown`: never checked, or the schedule is manual.
+      enum: [fresh, due, overdue, unknown]
+    ServingState:
+      description: '`ready`: serving. `updating`: serving while a restock runs. `offline`: its volume is not mounted.'
+      enum: [ready, updating, offline]
+    ConnectivityState:
+      enum: [online, degraded, captive, offline, no_network]
+    EmergencyGroup:
+      enum:
+        - hospital
+        - urgent_care
+        - pharmacy
+        - doctor
+        - shelter
+        - police
+        - fire_station
+        - water
+        - food
+        - grocery
+        - fuel
+        - hardware
+        - lodging
+        - community_centre
+    DivisionSubtype:
+      description: Overture division subtypes. The search index keeps the ones present in the region.
+      enum:
+        - country
+        - dependency
+        - macroregion
+        - region
+        - macrocounty
+        - county
+        - localadmin
+        - locality
+        - borough
+        - macrohood
+        - neighborhood
+        - microhood
+
+    Problem:
+      description: RFC 9457 problem details.
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          examples: ['urn:restock:problem:section_unavailable']
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          description: The problem code from the table in the API description.
+          type: string
+          examples: [section_unavailable]
+        errors:
+          description: Field errors for `invalid_params`.
+          type: array
+          items:
+            type: object
+            required: [pointer, message]
+            properties:
+              pointer:
+                description: JSON Pointer into the request body, or the name of a query parameter.
+                type: string
+              message:
+                type: string
+        section:
+          description: For `section_unavailable`.
+          $ref: '#/components/schemas/SectionId'
+        reason:
+          description: For `section_unavailable`, and for `uploads_disabled` (`disabled` or `no_embedding_model`).
+          type: string
+
+    # ---------- Status ----------
+    Status:
+      type: object
+      required:
+        - name
+        - hostname
+        - version
+        - time
+        - timezone
+        - urls
+        - connectivity
+        - sharing
+        - readiness
+        - stock
+        - last_restock_at
+        - catalog_version
+      properties:
+        name:
+          type: string
+          const: Restock
+        hostname:
+          description: The Bonjour name actually registered, for example `restock.local` or `restock-2.local`.
+          type: string
+        version:
+          description: The restockd version.
+          type: string
+        time:
+          description: The Mac's clock, so clients with no internet time can show "as of".
+          $ref: '#/components/schemas/Timestamp'
+        timezone:
+          description: IANA time zone of the Mac.
+          type: string
+          examples: [America/New_York]
+        urls:
+          description: Addresses LAN devices can use, Bonjour name first, for display and the QR code.
+          type: array
+          items:
+            type: string
+            format: uri
+          examples:
+            - ['http://restock.local/', 'http://192.168.1.20/']
+        connectivity:
+          type: object
+          required: [state, since]
+          properties:
+            state:
+              $ref: '#/components/schemas/ConnectivityState'
+            since:
+              $ref: '#/components/schemas/Timestamp'
+        sharing:
+          type: object
+          required: [enabled, enabled_by, enabled_at]
+          properties:
+            enabled:
+              type: boolean
+            enabled_by:
+              description: '`auto` when sharing turned on because the internet was down.'
+              enum: [user, auto, null]
+            enabled_at:
+              $ref: '#/components/schemas/NullableTimestamp'
+        readiness:
+          description: The latest `full` or `offline_drill` readiness run.
+          type: object
+          required: [result, level, finished_at]
+          properties:
+            result:
+              enum: [passed, warned, failed, null]
+            level:
+              enum: [full, offline_drill, null]
+            finished_at:
+              $ref: '#/components/schemas/NullableTimestamp'
+        stock:
+          type: object
+          required: [entries, ready, updating, offline, fresh, due, overdue, bytes]
+          properties:
+            entries:
+              description: Stock entries that are serving or offline.
+              type: integer
+            ready:
+              type: integer
+            updating:
+              type: integer
+            offline:
+              type: integer
+            fresh:
+              type: integer
+            due:
+              type: integer
+            overdue:
+              type: integer
+            bytes:
+              $ref: '#/components/schemas/Bytes'
+        last_restock_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        next_restock_at:
+          description: The next scheduled check.
+          $ref: '#/components/schemas/NullableTimestamp'
+        catalog_version:
+          type: [string, 'null']
+    Section:
+      type: object
+      required: [id, title, available, reason, path, item_count, phase]
+      properties:
+        id:
+          $ref: '#/components/schemas/SectionId'
+        title:
+          type: string
+          examples: [Library]
+        available:
+          type: boolean
+        reason:
+          $ref: '#/components/schemas/UnavailableReason'
+        path:
+          description: The portal's hash route for the section.
+          type: string
+          examples: ['/#/library']
+        item_count:
+          description: Stock entries shown in the section.
+          type: integer
+        phase:
+          enum: [mvp, '2', '3']
+
+    # ---------- Library ----------
+    Book:
+      type: object
+      required:
+        - id
+        - uuid
+        - stock_id
+        - item_id
+        - title
+        - description
+        - language
+        - category
+        - article_count
+        - bytes
+        - date
+        - url
+        - full_text_search
+        - state
+      properties:
+        id:
+          $ref: '#/components/schemas/BookId'
+        uuid:
+          description: The ZIM file's UUID. Changes with each version.
+          type: string
+          format: uuid
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        title:
+          type: string
+        description:
+          type: string
+        language:
+          description: BCP 47 tag of the book's main language.
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        tags:
+          type: array
+          items:
+            type: string
+        article_count:
+          type: integer
+        media_count:
+          type: [integer, 'null']
+        bytes:
+          $ref: '#/components/schemas/Bytes'
+        date:
+          description: The ZIM file's date.
+          type: string
+          format: date
+        url:
+          description: The book's main page.
+          type: string
+          examples: [/library/content/wikipedia_en_medicine_maxi/]
+        icon_url:
+          type: [string, 'null']
+          examples: ['/library/catalog/v2/illustration/6f1d0a8e-0000-0000-0000-000000000000?size=48']
+        full_text_search:
+          description: Whether the book has a full-text index. Books without one only get title suggestions.
+          type: boolean
+        publisher:
+          type: [string, 'null']
+        licence:
+          description: SPDX expression. Full details are on `GET /sources`.
+          type: string
+        attribution:
+          type: [string, 'null']
+        state:
+          $ref: '#/components/schemas/ServingState'
+    LibraryHit:
+      type: object
+      required: [book_id, book_title, title, url, snippet]
+      properties:
+        book_id:
+          $ref: '#/components/schemas/BookId'
+        book_title:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+          examples: [/library/content/wikipedia_en_medicine_maxi/A/Hypothermia]
+        snippet:
+          description: Plain text around the match.
+          type: string
+        snippet_html:
+          description: The snippet as HTML with matched words in `<b>`. Everything else is escaped.
+          type: [string, 'null']
+        word_count:
+          type: [integer, 'null']
+    LibrarySearchResults:
+      type: object
+      required: [q, lang, books, total, offset, results, next_offset]
+      properties:
+        q:
+          type: string
+        lang:
+          description: The language that was searched.
+          type: string
+        books:
+          description: The books that were searched.
+          type: array
+          items:
+            $ref: '#/components/schemas/BookId'
+        other_languages:
+          description: Other languages with stocked books, so the portal can offer to search them.
+          type: array
+          items:
+            type: string
+        total:
+          description: Estimated number of matches.
+          type: integer
+        offset:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryHit'
+        next_offset:
+          $ref: '#/components/schemas/NextOffset'
+    LibrarySuggestion:
+      type: object
+      required: [kind, book_id, book_title, title, url]
+      properties:
+        kind:
+          description: '`article` opens the page. `full_text` runs a library search for the text.'
+          enum: [article, full_text]
+        book_id:
+          $ref: '#/components/schemas/BookId'
+        book_title:
+          type: string
+        title:
+          type: string
+        url:
+          description: The page, or for `full_text` the portal route of the search.
+          type: string
+
+    # ---------- Unified search ----------
+    SearchGroupId:
+      enum: [library, places, addresses, divisions, documents]
+    UnifiedSearchResults:
+      type: object
+      required: [q, groups]
+      properties:
+        q:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchGroup'
+    SearchGroup:
+      oneOf:
+        - $ref: '#/components/schemas/LibraryGroup'
+        - $ref: '#/components/schemas/PlacesGroup'
+        - $ref: '#/components/schemas/AddressesGroup'
+        - $ref: '#/components/schemas/DivisionsGroup'
+        - $ref: '#/components/schemas/DocumentsGroup'
+      discriminator:
+        propertyName: group
+        mapping:
+          library: '#/components/schemas/LibraryGroup'
+          places: '#/components/schemas/PlacesGroup'
+          addresses: '#/components/schemas/AddressesGroup'
+          divisions: '#/components/schemas/DivisionsGroup'
+          documents: '#/components/schemas/DocumentsGroup'
+    SearchGroupBase:
+      type: object
+      required: [group, available, reason, total, more_url]
+      properties:
+        group:
+          $ref: '#/components/schemas/SearchGroupId'
+        available:
+          type: boolean
+        reason:
+          $ref: '#/components/schemas/UnavailableReason'
+        total:
+          description: Matches in the group (estimated for the library).
+          type: integer
+        more_url:
+          description: Portal route that shows all results for the group.
+          type: [string, 'null']
+    LibraryGroup:
+      allOf:
+        - $ref: '#/components/schemas/SearchGroupBase'
+        - type: object
+          required: [group, results]
+          properties:
+            group:
+              const: library
+            lang:
+              type: string
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/LibraryHit'
+    PlacesGroup:
+      allOf:
+        - $ref: '#/components/schemas/SearchGroupBase'
+        - type: object
+          required: [group, results]
+          properties:
+            group:
+              const: places
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/PlaceSummary'
+    AddressesGroup:
+      allOf:
+        - $ref: '#/components/schemas/SearchGroupBase'
+        - type: object
+          required: [group, results]
+          properties:
+            group:
+              const: addresses
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Address'
+    DivisionsGroup:
+      allOf:
+        - $ref: '#/components/schemas/SearchGroupBase'
+        - type: object
+          required: [group, results]
+          properties:
+            group:
+              const: divisions
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Division'
+    DocumentsGroup:
+      allOf:
+        - $ref: '#/components/schemas/SearchGroupBase'
+        - type: object
+          required: [group, results]
+          properties:
+            group:
+              const: documents
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/DocumentHit'
+    DocumentHit:
+      type: object
+      required: [document_id, title, snippet, url]
+      properties:
+        document_id:
+          $ref: '#/components/schemas/DocumentId'
+        title:
+          type: string
+        page:
+          type: [integer, 'null']
+        snippet:
+          type: string
+        url:
+          description: The original file, with `#page=N` for PDFs.
+          type: string
+
+    # ---------- Maps ----------
+    MapsInfo:
+      type: object
+      required:
+        - available
+        - reason
+        - styles
+        - default_style
+        - overview
+        - regions
+        - view
+        - bounds
+        - attribution
+        - search
+      properties:
+        available:
+          type: boolean
+        reason:
+          $ref: '#/components/schemas/UnavailableReason'
+        styles:
+          type: array
+          items:
+            $ref: '#/components/schemas/MapStyle'
+        default_style:
+          type: [string, 'null']
+          examples: [light]
+        overview:
+          description: The world overview, when stocked.
+          oneOf:
+            - $ref: '#/components/schemas/MapSource'
+            - type: 'null'
+        regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MapSource'
+        view:
+          description: Where the map opens. The first region, or the whole world when only the overview is stocked.
+          type: object
+          required: [center, zoom]
+          properties:
+            center:
+              $ref: '#/components/schemas/Location'
+            zoom:
+              type: number
+              minimum: 0
+              maximum: 22
+        bounds:
+          description: The box covering every region, or `null` when only the overview is stocked.
+          oneOf:
+            - $ref: '#/components/schemas/BBox'
+            - type: 'null'
+        attribution:
+          description: Attribution lines to show on the map, as plain text.
+          type: array
+          items:
+            type: string
+        search:
+          type: object
+          required: [available, reason, places, addresses, divisions, release]
+          properties:
+            available:
+              type: boolean
+            reason:
+              $ref: '#/components/schemas/UnavailableReason'
+            places:
+              type: boolean
+            addresses:
+              type: boolean
+            divisions:
+              type: boolean
+            release:
+              description: The Overture release the index was built from.
+              type: [string, 'null']
+        terrain:
+          description: Hillshade and elevation source (Phase 2). `null` until then.
+          x-phase: '2'
+          type: [object, 'null']
+          required: [url, encoding, max_zoom]
+          properties:
+            url:
+              type: string
+            encoding:
+              enum: [terrarium, mapbox]
+            max_zoom:
+              type: integer
+    MapStyle:
+      type: object
+      required: [id, title, url, default]
+      properties:
+        id:
+          type: string
+          examples: [light, dark]
+        title:
+          type: string
+        url:
+          type: string
+          examples: [/api/v1/maps/styles/light.json]
+        default:
+          type: boolean
+    MapSource:
+      description: A stocked world overview or regional map.
+      type: object
+      required: [stock_id, item_id, kind, name, bbox, min_zoom, max_zoom, release, themes, files, state, last_restocked_at]
+      properties:
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        kind:
+          enum: [overview, region]
+        name:
+          description: The region's name, or "World" for the overview.
+          type: string
+          examples: [Massachusetts]
+        bbox:
+          $ref: '#/components/schemas/BBox'
+        min_zoom:
+          type: integer
+        max_zoom:
+          type: integer
+        release:
+          description: Overture release, for example `2026-11-18.0`.
+          type: string
+        themes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OvertureTheme'
+        files:
+          type: array
+          items:
+            type: object
+            required: [theme, url, bytes]
+            properties:
+              theme:
+                $ref: '#/components/schemas/OvertureTheme'
+              url:
+                type: string
+                examples: [/maps/data/stk_01JDX0000000000000000000000/base.pmtiles]
+              bytes:
+                $ref: '#/components/schemas/Bytes'
+        state:
+          $ref: '#/components/schemas/ServingState'
+        last_restocked_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+    MapStyleDocument:
+      description: A MapLibre style document. Only the top-level keys are described here.
+      type: object
+      required: [version, sources, layers]
+      properties:
+        version:
+          const: 8
+        name:
+          type: string
+        sources:
+          type: object
+          additionalProperties: true
+        layers:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        glyphs:
+          type: string
+        sprite:
+          type: string
+      additionalProperties: true
+
+    # ---------- Places ----------
+    PlaceSummary:
+      type: object
+      required: [id, name, category, group, location, address_line, confidence]
+      properties:
+        id:
+          $ref: '#/components/schemas/GersId'
+        name:
+          type: string
+        category:
+          description: Overture primary category, for example `pharmacy`.
+          type: [string, 'null']
+        category_title:
+          description: The category in words, for example "Pharmacy".
+          type: [string, 'null']
+        group:
+          oneOf:
+            - $ref: '#/components/schemas/EmergencyGroup'
+            - type: 'null'
+        location:
+          $ref: '#/components/schemas/Location'
+        address_line:
+          description: One-line address.
+          type: [string, 'null']
+        confidence:
+          description: Overture's confidence that the place exists, 0 to 1.
+          type: number
+          minimum: 0
+          maximum: 1
+        distance_m:
+          description: Distance from `lat`/`lon`, when given.
+          type: [number, 'null']
+        bearing_deg:
+          description: Bearing from `lat`/`lon`, 0 to 360 clockwise from north, when given.
+          type: [number, 'null']
+    Place:
+      allOf:
+        - $ref: '#/components/schemas/PlaceSummary'
+        - type: object
+          required: [names, categories, address, phones, websites, sources, release, map_url]
+          properties:
+            names:
+              type: object
+              required: [primary]
+              properties:
+                primary:
+                  type: string
+                common:
+                  description: Names by BCP 47 language tag.
+                  type: object
+                  additionalProperties:
+                    type: string
+            categories:
+              type: object
+              required: [primary, alternate]
+              properties:
+                primary:
+                  type: [string, 'null']
+                alternate:
+                  type: array
+                  items:
+                    type: string
+            address:
+              oneOf:
+                - $ref: '#/components/schemas/AddressParts'
+                - type: 'null'
+            phones:
+              type: array
+              items:
+                type: string
+            websites:
+              description: Shown as text; the internet may not be available.
+              type: array
+              items:
+                type: string
+            emails:
+              type: array
+              items:
+                type: string
+            brand:
+              type: [object, 'null']
+              properties:
+                name:
+                  type: [string, 'null']
+                wikidata:
+                  type: [string, 'null']
+            sources:
+              description: The datasets Overture built the place from.
+              type: array
+              items:
+                type: object
+                required: [dataset]
+                properties:
+                  dataset:
+                    type: string
+                    examples: [meta, Microsoft, Foursquare]
+                  record_id:
+                    type: [string, 'null']
+            release:
+              type: string
+            map_url:
+              description: Portal route that shows the place on the map.
+              type: string
+              examples: ['/#/maps?place=3c2b7e1a-8f4d-4b6e-9a5c-1d2e3f4a5b6c']
+    PlaceResults:
+      type: object
+      required: [results, total, offset, next_offset]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceSummary'
+        total:
+          type: integer
+        offset:
+          type: integer
+        next_offset:
+          $ref: '#/components/schemas/NextOffset'
+    NearestResults:
+      type: object
+      required: [group, origin, radius_m, in_coverage, results]
+      properties:
+        group:
+          $ref: '#/components/schemas/EmergencyGroup'
+        origin:
+          $ref: '#/components/schemas/Location'
+        radius_m:
+          type: integer
+        in_coverage:
+          description: Whether the point is inside a stocked region's search index.
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceSummary'
+    PlaceCategories:
+      type: object
+      required: [groups, categories]
+      properties:
+        groups:
+          type: array
+          items:
+            type: object
+            required: [id, title, count]
+            properties:
+              id:
+                $ref: '#/components/schemas/EmergencyGroup'
+              title:
+                type: string
+                examples: [Hospitals]
+              count:
+                type: integer
+        categories:
+          description: Overture categories present in the index, most common first.
+          type: array
+          items:
+            type: object
+            required: [id, title, group, count]
+            properties:
+              id:
+                type: string
+                examples: [pharmacy]
+              title:
+                type: string
+              group:
+                oneOf:
+                  - $ref: '#/components/schemas/EmergencyGroup'
+                  - type: 'null'
+              count:
+                type: integer
+    AddressParts:
+      type: object
+      properties:
+        number:
+          type: [string, 'null']
+        street:
+          type: [string, 'null']
+        unit:
+          type: [string, 'null']
+        postcode:
+          type: [string, 'null']
+        locality:
+          type: [string, 'null']
+        region:
+          type: [string, 'null']
+        country:
+          description: ISO 3166-1 alpha-2.
+          type: [string, 'null']
+        freeform:
+          type: [string, 'null']
+    Address:
+      allOf:
+        - $ref: '#/components/schemas/AddressParts'
+        - type: object
+          required: [id, label, location]
+          properties:
+            id:
+              $ref: '#/components/schemas/GersId'
+            label:
+              description: The address on one line, formatted for its country.
+              type: string
+            location:
+              $ref: '#/components/schemas/Location'
+            distance_m:
+              type: [number, 'null']
+    AddressResults:
+      type: object
+      required: [results, total, offset, next_offset]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Address'
+        total:
+          type: integer
+        offset:
+          type: integer
+        next_offset:
+          $ref: '#/components/schemas/NextOffset'
+    Division:
+      type: object
+      required: [id, name, subtype, country, location, bbox, parents]
+      properties:
+        id:
+          $ref: '#/components/schemas/GersId'
+        name:
+          type: string
+        subtype:
+          $ref: '#/components/schemas/DivisionSubtype'
+        country:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        region:
+          description: ISO 3166-2 code, when known.
+          type: [string, 'null']
+        location:
+          description: The label point.
+          $ref: '#/components/schemas/Location'
+        bbox:
+          $ref: '#/components/schemas/BBox'
+        parents:
+          description: Containing divisions, nearest first.
+          type: array
+          items:
+            type: object
+            required: [id, name, subtype]
+            properties:
+              id:
+                $ref: '#/components/schemas/GersId'
+              name:
+                type: string
+              subtype:
+                $ref: '#/components/schemas/DivisionSubtype'
+        distance_m:
+          type: [number, 'null']
+    DivisionResults:
+      type: object
+      required: [results, total, offset, next_offset]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Division'
+        total:
+          type: integer
+        offset:
+          type: integer
+        next_offset:
+          $ref: '#/components/schemas/NextOffset'
+    ReverseResult:
+      type: object
+      required: [location, in_coverage, address, divisions]
+      properties:
+        location:
+          $ref: '#/components/schemas/Location'
+        in_coverage:
+          type: boolean
+        address:
+          oneOf:
+            - $ref: '#/components/schemas/Address'
+            - type: 'null'
+        divisions:
+          description: Divisions containing the point, smallest first.
+          type: array
+          items:
+            $ref: '#/components/schemas/Division'
+
+    # ---------- Ask ----------
+    ToolName:
+      enum: [search_library, read_article, search_places, search_my_docs]
+    AskInfo:
+      type: object
+      required: [available, reason, model, tools, uploads, queue, max_tool_rounds, retention_days]
+      properties:
+        available:
+          type: boolean
+        reason:
+          $ref: '#/components/schemas/UnavailableReason'
+        model:
+          description: The chat model Ask uses.
+          type: [object, 'null']
+          required: [name, title, capabilities]
+          properties:
+            name:
+              description: The Ollama model name.
+              type: string
+              examples: ['qwen3:8b']
+            title:
+              type: string
+              examples: [Qwen3 8B]
+            capabilities:
+              type: array
+              items:
+                enum: [completion, tools, thinking, vision, embedding]
+            context_length:
+              type: [integer, 'null']
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, available, description]
+            properties:
+              name:
+                $ref: '#/components/schemas/ToolName'
+              available:
+                description: |
+                  False when the content behind the tool isn't stocked (no books, no search index, no documents or no
+                  embedding model).
+                type: boolean
+              description:
+                type: string
+        uploads:
+          type: object
+          required: [allowed, reason, max_bytes, max_files, media_types]
+          properties:
+            allowed:
+              description: True when admin `AiSettings.allow_uploads` is on and an embedding model is stocked.
+              type: boolean
+            reason:
+              enum: [disabled, no_embedding_model, null]
+            max_bytes:
+              description: Admin `AiSettings.upload_max_bytes`.
+              allOf:
+                - $ref: '#/components/schemas/Bytes'
+            max_files:
+              description: Documents per session (admin `AiSettings.uploads_per_session`).
+              type: integer
+            media_types:
+              type: array
+              items:
+                type: string
+              examples:
+                - - application/pdf
+                  - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+                  - application/rtf
+                  - text/html
+                  - text/markdown
+                  - text/plain
+        queue:
+          type: object
+          required: [depth, max]
+          properties:
+            depth:
+              description: Requests waiting or generating.
+              type: integer
+            max:
+              description: Admin `AiSettings.max_queue`.
+              type: integer
+        max_tool_rounds:
+          description: Admin `AiSettings.max_tool_rounds`.
+          type: integer
+        retention_days:
+          description: Sessions are deleted after this many days without use (admin `AiSettings.session_retention_days`).
+          type: integer
+    AskSessionState:
+      enum: [idle, queued, generating]
+    AskSessionSummary:
+      type: object
+      required: [id, title, state, message_count, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/SessionId'
+        title:
+          description: Set by the client, or the start of the first question.
+          type: string
+        state:
+          $ref: '#/components/schemas/AskSessionState'
+        message_count:
+          type: integer
+        preview:
+          description: The start of the last answer.
+          type: [string, 'null']
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    AskSession:
+      allOf:
+        - $ref: '#/components/schemas/AskSessionSummary'
+        - type: object
+          required: [messages, documents, expires_at]
+          properties:
+            messages:
+              description: Oldest first.
+              type: array
+              items:
+                $ref: '#/components/schemas/Message'
+            documents:
+              type: array
+              items:
+                $ref: '#/components/schemas/Document'
+            expires_at:
+              description: When the session will be deleted if it isn't used again.
+              $ref: '#/components/schemas/Timestamp'
+    AskSessionCreate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+    AskSessionPatch:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+    MessageCreate:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        tools:
+          description: Tools the model may use for this answer. Defaults to every available tool; `[]` turns tools off.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ToolName'
+        think:
+          description: Ask a thinking-capable model to show its reasoning. Ignored by other models.
+          type: boolean
+          default: false
+    MessageState:
+      description: User messages are always `complete`.
+      enum: [queued, generating, complete, stopped, failed]
+    Message:
+      type: object
+      required: [id, role, content, state, created_at, finished_at, citations, tool_calls]
+      properties:
+        id:
+          $ref: '#/components/schemas/MessageId'
+        role:
+          enum: [user, assistant]
+        content:
+          description: Markdown. Citations appear as `[n]`, matching `citations[].n`.
+          type: string
+        thinking:
+          description: The model's reasoning, when requested and supported.
+          type: [string, 'null']
+        state:
+          $ref: '#/components/schemas/MessageState'
+        model:
+          description: Ollama model name, for assistant messages.
+          type: [string, 'null']
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        finished_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+        tool_calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolCall'
+        usage:
+          type: [object, 'null']
+          properties:
+            prompt_tokens:
+              type: integer
+            completion_tokens:
+              type: integer
+            duration_ms:
+              type: integer
+            tokens_per_second:
+              type: number
+        error:
+          description: Why the answer failed.
+          oneOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: 'null'
+    Citation:
+      type: object
+      required: [n, kind, title, url]
+      properties:
+        n:
+          description: The number used in the answer, starting at 1.
+          type: integer
+          minimum: 1
+        kind:
+          enum: [library, place, address, document]
+        title:
+          type: string
+        url:
+          description: |
+            A local link: a library page, a portal map route for a place or address, or a document's content URL
+            (with `#page=N` for PDFs).
+          type: string
+        snippet:
+          type: [string, 'null']
+        source_title:
+          description: The book's title, the place's category or the document's file name.
+          type: [string, 'null']
+        book_id:
+          oneOf:
+            - $ref: '#/components/schemas/BookId'
+            - type: 'null'
+        place_id:
+          oneOf:
+            - $ref: '#/components/schemas/GersId'
+            - type: 'null'
+        document_id:
+          oneOf:
+            - $ref: '#/components/schemas/DocumentId'
+            - type: 'null'
+        page:
+          type: [integer, 'null']
+        location:
+          oneOf:
+            - $ref: '#/components/schemas/Location'
+            - type: 'null'
+    ToolCall:
+      type: object
+      required: [id, name, arguments, round, state]
+      properties:
+        id:
+          type: string
+        name:
+          $ref: '#/components/schemas/ToolName'
+        arguments:
+          description: 'The arguments the model passed, for example `{"query": "treat hypothermia", "limit": 5}`.'
+          type: object
+          additionalProperties: true
+        round:
+          type: integer
+          minimum: 1
+        state:
+          enum: [running, ok, error]
+        summary:
+          description: A short description of the result, for example "5 articles".
+          type: [string, 'null']
+        result_count:
+          type: [integer, 'null']
+        duration_ms:
+          type: [integer, 'null']
+        error:
+          type: [string, 'null']
+
+    # ---------- Ask stream events ----------
+    AskEventType:
+      enum: [queued, start, thinking, token, tool_call, tool_result, citation, done, error]
+    AskEvent:
+      description: The `data` of one server-sent event. `type` matches the event's `event:` line.
+      oneOf:
+        - $ref: '#/components/schemas/QueuedEvent'
+        - $ref: '#/components/schemas/StartEvent'
+        - $ref: '#/components/schemas/ThinkingEvent'
+        - $ref: '#/components/schemas/TokenEvent'
+        - $ref: '#/components/schemas/ToolCallEvent'
+        - $ref: '#/components/schemas/ToolResultEvent'
+        - $ref: '#/components/schemas/CitationEvent'
+        - $ref: '#/components/schemas/DoneEvent'
+        - $ref: '#/components/schemas/ErrorEvent'
+      discriminator:
+        propertyName: type
+        mapping:
+          queued: '#/components/schemas/QueuedEvent'
+          start: '#/components/schemas/StartEvent'
+          thinking: '#/components/schemas/ThinkingEvent'
+          token: '#/components/schemas/TokenEvent'
+          tool_call: '#/components/schemas/ToolCallEvent'
+          tool_result: '#/components/schemas/ToolResultEvent'
+          citation: '#/components/schemas/CitationEvent'
+          done: '#/components/schemas/DoneEvent'
+          error: '#/components/schemas/ErrorEvent'
+    AskEventBase:
+      type: object
+      required: [type, message_id]
+      properties:
+        type:
+          $ref: '#/components/schemas/AskEventType'
+        message_id:
+          description: The assistant message being generated.
+          $ref: '#/components/schemas/MessageId'
+    QueuedEvent:
+      description: Sent while the request waits behind others, and again when its position changes.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, position, depth]
+          properties:
+            type:
+              const: queued
+            position:
+              description: 1 means next.
+              type: integer
+              minimum: 1
+            depth:
+              type: integer
+    StartEvent:
+      description: Generation has started.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, user_message_id, model]
+          properties:
+            type:
+              const: start
+            user_message_id:
+              $ref: '#/components/schemas/MessageId'
+            model:
+              type: string
+    ThinkingEvent:
+      description: A piece of the model's reasoning, to append.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, text]
+          properties:
+            type:
+              const: thinking
+            text:
+              type: string
+    TokenEvent:
+      description: A piece of the answer, to append.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, text]
+          properties:
+            type:
+              const: token
+            text:
+              type: string
+    ToolCallEvent:
+      description: The model called a tool. `call.state` is `running`.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, call]
+          properties:
+            type:
+              const: tool_call
+            call:
+              $ref: '#/components/schemas/ToolCall'
+    ToolResultEvent:
+      description: A tool finished. `call.state` is `ok` or `error`.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, call]
+          properties:
+            type:
+              const: tool_result
+            call:
+              $ref: '#/components/schemas/ToolCall'
+    CitationEvent:
+      description: A source the answer can cite as `[n]`.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, citation]
+          properties:
+            type:
+              const: citation
+            citation:
+              $ref: '#/components/schemas/Citation'
+    DoneEvent:
+      description: The answer is finished or stopped. `message` is the stored message. The stream ends.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, message]
+          properties:
+            type:
+              const: done
+            message:
+              $ref: '#/components/schemas/Message'
+    ErrorEvent:
+      description: The answer failed, for example because Ollama stopped. The message is stored as `failed`. The stream ends.
+      allOf:
+        - $ref: '#/components/schemas/AskEventBase'
+        - type: object
+          required: [type, problem]
+          properties:
+            type:
+              const: error
+            problem:
+              $ref: '#/components/schemas/Problem'
+
+    # ---------- Documents ----------
+    Document:
+      type: object
+      required: [id, scope, title, filename, media_type, bytes, state, uploaded_at, url]
+      properties:
+        id:
+          $ref: '#/components/schemas/DocumentId'
+        scope:
+          description: '`library` documents come from the admin; `session` documents belong to one Ask session.'
+          enum: [library, session]
+        session_id:
+          description: For session documents.
+          oneOf:
+            - $ref: '#/components/schemas/SessionId'
+            - type: 'null'
+        title:
+          type: string
+        filename:
+          type: string
+        media_type:
+          type: string
+          examples: [application/pdf]
+        bytes:
+          $ref: '#/components/schemas/Bytes'
+        pages:
+          type: [integer, 'null']
+        state:
+          enum: [processing, ready, failed]
+        error:
+          type: [string, 'null']
+        uploaded_at:
+          $ref: '#/components/schemas/Timestamp'
+        url:
+          description: The original file.
+          type: string
+          examples: [/api/v1/documents/doc_01JDX0000000000000000000000/content]
+
+    # ---------- Files and sources ----------
+    FileList:
+      type: object
+      required: [collections, files, total, offset, next_offset]
+      properties:
+        collections:
+          description: The stock entries the files come from, with totals (not affected by `q`).
+          type: array
+          items:
+            type: object
+            required: [stock_id, item_id, title, category, file_count, bytes]
+            properties:
+              stock_id:
+                $ref: '#/components/schemas/StockId'
+              item_id:
+                $ref: '#/components/schemas/ItemId'
+              title:
+                type: string
+                examples: [OpenStax textbooks]
+              category:
+                $ref: '#/components/schemas/Category'
+              file_count:
+                type: integer
+              bytes:
+                $ref: '#/components/schemas/Bytes'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileEntry'
+        total:
+          type: integer
+        offset:
+          type: integer
+        next_offset:
+          $ref: '#/components/schemas/NextOffset'
+    FileEntry:
+      type: object
+      required: [id, stock_id, item_id, title, filename, url, bytes, media_type, category]
+      properties:
+        id:
+          description: Opaque id, stable while the file exists.
+          type: string
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        title:
+          type: string
+          examples: [Anatomy and Physiology 2e]
+        filename:
+          type: string
+        url:
+          type: string
+          examples: [/files/stk_01JDX0000000000000000000000/anatomy-and-physiology-2e.pdf]
+        bytes:
+          $ref: '#/components/schemas/Bytes'
+        media_type:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        tags:
+          type: array
+          items:
+            type: string
+        language:
+          type: [string, 'null']
+        licence:
+          description: The file's own licence, for items whose files carry different licences.
+          oneOf:
+            - $ref: '#/components/schemas/Licence'
+            - type: 'null'
+        updated_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+    Source:
+      type: object
+      required:
+        - stock_id
+        - item_id
+        - title
+        - category
+        - section
+        - publisher
+        - homepage
+        - variant
+        - version
+        - bytes
+        - state
+        - freshness
+        - last_restocked_at
+        - licence
+        - attribution
+      properties:
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        title:
+          type: string
+        summary:
+          type: [string, 'null']
+        category:
+          $ref: '#/components/schemas/Category'
+        section:
+          description: Where the item appears in the portal. `null` for runtimes.
+          oneOf:
+            - $ref: '#/components/schemas/SectionId'
+            - type: 'null'
+        publisher:
+          type: [string, 'null']
+        homepage:
+          type: [string, 'null']
+          format: uri
+        variant:
+          type: string
+        variant_title:
+          type: [string, 'null']
+        region:
+          description: The region name, for items stocked for a region.
+          type: [string, 'null']
+        version:
+          type: [string, 'null']
+        bytes:
+          $ref: '#/components/schemas/Bytes'
+        state:
+          $ref: '#/components/schemas/ServingState'
+        freshness:
+          $ref: '#/components/schemas/Freshness'
+        last_checked_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        last_restocked_at:
+          $ref: '#/components/schemas/NullableTimestamp'
+        licence:
+          $ref: '#/components/schemas/Licence'
+        attribution:
+          type: string
+        url:
+          description: Where to see the item in the portal, if anywhere.
+          type: [string, 'null']
+
+    # ---------- Phase 2 ----------
+    LearnChannel:
+      type: object
+      required: [id, stock_id, item_id, title, description, language, url]
+      properties:
+        id:
+          description: Kolibri channel id.
+          type: string
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        title:
+          type: string
+        description:
+          type: string
+        language:
+          type: [string, 'null']
+        url:
+          type: string
+          examples: ['/learn/en/learn/#/topics/c9d7f950ab6b5a1199e3d6c10d7f0103']
+        thumbnail_url:
+          type: [string, 'null']
+    MediaLibrary:
+      type: object
+      required: [id, title, kind, item_count, url]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        kind:
+          enum: [photos, videos, music, mixed]
+        item_count:
+          type: integer
+        url:
+          type: string
+          examples: ['/media/web/#/list.html?parentId=0123456789abcdef']
+    AppDownload:
+      type: object
+      required: [stock_id, item_id, title, platform, version, filename, bytes, url, sha256]
+      properties:
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        title:
+          type: string
+          examples: [Organic Maps]
+        platform:
+          enum: [android, ios, macos, windows, linux, firmware]
+        version:
+          type: string
+        filename:
+          type: string
+        bytes:
+          $ref: '#/components/schemas/Bytes'
+        url:
+          type: string
+          examples: [/files/stk_01JDX0000000000000000000000/organicmaps.apk]
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        instructions:
+          description: Markdown install notes, for example allowing installs from unknown sources on Android.
+          type: [string, 'null']
+    WebTool:
+      type: object
+      required: [stock_id, item_id, title, description, url]
+      properties:
+        stock_id:
+          $ref: '#/components/schemas/StockId'
+        item_id:
+          $ref: '#/components/schemas/ItemId'
+        title:
+          type: string
+          examples: [CyberChef]
+        description:
+          type: string
+        url:
+          type: string
+          examples: [/tools/cyberchef/]

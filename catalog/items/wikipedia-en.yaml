@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wikipedia-en
+title: Wikipedia (English)
+summary: 'The whole English Wikipedia: more than 6 million articles, from introductions only to full articles with images.'
+category: reference
+tags:
+- encyclopedia
+- wikipedia
+phase: mvp
+languages:
+- en
+homepage: https://en.wikipedia.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wikipedia_en_all
+      flavour: nopic
+variants:
+- id: mini
+  title: Introductions only
+  tier: essential
+  summary: The introduction of each article, without images.
+  approx_bytes: 14386799616
+  source:
+    books:
+    - name: wikipedia_en_all
+      flavour: mini
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 52690707456
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 127418088448
+  source:
+    books:
+    - name: wikipedia_en_all
+      flavour: maxi
+default_variant: nopic
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools
+notes: The nopic flavour is rebuilt less often than mini and maxi.

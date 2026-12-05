@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ollama-qwen3
+title: Qwen3 chat model
+summary: A capable general chat model that can use tools, so it can search your library and maps to answer questions.
+category: ai
+tags:
+- chat
+- tools
+phase: mvp
+languages:
+- mul
+homepage: https://ollama.com/library/qwen3
+publisher: Alibaba Qwen team
+source:
+  adapter: ollama-registry
+  config:
+    model: qwen3
+    tag: 8b
+variants:
+- id: 4b
+  title: 4B (for 16 GB Macs)
+  tier: essential
+  approx_bytes: 2500000000
+  ram_bytes: 3500000000
+  source:
+    tag: 4b
+- id: 8b
+  title: 8B (for 24 GB Macs and up)
+  tier: standard
+  approx_bytes: 5230000000
+  ram_bytes: 7000000000
+- id: 30b
+  title: 30B mixture of experts (for 48 GB Macs and up)
+  tier: comprehensive
+  approx_bytes: 18560000000
+  ram_bytes: 23000000000
+  source:
+    tag: 30b
+default_variant: 8b
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://www.apache.org/licenses/LICENSE-2.0
+attribution: Alibaba Qwen team, Apache 2.0
+size:
+  resolver: ollama-manifest
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: ollama
+  section: ask
+storage:
+  dir: models
+  prefer: fast
+requires:
+- runtime-ollama
+model:
+  family: qwen3
+  capabilities:
+  - completion
+  - tools
+  - thinking
+  roles:
+  - ask
+  context_length: 40960

@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: survivor-library
+title: Survivor Library
+summary: 'Thousands of scanned historical books on pre-industrial skills: farming, medicine, metalwork, power and more.'
+category: survival
+tags:
+- preparedness
+- skills
+- history
+phase: mvp
+languages:
+- en
+homepage: https://www.survivorlibrary.com/
+publisher: Survivor Library
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: survivorlibrary.com_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 220347600896
+default_variant: all
+licence:
+  spdx: LicenseRef-Survivor-Library
+  name: Mostly public-domain scans; collection terms to confirm
+  url: https://www.survivorlibrary.com/
+  review: true
+  notes: The books are mostly pre-1927 public-domain works. Confirm the collection's redistribution terms.
+attribution: Survivor Library. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

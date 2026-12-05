@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wikipedia-en-medicine
+title: 'Wikipedia: medicine (English)'
+summary: 'The medicine-related part of English Wikipedia: diseases, drugs, anatomy and procedures.'
+category: medical
+tags:
+- medicine
+- wikipedia
+phase: mvp
+languages:
+- en
+homepage: https://en.wikipedia.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wikipedia_en_medicine
+      flavour: maxi
+variants:
+- id: mini
+  title: Introductions only
+  tier: essential
+  summary: The introduction of each article, without images.
+  approx_bytes: 174351360
+  source:
+    books:
+    - name: wikipedia_en_medicine
+      flavour: mini
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 1047708672
+  source:
+    books:
+    - name: wikipedia_en_medicine
+      flavour: nopic
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 1864210432
+default_variant: maxi
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

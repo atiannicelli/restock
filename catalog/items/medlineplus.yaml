@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: medlineplus
+title: MedlinePlus
+summary: 'The US National Library of Medicine''s consumer health encyclopedia: conditions, tests, drugs and supplements.'
+category: medical
+tags:
+- medicine
+- drugs
+phase: mvp
+languages:
+- en
+homepage: https://medlineplus.gov/
+publisher: US National Library of Medicine
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: medlineplus.gov_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 1944841216
+default_variant: all
+licence:
+  spdx: LicenseRef-MedlinePlus
+  name: Mostly US Government work; some licensed content
+  url: https://medlineplus.gov/about/using/usingcontent/
+  review: true
+  notes: NLM-written pages are public domain. The A.D.A.M. encyclopedia and AHFS drug monographs are licensed to NLM and are
+    not freely redistributable.
+attribution: MedlinePlus, US National Library of Medicine. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

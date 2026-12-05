@@ -1,0 +1,1042 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Restock catalog item",
+  "description": "One item in the Restock content catalog. Source files live in catalog/items/<id>.yaml; CI validates them against this schema and builds the signed catalog.json. See docs/catalog.md.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "summary",
+    "category",
+    "phase",
+    "source",
+    "variants",
+    "default_variant",
+    "licence",
+    "attribution",
+    "size",
+    "schedule",
+    "serve",
+    "storage"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema. Bump on breaking changes.",
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/itemId"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "summary": {
+      "description": "One sentence shown in the catalog browser.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 280
+    },
+    "description": {
+      "description": "Longer Markdown description shown on the item's detail page.",
+      "type": "string"
+    },
+    "category": {
+      "$ref": "#/$defs/category"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "phase": {
+      "description": "Release phase in which Restock can stock this item. Items for later phases are published in the catalog but shown as 'coming later' until their adapter or service ships.",
+      "enum": ["mvp", "2", "3"]
+    },
+    "hidden": {
+      "description": "Hidden items (runtimes and shared assets) are not shown in the catalog browser. They are added automatically when another item requires them.",
+      "type": "boolean",
+      "default": false
+    },
+    "languages": {
+      "description": "BCP 47 language tags of the content, 'mul' for multilingual or 'zxx' for no linguistic content.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^([a-z]{2,3}(-[A-Za-z0-9]{2,8})*|mul|zxx)$"
+      },
+      "uniqueItems": true
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "publisher": {
+      "description": "Who publishes the content (shown on the Sources page).",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/source"
+    },
+    "variants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/variant"
+      }
+    },
+    "default_variant": {
+      "description": "Variant id selected by default. Must match one of variants[].id.",
+      "$ref": "#/$defs/slug"
+    },
+    "params": {
+      "description": "Parameters the user supplies when stocking the item, such as a map region.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/param"
+      }
+    },
+    "licence": {
+      "$ref": "#/$defs/licence"
+    },
+    "attribution": {
+      "description": "Attribution text shown on the portal's Sources page (and on the map for map items).",
+      "type": "string",
+      "minLength": 1
+    },
+    "size": {
+      "$ref": "#/$defs/size"
+    },
+    "schedule": {
+      "description": "Default restock schedule. The user can change it per stocked item.",
+      "$ref": "#/$defs/schedule"
+    },
+    "serve": {
+      "$ref": "#/$defs/serve"
+    },
+    "storage": {
+      "$ref": "#/$defs/storage"
+    },
+    "requires": {
+      "description": "Ids of items this item needs at run time (for example a runtime). They are added to the plan automatically.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/itemId"
+      },
+      "uniqueItems": true
+    },
+    "model": {
+      "$ref": "#/$defs/model"
+    },
+    "credentials": {
+      "$ref": "#/$defs/credentials"
+    },
+    "notes": {
+      "description": "Maintainer notes (not shown to users).",
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"source": {"properties": {"adapter": {"const": "ollama-registry"}}}}
+      },
+      "then": {
+        "required": ["model"]
+      }
+    },
+    {
+      "if": {
+        "properties": {"source": {"properties": {"adapter": {"const": "opds-books"}}}}
+      },
+      "then": {
+        "required": ["credentials"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "properties": {
+              "config": {
+                "properties": {"extent": {"const": "region"}},
+                "required": ["extent"]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["params"],
+        "properties": {
+          "params": {
+            "contains": {
+              "properties": {
+                "name": {"const": "region"},
+                "type": {"const": "region"},
+                "required": {"const": true}
+              },
+              "required": ["name", "type", "required"]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "itemId": {
+      "description": "Stable kebab-case item id. Never reuse an id for different content.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "minLength": 2,
+      "maxLength": 64
+    },
+    "category": {
+      "enum": [
+        "reference",
+        "medical",
+        "survival",
+        "food-agriculture",
+        "repair-diy",
+        "education",
+        "books",
+        "computing",
+        "communications",
+        "language",
+        "maps",
+        "ai",
+        "media",
+        "apps",
+        "runtime"
+      ]
+    },
+    "duration": {
+      "description": "ISO 8601 duration such as P1D, P1W, P1M or PT6H.",
+      "type": "string",
+      "pattern": "^P(?!$)(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?)?$"
+    },
+    "regex": {
+      "description": "RE2 regular expression (Go regexp syntax). Named groups such as (?P<version>...) extract versions.",
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "description": "Where and how the item is fetched. 'config' is adapter-specific; a variant may override parts of it.",
+      "type": "object",
+      "required": ["adapter", "config"],
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "$ref": "#/$defs/adapter"
+        },
+        "config": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"adapter": {"const": "kiwix-opds"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-kiwix-opds"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "http-file"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-http-file"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "http-index"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-http-index"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "github-release"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-github-release"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "ollama-registry"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-ollama-registry"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "overture-pmtiles"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-overture-pmtiles"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "overture-geoparquet"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-overture-geoparquet"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "pmtiles-extract"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-pmtiles-extract"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "kolibri-channel"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-kolibri-channel"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "opds-books"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-opds-books"}}}
+        },
+        {
+          "if": {"properties": {"adapter": {"const": "container-image"}}},
+          "then": {"properties": {"config": {"$ref": "#/$defs/config-container-image"}}}
+        }
+      ]
+    },
+    "adapter": {
+      "enum": [
+        "kiwix-opds",
+        "http-file",
+        "http-index",
+        "github-release",
+        "ollama-registry",
+        "overture-pmtiles",
+        "overture-geoparquet",
+        "pmtiles-extract",
+        "kolibri-channel",
+        "opds-books",
+        "container-image"
+      ]
+    },
+    "checksum": {
+      "description": "How to verify a downloaded file. 'meta4' reads the hash from a Metalink file; 'sidecar' fetches a checksum file next to the download; 'index' takes it from the index the file was discovered in; 'pinned' compares with a value in the catalog; 'none' relies on size and format checks only.",
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["meta4", "sidecar", "index", "pinned", "none"]
+        },
+        "algorithm": {
+          "enum": ["sha256", "sha1", "md5", "blake3"],
+          "default": "sha256"
+        },
+        "url_suffix": {
+          "description": "For 'sidecar': appended to the download URL, e.g. '.sha256'.",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "For 'sidecar' or 'index': regex whose 'hash' group captures the checksum. When one page lists several files, an optional 'file' group captures the file name the hash belongs to.",
+          "$ref": "#/$defs/regex"
+        },
+        "value": {
+          "description": "For 'pinned': the expected hex digest.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,128}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "pinned"}}},
+          "then": {"required": ["value"]}
+        }
+      ]
+    },
+    "unpack": {
+      "description": "Archive handling after verification. 'none' keeps the file as downloaded.",
+      "enum": ["none", "zip", "tar.gz", "tar.xz"],
+      "default": "none"
+    },
+    "config-kiwix-opds": {
+      "description": "Kiwix OPDS catalog. Each book resolves to the newest entry with the given name and flavour.",
+      "type": "object",
+      "required": ["books"],
+      "additionalProperties": false,
+      "properties": {
+        "catalog_url": {
+          "type": "string",
+          "format": "uri",
+          "default": "https://opds.library.kiwix.org/catalog/v2/entries"
+        },
+        "books": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "flavour"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Kiwix book name, e.g. wikipedia_en_all.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "flavour": {
+                "description": "Kiwix flavour: mini, nopic, maxi, or an empty string for books published without one. The OPDS 'flavour' query parameter is not applied server-side, so the adapter filters client-side.",
+                "enum": ["", "mini", "nopic", "maxi"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "config-http-file": {
+      "description": "A single file at a fixed URL. The version is the pinned version if set, else the ETag, else Last-Modified.",
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "bytes": {
+          "description": "Pinned size in bytes, for pinned runtimes.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "version": {
+          "description": "Pinned version label, for pinned runtimes.",
+          "type": "string"
+        },
+        "checksum": {
+          "$ref": "#/$defs/checksum"
+        },
+        "unpack": {
+          "$ref": "#/$defs/unpack"
+        }
+      }
+    },
+    "config-http-index": {
+      "description": "Discovers one or more files from an HTML or JSON index.",
+      "type": "object",
+      "required": ["index_url", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "index_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "format": {
+          "enum": ["html", "json"]
+        },
+        "link_pattern": {
+          "description": "For HTML: regex matched against absolute link URLs. A named 'version' group, when present, orders candidates (newest wins).",
+          "$ref": "#/$defs/regex"
+        },
+        "items_path": {
+          "description": "For JSON: JSONPath (RFC 9535) selecting candidate objects.",
+          "type": "string"
+        },
+        "filter": {
+          "description": "For JSON: equality filters applied to each candidate (field path → value).",
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"]
+          }
+        },
+        "url_field": {
+          "description": "For JSON: field path of the download URL within a candidate.",
+          "type": "string"
+        },
+        "version_field": {
+          "description": "For JSON: field path of the version within a candidate.",
+          "type": "string"
+        },
+        "size_field": {
+          "description": "For JSON: field path of the size in bytes within a candidate.",
+          "type": "string"
+        },
+        "key_field": {
+          "description": "For JSON with select=all: field path of a stable key used by 'include'.",
+          "type": "string"
+        },
+        "select": {
+          "description": "'newest' keeps one file (highest version); 'all' keeps every matching file as one versioned set.",
+          "enum": ["newest", "all"],
+          "default": "newest"
+        },
+        "include": {
+          "description": "For select=all: only keep candidates whose key (key_field, or the link's file name) is in this list.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version_from": {
+          "description": "Where the item version comes from: the 'version' regex group or version_field, the newest Last-Modified header, or a hash of the sorted ETags.",
+          "enum": ["match", "last_modified", "etag"],
+          "default": "match"
+        },
+        "checksum": {
+          "$ref": "#/$defs/checksum"
+        },
+        "unpack": {
+          "$ref": "#/$defs/unpack"
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"format": {"const": "html"}}},
+          "then": {"required": ["link_pattern"]}
+        },
+        {
+          "if": {"properties": {"format": {"const": "json"}}},
+          "then": {"required": ["items_path", "url_field"]}
+        }
+      ]
+    },
+    "config-github-release": {
+      "description": "Assets from the latest GitHub release of a repository.",
+      "type": "object",
+      "required": ["repo", "assets"],
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        },
+        "assets": {
+          "description": "Regexes; every asset matching any of them is downloaded.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/regex"
+          }
+        },
+        "include_prereleases": {
+          "type": "boolean",
+          "default": false
+        },
+        "tag_pattern": {
+          "description": "Only consider releases whose tag matches.",
+          "$ref": "#/$defs/regex"
+        },
+        "checksum": {
+          "$ref": "#/$defs/checksum"
+        },
+        "unpack": {
+          "$ref": "#/$defs/unpack"
+        }
+      }
+    },
+    "config-ollama-registry": {
+      "description": "An Ollama model tag. Size comes from the registry manifest; restock pulls through the local Ollama and compares manifest digests.",
+      "type": "object",
+      "required": ["model", "tag"],
+      "additionalProperties": false,
+      "properties": {
+        "registry": {
+          "type": "string",
+          "format": "uri",
+          "default": "https://registry.ollama.ai"
+        },
+        "model": {
+          "description": "Model name in the library namespace, e.g. qwen3.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?$"
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        }
+      }
+    },
+    "overtureTheme": {
+      "enum": ["addresses", "base", "buildings", "divisions", "places", "transportation"]
+    },
+    "config-overture-pmtiles": {
+      "description": "Overture Maps PMTiles. The release comes from the STAC catalog; tiles are cut from https://tiles.overturemaps.org/<release>/<theme>.pmtiles with go-pmtiles extract over HTTP range requests.",
+      "type": "object",
+      "required": ["themes", "extent"],
+      "additionalProperties": false,
+      "properties": {
+        "stac_url": {
+          "type": "string",
+          "format": "uri",
+          "default": "https://stac.overturemaps.org/catalog.json"
+        },
+        "tiles_url_template": {
+          "type": "string",
+          "default": "https://tiles.overturemaps.org/{release}/{theme}.pmtiles"
+        },
+        "release": {
+          "description": "'latest' or a pinned release such as 2026-11-18.0.",
+          "type": "string",
+          "pattern": "^(latest|\\d{4}-\\d{2}-\\d{2}\\.\\d+)$",
+          "default": "latest"
+        },
+        "themes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/overtureTheme"
+          }
+        },
+        "extent": {
+          "description": "'global' copies the whole world up to max_zoom; 'region' requires the region param.",
+          "enum": ["global", "region"]
+        },
+        "min_zoom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "default": 0
+        },
+        "max_zoom": {
+          "description": "Highest zoom to keep. Omit for each theme's own max zoom.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "overfetch": {
+          "description": "go-pmtiles --overfetch ratio.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.05
+        }
+      }
+    },
+    "config-overture-geoparquet": {
+      "description": "Offline search index. DuckDB reads Overture GeoParquet for the region (files chosen from the release's STAC index by bbox) and writes a SQLite database with FTS5 and R*Tree tables.",
+      "type": "object",
+      "required": ["types", "extent", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "stac_url": {
+          "type": "string",
+          "format": "uri",
+          "default": "https://stac.overturemaps.org/catalog.json"
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^(latest|\\d{4}-\\d{2}-\\d{2}\\.\\d+)$",
+          "default": "latest"
+        },
+        "types": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["places/place", "addresses/address", "divisions/division", "divisions/division_area"]
+          }
+        },
+        "extent": {
+          "const": "region"
+        },
+        "mirror": {
+          "description": "Which STAC asset to read.",
+          "enum": ["aws", "azure"],
+          "default": "aws"
+        },
+        "min_confidence": {
+          "description": "Drop places below this Overture confidence score.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5
+        },
+        "output": {
+          "const": "sqlite-fts5-rtree"
+        }
+      }
+    },
+    "config-pmtiles-extract": {
+      "description": "A generic PMTiles archive (for example Mapterhorn terrain or a Protomaps build), copied whole or extracted by region with go-pmtiles.",
+      "type": "object",
+      "required": ["extent", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "Fixed archive URL. Use either url or builds_url.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "builds_url": {
+          "description": "JSON list of builds (Protomaps format: [{key, size, uploaded, ...}]). The newest key is joined to download_base.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "download_base": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "extent": {
+          "enum": ["global", "region"]
+        },
+        "min_zoom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18,
+          "default": 0
+        },
+        "max_zoom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18
+        },
+        "kind": {
+          "description": "How the portal uses the tiles.",
+          "enum": ["basemap", "terrain-rgb", "overlay"]
+        }
+      },
+      "oneOf": [
+        {"required": ["url"], "not": {"required": ["builds_url"]}},
+        {"required": ["builds_url", "download_base"], "not": {"required": ["url"]}}
+      ]
+    },
+    "config-kolibri-channel": {
+      "description": "A public Kolibri Studio channel, imported into Restock's Kolibri instance.",
+      "type": "object",
+      "required": ["channel_id"],
+      "additionalProperties": false,
+      "properties": {
+        "studio_url": {
+          "type": "string",
+          "format": "uri",
+          "default": "https://studio.learningequality.org"
+        },
+        "channel_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "config-opds-books": {
+      "description": "Books from an OPDS feed that needs a credential.",
+      "type": "object",
+      "required": ["feed_url"],
+      "additionalProperties": false,
+      "properties": {
+        "feed_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "formats": {
+          "description": "Preferred acquisition media types, in order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "subjects": {
+          "description": "Only books in these subjects. Empty means all.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requests_per_minute": {
+          "description": "Politeness limit for the publisher.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 30
+        }
+      }
+    },
+    "config-container-image": {
+      "description": "An OCI image for Apple's container runtime, saved as an OCI archive so it can be re-created offline.",
+      "type": "object",
+      "required": ["image"],
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "description": "Image reference with a tag or digest.",
+          "type": "string"
+        },
+        "platform": {
+          "const": "linux/arm64"
+        }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["id", "title", "tier", "approx_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tier": {
+          "description": "Used by starter kits and by pre-flight suggestions (comprehensive → standard → essential).",
+          "enum": ["essential", "standard", "comprehensive"]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "approx_bytes": {
+          "description": "Stored size observed when the entry was last reviewed (for regional items, measured on approx_note's region). Shown only until the size resolver returns a live figure.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "approx_note": {
+          "description": "What approx_bytes was measured on, e.g. 'Massachusetts'.",
+          "type": "string"
+        },
+        "ram_bytes": {
+          "description": "For models: estimated unified memory needed to run this variant at the default context length.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "description": "JSON Merge Patch (RFC 7396) applied to source.config for this variant. Arrays replace.",
+          "type": "object"
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "required": ["name", "type", "title", "required"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "description": "'region' takes a Region value as described in docs/catalog.md.",
+          "enum": ["region", "string", "integer", "boolean", "enum"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {}
+      }
+    },
+    "licence": {
+      "type": "object",
+      "required": ["spdx", "name", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "spdx": {
+          "description": "SPDX licence expression. Use LicenseRef-<name> for licences without an SPDX id. For collections whose parts carry different licences, join them with AND and set 'varies'.",
+          "type": "string",
+          "pattern": "^\\(?(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9.+-]+)\\)?( (AND|OR|WITH) \\(?(LicenseRef-[A-Za-z0-9.-]+|[A-Za-z0-9.+-]+)\\)?)*$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "varies": {
+          "description": "True when individual files carry their own licence (recorded per file at stock time).",
+          "type": "boolean",
+          "default": false
+        },
+        "review": {
+          "description": "True while the redistribution terms are still being confirmed. Restock only downloads from the publisher, but the item is flagged in the catalog until the review is done.",
+          "type": "boolean",
+          "default": false
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "size": {
+      "description": "How pre-flight learns the item's size before downloading. See docs/catalog.md for each resolver.",
+      "type": "object",
+      "required": ["resolver", "accuracy"],
+      "additionalProperties": false,
+      "properties": {
+        "resolver": {
+          "enum": [
+            "kiwix-length",
+            "http-head",
+            "http-range",
+            "index-field",
+            "github-asset",
+            "ollama-manifest",
+            "pmtiles-dry-run",
+            "geoparquet-estimate",
+            "kolibri-studio",
+            "opds-estimate",
+            "oci-manifest",
+            "pinned"
+          ]
+        },
+        "accuracy": {
+          "enum": ["exact", "estimate"]
+        },
+        "stored_ratio": {
+          "description": "Stored size divided by download size (for example after unpacking or building an index). Default 1.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "work_ratio": {
+          "description": "Temporary space needed while unpacking or building, as a multiple of the download size, on top of the download itself. Default 0.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "overhead_bytes": {
+          "description": "Fixed runtime overhead once stocked (indexes, metadata, caches).",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "'on_release' polls the source every check_every and restocks when a newer version is published; 'interval' checks every 'every' and re-downloads only if the content changed; 'manual' only restocks on request.",
+          "enum": ["on_release", "interval", "manual"]
+        },
+        "check_every": {
+          "$ref": "#/$defs/duration"
+        },
+        "every": {
+          "$ref": "#/$defs/duration"
+        },
+        "window": {
+          "description": "Preferred local time window for downloads, e.g. 01:00 to 06:00. A window may wrap past midnight.",
+          "type": "object",
+          "required": ["start", "end"],
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            "end": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "on_release"}}},
+          "then": {"required": ["check_every"]}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "interval"}}},
+          "then": {"required": ["every"]}
+        }
+      ]
+    },
+    "serve": {
+      "description": "Which Restock service serves the item and where it appears in the portal.",
+      "type": "object",
+      "required": ["service", "section"],
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "enum": ["kiwix", "maps", "search", "ollama", "files", "kolibri", "books", "apps", "tools", "jellyfin", "runtime"]
+        },
+        "section": {
+          "description": "Portal section that lists the item ('none' for runtimes).",
+          "enum": ["library", "maps", "ask", "learn", "media", "apps", "files", "tools", "none"]
+        }
+      }
+    },
+    "storage": {
+      "description": "Where the item lives inside <Volume>/Restock/.",
+      "type": "object",
+      "required": ["dir"],
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "enum": ["library", "maps", "search", "models", "books", "apps", "learn", "files", "tools", "runtimes"]
+        },
+        "prefer": {
+          "description": "Placement hint for the volume picker. 'fast' prefers the internal SSD (for example models, which then load faster).",
+          "enum": ["any", "fast"],
+          "default": "any"
+        }
+      }
+    },
+    "model": {
+      "description": "AI model metadata, required for ollama-registry items.",
+      "type": "object",
+      "required": ["family", "capabilities", "roles"],
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["completion", "tools", "thinking", "vision", "embedding"]
+          }
+        },
+        "roles": {
+          "description": "What Restock can use the model for. 'ask' needs the tools capability.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["ask", "embedding", "vision"]
+          }
+        },
+        "context_length": {
+          "description": "Context window Restock configures by default.",
+          "type": "integer",
+          "minimum": 512
+        }
+      }
+    },
+    "credentials": {
+      "description": "A credential the user must supply before the item can be stocked. Stored in the System keychain, never in the catalog.",
+      "type": "object",
+      "required": ["kind", "title", "help_url"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["basic", "bearer"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "help_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "username_label": {
+          "type": "string"
+        },
+        "password_label": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

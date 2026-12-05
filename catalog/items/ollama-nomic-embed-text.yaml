@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ollama-nomic-embed-text
+title: Nomic text embeddings
+summary: A small embedding model used to search your own documents by meaning in Ask.
+category: ai
+tags:
+- embedding
+phase: mvp
+languages:
+- mul
+homepage: https://ollama.com/library/nomic-embed-text
+publisher: Nomic AI
+source:
+  adapter: ollama-registry
+  config:
+    model: nomic-embed-text
+    tag: latest
+variants:
+- id: latest
+  title: v1.5
+  tier: essential
+  approx_bytes: 270000000
+  ram_bytes: 500000000
+default_variant: latest
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://www.apache.org/licenses/LICENSE-2.0
+attribution: Nomic AI, Apache 2.0
+size:
+  resolver: ollama-manifest
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: ollama
+  section: ask
+storage:
+  dir: models
+  prefer: fast
+requires:
+- runtime-ollama
+model:
+  family: nomic-embed-text
+  capabilities:
+  - embedding
+  roles:
+  - embedding
+  context_length: 2048

@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: protomaps-basemap
+title: OpenStreetMap basemap (Protomaps)
+summary: An alternative regional basemap built daily from OpenStreetMap by Protomaps.
+category: maps
+tags:
+- basemap
+- openstreetmap
+phase: '2'
+languages:
+- mul
+homepage: https://protomaps.com/
+publisher: Protomaps
+source:
+  adapter: pmtiles-extract
+  config:
+    builds_url: https://build-metadata.protomaps.dev/builds.json
+    download_base: https://build.protomaps.com/
+    extent: region
+    kind: basemap
+variants:
+- id: full
+  title: Full detail (zoom 0 to 15)
+  tier: standard
+  approx_bytes: 510000000
+  approx_note: Massachusetts
+default_variant: full
+params:
+- name: region
+  type: region
+  title: Region
+  required: true
+  description: A country, state or province from the bundled region list, or a bounding box drawn on the map.
+licence:
+  spdx: ODbL-1.0
+  name: Open Database License 1.0
+  url: https://www.openstreetmap.org/copyright
+attribution: © OpenStreetMap contributors; tiles by Protomaps
+size:
+  resolver: pmtiles-dry-run
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: maps
+  section: maps
+storage:
+  dir: maps
+requires:
+- runtime-map-assets

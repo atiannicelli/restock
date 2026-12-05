@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: stackoverflow
+title: Stack Overflow
+summary: 'Every Stack Overflow question and answer: the largest programming Q&A archive.'
+category: computing
+tags:
+- q-and-a
+- programming
+phase: mvp
+languages:
+- en
+homepage: https://stackoverflow.com/
+publisher: Stack Exchange
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: stackoverflow.com_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: comprehensive
+  approx_bytes: 114855633920
+default_variant: all
+licence:
+  spdx: CC-BY-SA-4.0 AND CC-BY-SA-3.0
+  name: Creative Commons Attribution-ShareAlike (4.0 for posts since May 2018, 3.0 before)
+  url: https://stackoverflow.com/help/licensing
+  varies: true
+attribution: Stack Overflow contributors, CC BY-SA. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

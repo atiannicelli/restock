@@ -1,0 +1,71 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: zimgit-preparedness
+title: Preparedness guides (zimgit)
+summary: Small, practical collections on water, knots, food preparation, medicine and post-disaster recovery.
+category: survival
+tags:
+- preparedness
+- water
+- knots
+- food
+phase: mvp
+languages:
+- en
+homepage: https://library.kiwix.org/
+publisher: Kiwix
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: zimgit-water_en
+      flavour: ''
+    - name: zimgit-knots_en
+      flavour: ''
+    - name: zimgit-food-preparation_en
+      flavour: ''
+    - name: zimgit-medicine_en
+      flavour: ''
+    - name: zimgit-post-disaster_en
+      flavour: ''
+variants:
+- id: essential
+  title: Water, knots, food and medicine
+  tier: essential
+  approx_bytes: 216873984
+  source:
+    books:
+    - name: zimgit-water_en
+      flavour: ''
+    - name: zimgit-knots_en
+      flavour: ''
+    - name: zimgit-food-preparation_en
+      flavour: ''
+    - name: zimgit-medicine_en
+      flavour: ''
+- id: standard
+  title: Adds the post-disaster resource library
+  tier: standard
+  approx_bytes: 861540352
+default_variant: standard
+licence:
+  spdx: LicenseRef-zimgit
+  name: Varies by document; terms to confirm
+  url: https://github.com/openzim/zimit
+  varies: true
+  review: true
+  notes: Collections of documents from many publishers. Confirm each collection's terms.
+attribution: Collected by the Kiwix zimgit project from many publishers.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools
