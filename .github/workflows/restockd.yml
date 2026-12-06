@@ -7,6 +7,8 @@ on:
       - "restockd/**"
       - "api/**"
       - "catalog/**"
+      - "packaging/scripts/build-catalog.sh"
+      - "packaging/scripts/catalog-pubkey.sh"
       - ".github/workflows/restockd.yml"
   pull_request:
 
@@ -47,3 +49,38 @@ jobs:
 
       - name: Build
         run: make build
+
+  # release.yml and regions.yml build restockd on Linux to sign the catalog and build regions.json.
+  linux:
+    name: Linux catalog build
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "1"
+      GOFLAGS: -tags=sqlite_fts5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: restockd/go.mod
+          cache-dependency-path: restockd/go.sum
+
+      - name: go build and vet
+        working-directory: restockd
+        run: |
+          go build ./...
+          go vet ./...
+
+      - name: go test (catalog and regions)
+        working-directory: restockd
+        run: go test -count=1 ./internal/catalog/... ./internal/regions/...
+
+      - name: Build, sign and verify the catalog with a throwaway key
+        env:
+          RESTOCK_RELEASE: "1"
+          MINISIGN_PASSWORD: throwaway
+        run: |
+          (cd restockd && go run ./cmd/restockd catalog keygen --out "$RUNNER_TEMP/throwaway" >/dev/null)
+          CATALOG_KEY_FILE="$RUNNER_TEMP/throwaway.key" packaging/scripts/build-catalog.sh "$RUNNER_TEMP/catalog"

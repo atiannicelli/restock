@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/atiannicelli/restock/restockd/internal/alerts"
 	"github.com/atiannicelli/restock/restockd/internal/api"
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
@@ -167,17 +165,7 @@ func peerOf(c net.Conn) peer {
 		return peer{err: err}
 	}
 	var p peer
-	cerr := raw.Control(func(fd uintptr) {
-		x, err := unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED)
-		if err != nil {
-			p.err = err
-			return
-		}
-		p.uid = x.Uid
-		for i := 0; i < int(x.Ngroups) && i < len(x.Groups); i++ {
-			p.groups = append(p.groups, x.Groups[i])
-		}
-	})
+	cerr := raw.Control(func(fd uintptr) { p = peerCred(int(fd)) })
 	if cerr != nil {
 		p.err = cerr
 	}

@@ -1,6 +1,9 @@
 package sysinfo
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestGPUBudgetAndFit(t *testing.T) {
 	cases := []struct {
@@ -29,6 +32,9 @@ func TestGPUBudgetAndFit(t *testing.T) {
 }
 
 func TestGet(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("host probing is macOS-only")
+	}
 	h := Get()
 	if h.MemoryBytes <= 0 || h.GPUWorkingSetBytes <= 0 {
 		t.Fatalf("%+v", h)
