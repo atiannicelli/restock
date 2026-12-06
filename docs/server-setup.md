@@ -184,8 +184,10 @@ Stealth mode can stay on. Restock only answers HTTP on its gateway port.
   ```
 
 - Sharing is off until you turn it on in the menu bar, or until **Share automatically when the internet is down**
-  turns it on. That setting is on by default and waits for 5 minutes offline. Restock doesn't create a Wi-Fi network;
-  it uses your router's.
+  turns it on. That setting is on by default and waits for 5 minutes offline, but it only acts on a network you've
+  marked as home: mark yours during setup or with **This is my home network** in **Sharing**. Restock recognises the
+  network by your router, so it needs no Location permission. Restock doesn't create a Wi-Fi network; it uses your
+  router's.
 - Restock uses port 80. If something else on the Mac already uses port 80, Restock falls back to 8080 and shows the
   full address, for example `http://restock.local:8080`.
 
@@ -195,8 +197,8 @@ Run the drill after stocking, and again every few months. It proves that everyth
 
 1. In the menu bar, open **Readiness > Offline drill** and click **Start**.
 2. When asked, unplug the cable between your router and your modem, or turn the modem off. Leave the router on.
-3. Restock waits for its connectivity check to report *offline*. If automatic sharing is on, it turns sharing on after
-   the delay you set.
+3. Restock waits for its connectivity check to report *offline*. If automatic sharing is on and this is your home
+   network, it turns sharing on after the delay you set.
 4. Restock runs the full readiness check: every service, every portal page, every book, every map, a place search and
    an Ask question, all through the gateway.
 5. Check from a phone on your Wi-Fi: open `http://restock.local`, search the library, open the map, find the nearest

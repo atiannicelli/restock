@@ -480,10 +480,18 @@ func TestSystemNet(t *testing.T) {
 		if err := apitest.Admin(t).ValidateValue("LanState", map[string]any{
 			"sharing": false, "enabled_by": nil, "enabled_at": nil, "port": 80, "urls": []string{},
 			"bonjour": map[string]any{"name": "restock.local", "registered": false}, "interfaces": []Interface{i},
-			"active_clients": 0,
+			"active_clients": 0, "network": nil,
 		}); err != nil {
 			t.Error(err)
 		}
+	}
+	if nw, err := CurrentNetwork(context.Background()); err == nil {
+		t.Logf("network %+v", nw)
+		if nw.ID != NetworkID(nw.RouterMAC, nw.Subnet) || nw.Interface == "" {
+			t.Errorf("network %+v", nw)
+		}
+	} else {
+		t.Logf("network: %v", err)
 	}
 	if r, ok := n.Router(context.Background()); ok {
 		t.Logf("router %s", r)

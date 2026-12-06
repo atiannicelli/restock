@@ -183,6 +183,7 @@ struct SharingView: View {
                     get: { settings.autoEnable },
                     set: { value in Task { await store.updateLanSettings(.init(autoEnable: value)) } }
                 ))
+                homeNetwork
                 Stepper(value: Binding(
                     get: { settings.offlineMinutes },
                     set: { value in Task { await store.updateLanSettings(.init(offlineMinutes: value)) } }
@@ -200,6 +201,24 @@ struct SharingView: View {
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Automatic sharing only happens on networks the user marks as home.
+    @ViewBuilder
+    private var homeNetwork: some View {
+        if let network = store.lan?.network?.value1 {
+            Toggle("This is my home network", isOn: Binding(
+                get: { network.home },
+                set: { value in Task { await store.setHomeNetwork(value) } }
+            ))
+            Text(network.home
+                ? "Sharing can turn on by itself on this network (router \(network.routerIpv4), \(network.subnet))."
+                : "Sharing only turns on by itself on networks you mark as home. You can always turn it on by hand.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text("Restock can't identify this network yet, so sharing won't turn on by itself. You can still turn it on by hand.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

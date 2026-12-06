@@ -34,6 +34,8 @@ public final class OnboardingModel {
             case backgroundItem
             /// The user reserves the address on the router, then restockd records it; `instructions` says how.
             case confirmFixedAddress(instructions: String?)
+            /// Mark the current network as home so sharing can turn on by itself here.
+            case markHomeNetwork
             case manual(command: String)
         }
 
@@ -150,6 +152,7 @@ public final class OnboardingModel {
         } else {
             items.append(backgroundItem(from: nil))
         }
+        items.append(homeNetworkItem)
         return items
     }
 
@@ -190,6 +193,23 @@ public final class OnboardingModel {
         case .notRegistered, .notFound:
             return ChecklistItem(id: "background_item", title: title, detail: "restockd isn't registered to start at boot.", result: .fail, fix: .backgroundItem)
         }
+    }
+
+    /// Automatic sharing only happens on a network marked as home; restockd identifies the network.
+    var homeNetworkItem: ChecklistItem {
+        let title = "Home network"
+        guard let network = store.lan?.network?.value1 else {
+            return ChecklistItem(id: "home_network", title: title,
+                                 detail: "Restock can't identify this network yet, so sharing won't turn on by itself. You can still turn it on by hand.",
+                                 result: .unknown)
+        }
+        if network.home {
+            return ChecklistItem(id: "home_network", title: title,
+                                 detail: "Sharing turns on by itself here when the internet goes down.", result: .pass)
+        }
+        return ChecklistItem(id: "home_network", title: title,
+                             detail: "Sharing only turns on by itself on networks you mark as home. Mark this one if this Mac lives here (router \(network.routerIpv4)).",
+                             result: .warn, fix: .markHomeNetwork)
     }
 
     public func runChecks() async {
@@ -238,6 +258,9 @@ public final class OnboardingModel {
             } else {
                 fixError = store.lastError
             }
+        case .markHomeNetwork:
+            await store.setHomeNetwork(true)
+            if store.lan?.network?.value1.home != true { fixError = store.lastError }
         case .manual:
             break
         }

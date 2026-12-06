@@ -4,6 +4,7 @@ package connectivity
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"os/exec"
 	"slices"
@@ -66,4 +67,32 @@ func hardwarePorts(ctx context.Context) map[string]string {
 		return map[string]string{}
 	}
 	return parseHardwarePorts(string(out))
+}
+
+// routerMAC reads the router's MAC address from the ARP entries in the routing table.
+func routerMAC(index int, router netip.Addr) (string, error) {
+	b, err := route.FetchRIB(syscall.AF_INET, route.RIBType(syscall.NET_RT_FLAGS), syscall.RTF_LLINFO)
+	if err != nil {
+		return "", err
+	}
+	msgs, err := route.ParseRIB(route.RIBTypeRoute, b)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range msgs {
+		rm, ok := m.(*route.RouteMessage)
+		if !ok || len(rm.Addrs) <= syscall.RTAX_GATEWAY {
+			continue
+		}
+		dst, ok := rm.Addrs[syscall.RTAX_DST].(*route.Inet4Addr)
+		if !ok || netip.AddrFrom4(dst.IP) != router {
+			continue
+		}
+		la, ok := rm.Addrs[syscall.RTAX_GATEWAY].(*route.LinkAddr)
+		if !ok || len(la.Addr) != 6 || (la.Index != 0 && la.Index != index) {
+			continue
+		}
+		return net.HardwareAddr(la.Addr).String(), nil
+	}
+	return "", ErrRouterMACUnknown
 }

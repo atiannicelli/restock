@@ -433,3 +433,14 @@ func TestAdminContract(t *testing.T) {
 	}
 	do("GET", "/readiness/runs?level=slow", "", 422)
 }
+
+func TestAutoShareSkippedAwayFromHome(t *testing.T) {
+	r := &Runner{c: Config{
+		AutoShare:   func() (bool, time.Duration) { return true, 0 },
+		Sharing:     func() bool { return false },
+		HomeNetwork: func() bool { return false },
+	}}
+	if c := r.autoShare(context.Background(), true); c.Result != Skipped || !strings.Contains(deref(c.Message), "home") {
+		t.Fatalf("check = %+v", c)
+	}
+}

@@ -147,6 +147,8 @@ type Config struct {
 	Connectivity func() string
 	// AutoShare reports whether automatic sharing is on and its delay.
 	AutoShare func() (bool, time.Duration)
+	// HomeNetwork reports whether the Mac is on a network marked as home, the only place automatic sharing happens.
+	HomeNetwork func() bool
 	// Sharing reports whether LAN sharing is on.
 	Sharing func() bool
 	// OfflineTimeout bounds the wait for the monitor to report offline (default 15 minutes).
@@ -419,6 +421,8 @@ func (r *Runner) autoShare(ctx context.Context, offline bool) Check {
 	switch {
 	case !on:
 		c.Result, c.Message = Skipped, ptr("Automatic sharing is off.")
+	case r.c.HomeNetwork != nil && !r.c.HomeNetwork():
+		c.Result, c.Message = Skipped, ptr("This network isn't marked as home, so sharing doesn't turn on by itself here.")
 	case !offline:
 		c.Result, c.Message = Skipped, ptr("The Mac never went offline.")
 	case r.until(ctx, wait, r.c.Sharing):

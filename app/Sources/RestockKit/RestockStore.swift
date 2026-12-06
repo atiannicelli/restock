@@ -382,6 +382,12 @@ public final class RestockStore {
         }
     }
 
+    public func setHomeNetwork(_ home: Bool) async {
+        await perform {
+            lan = try await APIError.unwrap(api.setHomeNetwork(body: .json(.init(home: home)))) { try $0.ok.body.json }
+        }
+    }
+
     @discardableResult
     public func updateLanSettings(_ patch: Schemas.LanSettingsPatch) async -> Bool {
         await perform {

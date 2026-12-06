@@ -348,7 +348,8 @@ func (d *Daemon) openReadiness(ctx context.Context) {
 			s := d.lan.Settings()
 			return s.AutoEnable, time.Duration(s.OfflineMinutes) * time.Minute
 		},
-		Sharing: d.lan.Sharing,
+		HomeNetwork: d.lan.OnHomeNetwork,
+		Sharing:     d.lan.Sharing,
 	})
 	if err := d.rdy.Recover(ctx); err != nil {
 		d.log.Warn("readiness recovery failed", "err", err)

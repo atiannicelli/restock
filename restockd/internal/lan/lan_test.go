@@ -293,24 +293,54 @@ type rig struct {
 	// addr and addrErr are what the Mac's current IPv4 address lookup returns.
 	addr    string
 	addrErr error
+	// network and netErr are what the current network lookup returns.
+	netMu   sync.Mutex
+	network connectivity.Network
+	netErr  error
 }
 
+var homeNet = connectivity.Network{ID: connectivity.NetworkID("aa:bb:cc:dd:ee:01", "192.168.1.0/24"), Interface: "en0",
+	Subnet: "192.168.1.0/24", RouterIPv4: "192.168.1.1", RouterMAC: "aa:bb:cc:dd:ee:01"}
+
+var awayNet = connectivity.Network{ID: connectivity.NetworkID("aa:bb:cc:dd:ee:02", "10.0.0.0/24"), Interface: "en0",
+	Subnet: "10.0.0.0/24", RouterIPv4: "10.0.0.1", RouterMAC: "aa:bb:cc:dd:ee:02"}
+
+// homeKV is a store in which homeNet is marked as home.
+func homeKV() *fakeKV {
+	b, _ := json.Marshal([]HomeNetwork{{ID: homeNet.ID, Subnet: homeNet.Subnet, RouterMAC: homeNet.RouterMAC, MarkedAt: t0}})
+	return &fakeKV{m: map[string][]byte{homeKey: b}}
+}
+
+func (r *rig) setNetwork(n connectivity.Network, err error) {
+	r.netMu.Lock()
+	defer r.netMu.Unlock()
+	r.network, r.netErr = n, err
+}
+
+func (r *rig) lookup(context.Context) (connectivity.Network, error) {
+	r.netMu.Lock()
+	defer r.netMu.Unlock()
+	return r.network, r.netErr
+}
+
+// newRig starts a Manager on homeNet. A nil kv is a fresh store with homeNet marked as home.
 func newRig(t *testing.T, kv *fakeKV) *rig {
 	t.Helper()
 	if kv == nil {
-		kv = &fakeKV{m: map[string][]byte{}}
+		kv = homeKV()
 	}
 	r := &rig{
-		clock:  &fakeClock{now: t0},
-		gw:     &fakeGW{port: 18080},
-		adv:    &fakeAdv{},
-		mon:    &fakeMon{},
-		net:    &fakeNet{ifs: []connectivity.Interface{iface("en0", "192.168.1.20", 4)}},
-		kv:     kv,
-		alerts: &fakeAlerts{active: map[string]string{}},
-		bus:    events.NewBus(),
-		mux:    http.NewServeMux(),
-		addr:   "192.168.1.20",
+		clock:   &fakeClock{now: t0},
+		gw:      &fakeGW{port: 18080},
+		adv:     &fakeAdv{},
+		mon:     &fakeMon{},
+		net:     &fakeNet{ifs: []connectivity.Interface{iface("en0", "192.168.1.20", 4)}},
+		kv:      kv,
+		alerts:  &fakeAlerts{active: map[string]string{}},
+		bus:     events.NewBus(),
+		mux:     http.NewServeMux(),
+		addr:    "192.168.1.20",
+		network: homeNet,
 	}
 	ch, _, _, cancel := r.bus.Subscribe([]string{events.LanState}, 0)
 	t.Cleanup(cancel)
@@ -319,6 +349,7 @@ func newRig(t *testing.T, kv *fakeKV) *rig {
 		Config: &config.Config{GatewayPort: 18080, GatewayFallbackPort: 18081}, KV: r.kv, Bus: r.bus, Alerts: r.alerts,
 		Gateway: r.gw, Bonjour: r.adv, Monitor: r.mon, Net: r.net, Clock: r.clock,
 		Address: func(context.Context) (string, error) { return r.addr, r.addrErr },
+		Network: r.lookup,
 		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err := r.m.Start(context.Background()); err != nil {
@@ -550,6 +581,99 @@ func TestUserOffSuppressesAutoEnable(t *testing.T) {
 	}
 }
 
+func TestAutoShareOnlyOnHomeNetworks(t *testing.T) {
+	r := newRig(t, &fakeKV{m: map[string][]byte{}})
+	ifs := r.net.ifs
+	st := r.m.State(context.Background())
+	if st.Network == nil || st.Network.ID != homeNet.ID || st.Network.Home {
+		t.Fatalf("network before marking: %+v", st.Network)
+	}
+	r.mon.push(connectivity.Offline, t0, ifs)
+	if r.autoAt() != nil {
+		t.Fatal("auto_share_at on a network not marked as home")
+	}
+	r.clock.Advance(time.Hour)
+	if r.m.Sharing() {
+		t.Fatal("shared automatically on a network not marked as home")
+	}
+
+	resp, body := r.do(t, "PUT", "/v1/lan/network/home", `{"home":true}`)
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"home":true`) {
+		t.Fatalf("mark: %d %s", resp.StatusCode, body)
+	}
+	if !r.m.Sharing() || !r.m.OnHomeNetwork() {
+		t.Fatal("marking home after an hour offline didn't share")
+	}
+	if !strings.Contains(string(r.kv.m[homeKey]), homeNet.ID) {
+		t.Fatalf("home networks not saved: %s", r.kv.m[homeKey])
+	}
+
+	r.setNetwork(awayNet, nil)
+	r.mon.push(connectivity.Offline, t0, ifs)
+	if r.m.Sharing() {
+		t.Fatal("automatic sharing stayed on after leaving the home network")
+	}
+	if r.autoAt() != nil {
+		t.Fatal("auto_share_at away from home")
+	}
+	r.do(t, "PUT", "/v1/lan/sharing", `{"enabled":true}`)
+	if !r.m.Sharing() {
+		t.Fatal("manual sharing refused away from home")
+	}
+	r.setNetwork(homeNet, nil)
+	r.mon.push(connectivity.Offline, t0, ifs)
+	if !r.m.Sharing() {
+		t.Fatal("manual sharing turned off on a network change")
+	}
+
+	if resp, body := r.do(t, "PUT", "/v1/lan/network/home", `{"home":false}`); resp.StatusCode != 200 ||
+		!strings.Contains(string(body), `"home":false`) || r.m.OnHomeNetwork() {
+		t.Fatalf("unmark: %d %s", resp.StatusCode, body)
+	}
+	r.do(t, "PUT", "/v1/lan/sharing", `{"enabled":false}`)
+	r.mon.push(connectivity.Offline, r.clock.Now(), ifs)
+	if r.autoAt() != nil {
+		t.Fatal("auto_share_at after unmarking")
+	}
+}
+
+func TestHomeNetworkErrors(t *testing.T) {
+	r := newRig(t, nil)
+	for _, body := range []string{`{}`, `{"home":"yes"}`, `not json`} {
+		if resp, out := r.do(t, "PUT", "/v1/lan/network/home", body); resp.StatusCode != 422 && resp.StatusCode != 400 {
+			t.Fatalf("%s: %d %s", body, resp.StatusCode, out)
+		}
+	}
+
+	part := homeNet
+	part.ID, part.RouterMAC = "", ""
+	r.setNetwork(part, connectivity.ErrRouterMACUnknown)
+	r.mon.push(connectivity.Online, t0, r.net.ifs)
+	if st := r.m.State(context.Background()); st.Network == nil || st.Network.ID != homeNet.ID || !st.Network.Home {
+		t.Fatalf("cached network not kept: %+v", st.Network)
+	}
+
+	part.Subnet = "192.168.2.0/24"
+	r.setNetwork(part, connectivity.ErrRouterMACUnknown)
+	r.mon.push(connectivity.Offline, t0, r.net.ifs)
+	st := r.m.State(context.Background())
+	if st.Network != nil || r.autoAt() != nil {
+		t.Fatalf("unknown network: %+v auto %v", st.Network, r.autoAt())
+	}
+	if err := apitest.Admin(t).ValidateValue("LanState", st); err != nil {
+		t.Fatal(err)
+	}
+	resp, body := r.do(t, "PUT", "/v1/lan/network/home", `{"home":true}`)
+	if resp.StatusCode != 409 || !strings.Contains(string(body), "network_unknown") {
+		t.Fatalf("unknown: %d %s", resp.StatusCode, body)
+	}
+
+	r.setNetwork(connectivity.Network{}, connectivity.ErrNoRouter)
+	if resp, body := r.do(t, "PUT", "/v1/lan/network/home", `{"home":true}`); resp.StatusCode != 409 {
+		t.Fatalf("no router: %d %s", resp.StatusCode, body)
+	}
+}
+
 func TestSettingsChangesReschedule(t *testing.T) {
 	r := newRig(t, nil)
 	ifs := r.net.ifs
@@ -689,7 +813,8 @@ func TestRestoreFailure(t *testing.T) {
 	kv := &fakeKV{m: map[string][]byte{sharingKey: []byte(`{"on":true,"enabled_by":"auto"}`)}}
 	r := &rig{}
 	gw := &fakeGW{port: 18080, lanErr: errors.New("in use")}
-	r.m = New(Options{KV: kv, Gateway: gw, Bonjour: &fakeAdv{}, Net: &fakeNet{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	r.m = New(Options{KV: kv, Gateway: gw, Bonjour: &fakeAdv{}, Net: &fakeNet{}, Network: r.lookup,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err := r.m.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -750,8 +875,9 @@ func TestWithRealMonitor(t *testing.T) {
 	mon := connectivity.New(connectivity.Options{Net: nt, ForceOffline: true, Clock: clock, Bus: bus,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	gw := &fakeGW{port: 18080}
-	m := New(Options{Gateway: gw, Bonjour: &fakeAdv{}, Monitor: mon, Net: nt, Clock: clock, Bus: bus,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	m := New(Options{KV: homeKV(), Gateway: gw, Bonjour: &fakeAdv{}, Monitor: mon, Net: nt, Clock: clock, Bus: bus,
+		Network: func(context.Context) (connectivity.Network, error) { return homeNet, nil },
+		Log:     slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err := m.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}

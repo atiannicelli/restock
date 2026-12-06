@@ -8,7 +8,7 @@ region and a local AI assistant. Restock shows how much storage your selection n
 stocks it straight from each publisher and restocks it on your schedule so it doesn't go stale.
 
 If the internet goes down, Restock shares everything on your local network. Turn sharing on yourself, or let Restock turn
-it on when it detects an outage. Every phone, tablet and laptop on your Wi-Fi can then open `http://restock.local` to
+it on when it detects an outage on your home network. Every phone, tablet and laptop on your Wi-Fi can then open `http://restock.local` to
 search the library, read maps, find the nearest pharmacy or shelter, or ask the AI. None of it needs the internet once
 stocking has finished.
 

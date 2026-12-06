@@ -112,7 +112,7 @@ extension MockAdminAPI {
         if pause > .zero { try? await Task.sleep(for: pause) }
         guard runIndex(id).map({ state.readinessRuns[$0].state == .running }) == true else { return }
         setStep(id, .waitingSharing)
-        if !state.lan.sharing {
+        if !state.lan.sharing && autoShares {
             share(true, by: .auto)
             raise(.sharingAutoEnabled, .info, "Sharing turned on", "The internet is down, so Restock is now on the LAN.")
         }

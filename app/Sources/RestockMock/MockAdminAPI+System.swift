@@ -314,6 +314,29 @@ extension MockAdminAPI {
         return .ok(.init(body: .json(state.lan)))
     }
 
+    public func setHomeNetwork(_ input: Operations.SetHomeNetwork.Input) async throws -> Operations.SetHomeNetwork.Output {
+        guard case .json(let body) = input.body else { return .unprocessableContent(Self.invalid("", "Expected JSON.")) }
+        guard state.lan.network != nil else {
+            return .conflict(.init(body: .applicationProblemJson(Self.problem(
+                "network_unknown", 409, "Network unknown",
+                detail: "This network can't be identified: the Mac has no default router."))))
+        }
+        state.lan.network?.value1.home = body.home
+        if !body.home && state.lan.enabledBy == .auto { share(false, by: .auto) }
+        updateAutoShareAt()
+        publish(.lan_state, state.lan)
+        return .ok(.init(body: .json(state.lan)))
+    }
+
+    /// Automatic sharing only happens on a network marked as home.
+    var autoShares: Bool { state.lanSettings.autoEnable && state.lan.network?.value1.home == true }
+
+    func updateAutoShareAt() {
+        let offline = state.connectivity.state == .offline
+        state.connectivity.autoShareAt = !offline || !autoShares || state.lan.sharing
+            ? nil : state.connectivity.since.addingTimeInterval(Double(state.lanSettings.offlineMinutes) * 60)
+    }
+
     public func getLanSettings(_ input: Operations.GetLanSettings.Input) async throws -> Operations.GetLanSettings.Output {
         .ok(.init(body: .json(state.lanSettings)))
     }
@@ -360,6 +383,7 @@ extension MockAdminAPI {
         case nil: break
         }
         state.lanSettings = settings
+        updateAutoShareAt()
         let port = boundPort(settings.port) ?? settings.port
         state.lan.port = port
         state.lan.bonjour.name = settings.bonjourName
@@ -382,8 +406,7 @@ extension MockAdminAPI {
             state.connectivity.probes[index].latencyMs = online ? 38 : nil
             state.connectivity.probes[index].error = online ? nil : "The network connection was lost."
         }
-        state.connectivity.autoShareAt = online || !state.lanSettings.autoEnable
-            ? nil : now.addingTimeInterval(Double(state.lanSettings.offlineMinutes) * 60)
+        updateAutoShareAt()
         publish(.connectivity, state.connectivity)
         if online {
             raise(.internetRestored, .info, "Internet is back", "Restocking resumes on schedule.")

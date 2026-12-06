@@ -142,10 +142,12 @@ type Handlers struct {
 	M *Manager
 }
 
-// Mount registers GET /lan, PUT /lan/sharing and GET and PATCH /lan/settings under prefix (the admin API's "/v1").
+// Mount registers GET /lan, PUT /lan/sharing, PUT /lan/network/home and GET and PATCH /lan/settings under prefix
+// (the admin API's "/v1").
 func (h Handlers) Mount(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("GET "+prefix+"/lan", h.get)
 	mux.HandleFunc("PUT "+prefix+"/lan/sharing", h.sharing)
+	mux.HandleFunc("PUT "+prefix+"/lan/network/home", h.home)
 	mux.HandleFunc("GET "+prefix+"/lan/settings", h.getSettings)
 	mux.HandleFunc("PATCH "+prefix+"/lan/settings", h.patchSettings)
 }
@@ -169,6 +171,26 @@ func (h Handlers) sharing(w http.ResponseWriter, r *http.Request) {
 	st, err := h.M.SetSharing(r.Context(), *body.Enabled)
 	if err != nil {
 		api.Error(w, r, problem.Internal(err.Error()))
+		return
+	}
+	api.OK(w, st)
+}
+
+func (h Handlers) home(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Home *bool `json:"home"`
+	}
+	if err := api.Decode(r, &body, false); err != nil {
+		api.Error(w, r, err)
+		return
+	}
+	if body.Home == nil {
+		api.Error(w, r, problem.InvalidParams("home is required.", problem.FieldError{Pointer: "/home", Message: "must be a boolean"}))
+		return
+	}
+	st, err := h.M.SetHome(r.Context(), *body.Home)
+	if err != nil {
+		api.Error(w, r, err)
 		return
 	}
 	api.OK(w, st)

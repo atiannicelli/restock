@@ -49,6 +49,17 @@ import Testing
         #expect(helper.calls.isEmpty)
     }
 
+    @Test func homeNetworkIsMarkedThroughRestockd() async throws {
+        let model = try await onboarding()
+        var item = try #require(model.checklist.first { $0.id == "home_network" })
+        #expect(item.result == .warn && item.fix == .markHomeNetwork)
+        await model.applyFix(item)
+        #expect(model.fixError == nil)
+        #expect(model.store.lan?.network?.value1.home == true)
+        item = try #require(model.checklist.first { $0.id == "home_network" })
+        #expect(item.result == .pass && item.fix == nil)
+    }
+
     @Test func backgroundItemFollowsTheAppsView() async throws {
         let pending = try await onboarding(daemon: .requiresApproval)
         let item = try #require(pending.checklist.first { $0.id == "background_item" })

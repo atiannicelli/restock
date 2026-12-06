@@ -43,7 +43,8 @@ info:
     \ still stocked |\n| `service_not_controllable` | 409 | The service can't be stopped or started this way |\n| `readiness_running`\
     \ | 409 | A readiness run is already in progress (`run_id` is set) |\n| `readiness_not_waiting` | 409 | The offline drill\
     \ isn't waiting for the user to confirm a step |\n| `readiness_finished` | 409 | The readiness run has already ended |\n\
-    | `embedding_model_missing` | 409 | Documents need a stocked embedding model |\n| `file_too_large` | 413 | The upload\
+    | `embedding_model_missing` | 409 | Documents need a stocked embedding model |\n| `network_unknown` | 409 | The current\
+    \ network can't be identified (no default router, or its MAC address isn't known) |\n| `file_too_large` | 413 | The upload\
     \ is over the size limit |\n| `unsupported_media_type` | 415 | The upload's format can't be read |\n| `internal` | 500\
     \ | An unexpected error, or a component the operation needs isn't running; details are in the daemon log |\n| `not_implemented`\
     \ | 501 | The operation belongs to a later phase |\n| `source_unreachable` | 502 | The publisher or catalog host couldn't\
@@ -1499,6 +1500,45 @@ paths:
           $ref: '#/components/responses/InvalidParams'
         '500':
           $ref: '#/components/responses/Internal'
+  /lan/network/home:
+    put:
+      tags:
+      - LAN
+      operationId: setHomeNetwork
+      summary: Mark or unmark the current network as home
+      description: 'Automatic sharing only happens on networks marked as home; turning sharing on by hand works on any network.
+
+        The network is identified by its default router''s MAC address and the subnet (see `LanNetwork`). Marking
+
+        the network while the Mac has already been `offline` for `offline_minutes` turns sharing on at once.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - home
+              properties:
+                home:
+                  type: boolean
+      responses:
+        '200':
+          description: The new LAN state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LanState'
+        '409':
+          description: The network can't be identified (`network_unknown`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
   /lan/settings:
     get:
       tags:
@@ -4137,6 +4177,50 @@ components:
         active_clients:
           description: Distinct LAN clients seen in the last 15 minutes.
           type: integer
+        network:
+          description: The network the Mac is on. `null` when it can't be identified.
+          allOf:
+          - $ref: '#/components/schemas/LanNetwork'
+    LanNetwork:
+      description: 'The network of the Mac''s default route, identified by the router''s MAC address (from the ARP table)
+        and the
+
+        subnet. Unlike the Wi-Fi network name, these need no Location permission and also work on Ethernet.
+
+        '
+      type: object
+      required:
+      - id
+      - interface
+      - subnet
+      - router_ipv4
+      - router_mac
+      - home
+      properties:
+        id:
+          description: A hash of `router_mac` and `subnet`.
+          type: string
+          examples:
+          - 96c2a49f900c37c3
+        interface:
+          type: string
+          examples:
+          - en0
+        subnet:
+          type: string
+          examples:
+          - 192.168.1.0/24
+        router_ipv4:
+          type: string
+          examples:
+          - 192.168.1.1
+        router_mac:
+          type: string
+          examples:
+          - cc:28:aa:5a:1b:b0
+        home:
+          description: The user marked this network as home, so automatic sharing can happen on it.
+          type: boolean
     LanSettings:
       type: object
       required:
@@ -4148,7 +4232,14 @@ components:
       - fixed_address_confirmed
       properties:
         auto_enable:
-          description: Turn sharing on when connectivity has been `offline` for `offline_minutes`.
+          description: 'Turn sharing on when connectivity has been `offline` for `offline_minutes` on a network marked as
+            home
+
+            (see `PUT /lan/network/home`). With no home network marked, sharing never turns on by itself. Sharing
+
+            that turned on by itself turns off again if the Mac moves to another network.
+
+            '
           type: boolean
           default: true
         offline_minutes:
@@ -4278,7 +4369,12 @@ components:
             reachable:
               type: boolean
         auto_share_at:
-          description: When automatic sharing will turn on if the Mac stays offline. `null` when it won't.
+          description: 'When automatic sharing will turn on if the Mac stays offline. `null` when it won''t, including on
+            networks
+
+            not marked as home.
+
+            '
           $ref: '#/components/schemas/NullableTimestamp'
     ReadinessLevel:
       description: '`quick` runs the `server` checks (FileVault, power, sleep, drive mounting, UPS, background item, firewall,

@@ -248,6 +248,8 @@ public struct OnboardingView: View {
             Button(model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install") { Task { await model.applyFix(item) } }
         case .confirmFixedAddress:
             Button(busy ? "Confirming…" : "I've reserved it") { Task { await model.applyFix(item) } }.disabled(busy)
+        case .markHomeNetwork:
+            Button(busy ? "Saving…" : "This is my home network") { Task { await model.applyFix(item) } }.disabled(busy)
         case .manual:
             EmptyView()
         }
@@ -306,7 +308,7 @@ public struct OnboardingView: View {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(.green)
             Text("Restock is stocking up").font(.largeTitle.bold())
             Text("Downloads run in the background and keep going after you close this window. Restock lives in the menu bar.")
-            Text("When the internet goes down, turn on sharing from the menu bar (or let Restock do it for you) and open restock.local on any device on your network.")
+            Text("When the internet goes down, turn on sharing from the menu bar (or, on your home network, let Restock do it for you) and open restock.local on any device on your network.")
                 .foregroundStyle(.secondary)
         }
     }

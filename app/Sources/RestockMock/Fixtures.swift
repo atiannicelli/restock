@@ -163,6 +163,7 @@ public struct MockState: Decodable, Sendable {
         readinessRuns = []
         lanSettings.fixedAddressConfirmed = false
         lanSettings.fixedAddressIpv4 = nil
+        lan.network?.value1.home = false
         for index in volumes.indices {
             volumes[index].entryCount = 0
             volumes[index].restockUsedBytes = 0

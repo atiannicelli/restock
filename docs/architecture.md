@@ -555,9 +555,23 @@ It reports one of:
 | `offline` | No probe passes but the router answers |
 | `no_network` | The Mac has no LAN connection at all |
 
-**Automatic sharing.** When `auto_enable` is on (the default) and the state has been `offline` for `offline_minutes`
-(default 5), the monitor turns sharing on and raises an alert. When the internet comes back, sharing stays on unless
-`auto_disable` is set. Automatic sharing never starts from `no_network`, because there's nobody to share with.
+**Automatic sharing.** When `auto_enable` is on (the default), the Mac is on a network the user marked as home, and
+the state has been `offline` for `offline_minutes` (default 5), the monitor turns sharing on and raises an alert. When
+the internet comes back, sharing stays on unless `auto_disable` is set. Automatic sharing never starts from
+`no_network`, because there's nobody to share with, and never on a network that isn't marked as home, so a laptop
+that loses its connection at a café or on a work network doesn't open its library to strangers. Turning sharing on by
+hand works on any network.
+
+**Home networks.** The app marks or unmarks the current network with `PUT /lan/network/home`, and onboarding offers it
+as a checklist item. `GET /lan` reports the current network and whether it's home. restockd identifies a network by
+its default router's MAC address and the subnet: it reads the default route and the router's ARP entry from the
+routing table (a `sysctl`, with no subprocess) and stores a hash of the two. The Wi-Fi network name would be friendlier,
+but macOS only reveals it to processes with Location permission, which a root LaunchDaemon can't ask for; the router's
+MAC address needs no permission, also works on Ethernet, and a different router on the same subnet still counts as a
+different network. If the router's ARP entry has expired but the interface, router address and subnet are unchanged,
+restockd keeps the last identification. When it can't identify the network at all, sharing doesn't turn on by itself
+and marking returns `409 network_unknown`. Sharing that turned on by itself turns off again when the Mac moves to a
+different network.
 
 ## Unattended recovery
 
@@ -635,7 +649,7 @@ The **readiness check** proves it. It comes in three levels, each run from the m
 |---|---|
 | `quick` | Every service is `running` and answers its health probe; every active stock entry's files exist with the recorded sizes |
 | `full` | Everything in `quick`, plus: every portal page and API endpoint answers through the gateway; every ZIM opens and serves its main page; every map loads a tile at three zooms; a place search and an Ask round trip work; the portal's HTML, CSS and JavaScript reference no remote URL |
-| `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that automatic sharing turned on (if enabled), runs `full`, then asks you to reconnect |
+| `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that automatic sharing turned on (if enabled and on a home network), runs `full`, then asks you to reconnect |
 
 The result is a list of checks with pass, warn or fail, and a fix for each failure.
 
