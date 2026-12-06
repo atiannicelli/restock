@@ -65,7 +65,7 @@ rm -rf "$contents/Frameworks/Sparkle.framework/Versions/B/"{Headers,PrivateHeade
 
 if [[ -x "$restockd_bin" ]]; then
     ditto "$restockd_bin" "$contents/MacOS/restockd"
-    lipo -archs "$contents/MacOS/restockd" | grep -q arm64 || fail "$restockd_bin is not an arm64 binary"
+    grep -q arm64 <<<"$(lipo -archs "$contents/MacOS/restockd")" || fail "$restockd_bin is not an arm64 binary"
 elif [[ "$release" == 1 ]]; then
     fail "$restockd_bin not found"
 else
