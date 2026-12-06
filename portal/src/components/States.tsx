@@ -25,13 +25,23 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
-export function ErrorView({ error, retry, title = "That didn't work" }: { error: unknown; retry?: () => void; title?: string }) {
+export function ErrorView({
+  error,
+  retry,
+  title = "That didn't work",
+  detail,
+}: {
+  error: unknown;
+  retry?: () => void;
+  title?: string;
+  detail?: string;
+}) {
   return (
     <div class="state state-error" role="alert">
       <Icon name="alert" />
       <div>
         <strong>{title}</strong>
-        <p>{errorText(error)}</p>
+        <p>{detail ?? errorText(error)}</p>
         {retry && (
           <button type="button" class="button button-small" onClick={retry}>
             <Icon name="refresh" size={16} /> Try again

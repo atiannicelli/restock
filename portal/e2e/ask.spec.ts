@@ -51,6 +51,26 @@ test('re-attaches to an answer that is still being written after a reload', asyn
   await expect(again.locator('.prose')).toContainText(/boil/i);
 });
 
+test('does not open a conversation that another browser started', async ({ page, browser, baseURL }) => {
+  await page.goto('/#/ask?q=How%20do%20I%20boil%20water%3F');
+  const box = page.getByRole('textbox', { name: 'Your question' });
+  await expect(box).toHaveValue('How do I boil water?');
+  await expect(page.locator('article.message-assistant')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page).toHaveURL(/#\/ask\?session=ses_/);
+  const shared = page.url();
+
+  const other = await browser.newContext({ baseURL });
+  try {
+    const stranger = await other.newPage();
+    await stranger.goto(shared);
+    await expect(stranger.getByRole('alert')).toContainText("This conversation isn't here");
+    await expect(stranger.getByRole('alert')).toContainText('another browser');
+  } finally {
+    await other.close();
+  }
+});
+
 test('stops an answer', async ({ page }) => {
   await page.goto('/#/ask');
   await page.getByRole('textbox', { name: 'Your question' }).fill('Explain slowly how to purify water');

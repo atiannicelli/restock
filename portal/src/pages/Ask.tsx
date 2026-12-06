@@ -440,14 +440,20 @@ export default function Ask({ route }: PageProps) {
           )}
         </div>
 
-        {loadError != null && (
-          <div class="ask-banner">
-            <ErrorView
-              error={loadError}
-              title={isApiError(loadError, 'not_found') ? 'This conversation is gone' : "Couldn't open the conversation"}
-            />
-          </div>
-        )}
+        {loadError != null &&
+          (isApiError(loadError, 'not_found') ? (
+            <div class="ask-banner">
+              <ErrorView
+                error={loadError}
+                title="This conversation isn't here"
+                detail="It may have been deleted or expired, or it was started in another browser. Conversations only open in the browser that started them."
+              />
+            </div>
+          ) : (
+            <div class="ask-banner">
+              <ErrorView error={loadError} title="Couldn't open the conversation" />
+            </div>
+          ))}
 
         <div class="messages" aria-live="polite" aria-busy={busy}>
           {loadingSession && <Loading label="Opening the conversation…" />}

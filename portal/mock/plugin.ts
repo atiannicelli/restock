@@ -16,7 +16,10 @@ export const PORTAL_CSP = [
 ].join('; ');
 
 const csp: Connect.NextHandleFunction = (req, res, next) => {
-  if (!req.url?.startsWith('/library/content/')) res.setHeader('Content-Security-Policy', PORTAL_CSP);
+  if (!req.url?.startsWith('/library/content/')) {
+    res.setHeader('Content-Security-Policy', PORTAL_CSP);
+    res.setHeader('X-Frame-Options', 'DENY');
+  }
   next();
 };
 
