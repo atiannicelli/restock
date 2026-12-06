@@ -290,6 +290,9 @@ type rig struct {
 	bus    *events.Bus
 	lanEvs <-chan events.Event
 	mux    *http.ServeMux
+	// addr and addrErr are what the Mac's current IPv4 address lookup returns.
+	addr    string
+	addrErr error
 }
 
 func newRig(t *testing.T, kv *fakeKV) *rig {
@@ -307,6 +310,7 @@ func newRig(t *testing.T, kv *fakeKV) *rig {
 		alerts: &fakeAlerts{active: map[string]string{}},
 		bus:    events.NewBus(),
 		mux:    http.NewServeMux(),
+		addr:   "192.168.1.20",
 	}
 	ch, _, _, cancel := r.bus.Subscribe([]string{events.LanState}, 0)
 	t.Cleanup(cancel)
@@ -314,7 +318,8 @@ func newRig(t *testing.T, kv *fakeKV) *rig {
 	r.m = New(Options{
 		Config: &config.Config{GatewayPort: 18080, GatewayFallbackPort: 18081}, KV: r.kv, Bus: r.bus, Alerts: r.alerts,
 		Gateway: r.gw, Bonjour: r.adv, Monitor: r.mon, Net: r.net, Clock: r.clock,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Address: func(context.Context) (string, error) { return r.addr, r.addrErr },
+		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err := r.m.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -570,7 +575,7 @@ func TestSettingsChangesReschedule(t *testing.T) {
 func TestSettingsPatch(t *testing.T) {
 	r := newRig(t, nil)
 	resp, body := r.do(t, "GET", "/v1/lan/settings", "")
-	if resp.StatusCode != 200 || string(body) != `{"auto_enable":true,"offline_minutes":5,"auto_disable":false,"port":18080,"bonjour_name":"restock"}`+"\n" {
+	if resp.StatusCode != 200 || string(body) != `{"auto_enable":true,"offline_minutes":5,"auto_disable":false,"port":18080,"bonjour_name":"restock","fixed_address_confirmed":false,"fixed_address_ipv4":null}`+"\n" {
 		t.Fatalf("defaults: %s", body)
 	}
 	if resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{}`); resp.StatusCode != 200 || !strings.Contains(string(body), `"offline_minutes":5`) {
@@ -580,6 +585,7 @@ func TestSettingsPatch(t *testing.T) {
 		``, `null`, `[]`, `{"auto_enable":null}`, `{"auto_enable":"yes"}`, `{"offline_minutes":0}`, `{"offline_minutes":121}`,
 		`{"offline_minutes":1.5}`, `{"port":0}`, `{"port":65536}`, `{"bonjour_name":"Restock"}`, `{"bonjour_name":"-x"}`,
 		`{"bonjour_name":"x-"}`, `{"bonjour_name":"` + strings.Repeat("a", 64) + `"}`, `{"bonjour_name":null}`, `{"extra":1}`,
+		`{"fixed_address_confirmed":null}`, `{"fixed_address_confirmed":"yes"}`, `{"fixed_address_ipv4":"192.168.1.20"}`,
 	} {
 		if resp, body := r.do(t, "PATCH", "/v1/lan/settings", b); resp.StatusCode != 422 {
 			t.Errorf("PATCH %s: %d %s", b, resp.StatusCode, body)
@@ -616,6 +622,38 @@ func TestSettingsPatch(t *testing.T) {
 	}
 	if r.m.Settings().Port != 18090 {
 		t.Fatal("port changed after a bind failure")
+	}
+}
+
+func TestFixedAddressConfirmation(t *testing.T) {
+	kv := &fakeKV{m: map[string][]byte{}}
+	r := newRig(t, kv)
+	resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{"fixed_address_confirmed":true}`)
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"fixed_address_confirmed":true,"fixed_address_ipv4":"192.168.1.20"`) {
+		t.Fatalf("confirm: %d %s", resp.StatusCode, body)
+	}
+	r.m.Stop()
+	r = newRig(t, kv)
+	if a := r.m.ConfirmedAddress(); a != "192.168.1.20" {
+		t.Fatalf("not restored: %q", a)
+	}
+
+	r.addr = "192.168.1.30"
+	if resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{"fixed_address_confirmed":true}`); resp.StatusCode != 200 ||
+		!strings.Contains(string(body), `"fixed_address_ipv4":"192.168.1.30"`) {
+		t.Fatalf("reconfirm: %d %s", resp.StatusCode, body)
+	}
+	r.addrErr = errors.New("no default route")
+	if resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{"fixed_address_confirmed":true}`); resp.StatusCode != 422 ||
+		!strings.Contains(string(body), "/fixed_address_confirmed") {
+		t.Fatalf("no address: %d %s", resp.StatusCode, body)
+	}
+	if s := r.m.Settings(); *s.FixedAddressIPv4 != "192.168.1.30" {
+		t.Fatalf("failed confirmation changed settings: %+v", s)
+	}
+	if resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{"fixed_address_confirmed":false}`); resp.StatusCode != 200 ||
+		!strings.Contains(string(body), `"fixed_address_confirmed":false,"fixed_address_ipv4":null`) || r.m.ConfirmedAddress() != "" {
+		t.Fatalf("clear: %d %s", resp.StatusCode, body)
 	}
 }
 

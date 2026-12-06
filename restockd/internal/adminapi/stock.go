@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -306,6 +307,8 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+var itemIDRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
 func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) error {
 	pg, err := api.PagingParams(r, 50, 500)
 	if err != nil {
@@ -329,6 +332,13 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) error {
 	if sid := r.URL.Query().Get("stock_id"); sid != "" {
 		where = append(where, "json_extract(data, '$.stock_id') = ?")
 		q.Args = append(q.Args, sid)
+	}
+	if iid := r.URL.Query().Get("item_id"); iid != "" {
+		if len(iid) < 2 || len(iid) > 64 || !itemIDRe.MatchString(iid) {
+			return problem.InvalidParams("item_id is not valid.", problem.FieldError{Pointer: "item_id", Message: "must be a catalog item id"})
+		}
+		where = append(where, "json_extract(data, '$.item_id') = ?")
+		q.Args = append(q.Args, iid)
 	}
 	q.Where = strings.Join(where, " AND ")
 	jobs, next, err := store.Page(r.Context(), s.d.DB, store.KindJob, q, func(j model.Job) string { return j.ID })

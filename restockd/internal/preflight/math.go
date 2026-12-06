@@ -158,12 +158,12 @@ func SortCategories(m map[string]*model.CategoryBytes) []model.CategoryBytes {
 	return out
 }
 
-// EstimateSeconds is the download time of bytes at bps bits per second, or nil when the speed is unknown.
+// EstimateSeconds is the download time of bytes at bps bytes per second, or nil when the speed is unknown.
 func EstimateSeconds(bytes, bps int64) *int64 {
 	if bps <= 0 {
 		return nil
 	}
-	s := int64(math.Ceil(float64(bytes) * 8 / float64(bps)))
+	s := int64(math.Ceil(float64(bytes) / float64(bps)))
 	return &s
 }
 

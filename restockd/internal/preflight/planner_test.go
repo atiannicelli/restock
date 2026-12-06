@@ -241,10 +241,10 @@ func TestPlanAddFits(t *testing.T) {
 		t.Errorf("volume %+v", v)
 	}
 	if pl.Totals.DownloadBytes != 40*GB || pl.Totals.StoredDeltaBytes != 40*GB || pl.Totals.BandwidthSource != "measured" ||
-		*pl.Totals.EstimatedSeconds != 3200 {
+		*pl.Totals.EstimatedSeconds != 400 {
 		t.Errorf("totals %+v", pl.Totals)
 	}
-	if pl.Acknowledgement.Required || pl.ExpiresAt == nil || !pl.ExpiresAt.Equal(h.now.Add(24*time.Hour)) {
+	if pl.Acknowledgement.Required || pl.Acknowledgement.Text != "" || pl.ExpiresAt == nil || !pl.ExpiresAt.Equal(h.now.Add(24*time.Hour)) {
 		t.Errorf("ack %+v expires %v", pl.Acknowledgement, pl.ExpiresAt)
 	}
 	a := &fakeApplier{}

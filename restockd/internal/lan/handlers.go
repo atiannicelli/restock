@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"regexp"
 
 	"github.com/atiannicelli/restock/restockd/internal/api"
@@ -20,9 +21,11 @@ type Patch struct {
 	AutoDisable    *bool
 	Port           *int
 	BonjourName    *string
+	// FixedAddressConfirmed true records addr, the Mac's current IPv4 address, as reserved; false clears it.
+	FixedAddressConfirmed *bool
 }
 
-func (p Patch) apply(s Settings) Settings {
+func (p Patch) apply(s Settings, addr string) Settings {
 	if p.AutoEnable != nil {
 		s.AutoEnable = *p.AutoEnable
 	}
@@ -37,6 +40,12 @@ func (p Patch) apply(s Settings) Settings {
 	}
 	if p.BonjourName != nil {
 		s.BonjourName = *p.BonjourName
+	}
+	if p.FixedAddressConfirmed != nil {
+		s.FixedAddressConfirmed, s.FixedAddressIPv4 = *p.FixedAddressConfirmed, nil
+		if s.FixedAddressConfirmed {
+			s.FixedAddressIPv4 = &addr
+		}
 	}
 	return s
 }
@@ -74,6 +83,8 @@ func ParsePatch(r *http.Request) (Patch, error) {
 			p.AutoEnable = boolean(k, v)
 		case "auto_disable":
 			p.AutoDisable = boolean(k, v)
+		case "fixed_address_confirmed":
+			p.FixedAddressConfirmed = boolean(k, v)
 		case "offline_minutes":
 			p.OfflineMinutes = integer(k, v)
 		case "port":
@@ -107,6 +118,13 @@ func validate(s Settings) error {
 	}
 	if !bonjourName.MatchString(s.BonjourName) {
 		fe = append(fe, problem.FieldError{Pointer: "/bonjour_name", Message: "must be a DNS label: lowercase letters, digits and inner hyphens, at most 63 characters"})
+	}
+	if s.FixedAddressConfirmed != (s.FixedAddressIPv4 != nil) {
+		fe = append(fe, problem.FieldError{Pointer: "/fixed_address_ipv4", Message: "must be set exactly when the reservation is confirmed"})
+	} else if s.FixedAddressIPv4 != nil {
+		if a, err := netip.ParseAddr(*s.FixedAddressIPv4); err != nil || !a.Is4() {
+			fe = append(fe, problem.FieldError{Pointer: "/fixed_address_ipv4", Message: "must be an IPv4 address"})
+		}
 	}
 	if len(fe) > 0 {
 		return problem.InvalidParams("The settings are not valid.", fe...)

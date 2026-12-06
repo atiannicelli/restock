@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/atiannicelli/restock/restockd/internal/connectivity"
 	"github.com/atiannicelli/restock/restockd/internal/model"
 )
 
@@ -22,6 +23,8 @@ type Server struct {
 	LaunchDaemon func() bool
 	// Dev skips the background item check.
 	Dev bool
+	// ConfirmedAddress returns the IPv4 address the user confirmed as reserved in the router, or "".
+	ConfirmedAddress func() string
 }
 
 func (s *Server) exec(ctx context.Context, name string, args ...string) (string, error) {
@@ -50,7 +53,7 @@ func (s *Server) Checks(ctx context.Context, volumes func() []model.Volume) []Ch
 		s.ups(ctx),
 		s.backgroundItem(),
 		s.firewall(ctx),
-		fixedAddress(),
+		s.fixedAddress(ctx),
 		drives(vols),
 	}
 }
@@ -231,10 +234,30 @@ func (s *Server) firewall(ctx context.Context) Check {
 	}
 }
 
-func fixedAddress() Check {
-	return check("fixed_address", "Fixed address").with(Skipped,
-		"Restock can't see your router's leases.",
-		"Add a DHCP reservation for this Mac in your router so its address never changes.", "")
+func (s *Server) fixedAddress(ctx context.Context) Check {
+	c := check("fixed_address", "Fixed address")
+	a, err := connectivity.PrimaryAddress(ctx, s.exec)
+	if err != nil {
+		return c.with(Skipped, "Couldn't read this Mac's address: "+err.Error()+".", "", "")
+	}
+	confirmed := ""
+	if s.ConfirmedAddress != nil {
+		confirmed = s.ConfirmedAddress()
+	}
+	switch {
+	case a.Manual():
+		return c.with(Pass, a.IPv4+" is set manually.", "", "")
+	case !a.Leased():
+		return c.with(Skipped, "Couldn't tell how "+a.Interface+" gets its address ("+a.Method+").", "", "")
+	case confirmed == a.IPv4:
+		return c.with(Pass, "Your router reserves "+a.IPv4+" for this Mac.", "", "")
+	case confirmed != "":
+		return c.with(Warn, "This Mac's address changed from "+confirmed+" to "+a.IPv4+" since you confirmed the reservation.",
+			"Check the DHCP reservation in your router, then confirm the new address.", "confirm_fixed_address")
+	default:
+		return c.with(Warn, "Your router assigns "+a.IPv4+" to this Mac and could change it.",
+			"Add a DHCP reservation for this Mac in your router, then confirm it.", "confirm_fixed_address")
+	}
 }
 
 func drives(vols []model.Volume) Check {

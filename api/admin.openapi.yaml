@@ -1411,7 +1411,8 @@ paths:
       summary: Update LAN settings
       description: |
         A new `port` is bound before it is saved. If neither it nor the fallback port 8080 can be bound, the response
-        is `422` with an `errors` entry whose pointer is `/port`.
+        is `422` with an `errors` entry whose pointer is `/port`. Confirming the fixed address while the Mac has no
+        IPv4 address on its default route returns `422` with the pointer `/fixed_address_confirmed`.
       requestBody:
         required: true
         content:
@@ -3697,7 +3698,8 @@ components:
           pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
         fixed_address_confirmed:
           description: |
-            `true` records the Mac's current IPv4 address as reserved in the router. `false` clears the confirmation.
+            `true` records the Mac's current IPv4 address as reserved in the router (`422` if it has none). `false`
+            clears the confirmation.
           type: boolean
     ConnectivityState:
       type: string

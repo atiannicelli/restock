@@ -43,7 +43,7 @@ type Config struct {
 	Credentials func(itemID string) *core.Credentials
 	// GPUBudget returns the memory the GPU can use for models (default sysinfo.Budget).
 	GPUBudget func() int64
-	// Bandwidth returns the measured download speed in bits per second, or 0 when unknown.
+	// Bandwidth returns the measured download speed in bytes per second, or 0 when unknown.
 	Bandwidth func() int64
 	// Available reports whether an item belongs to a phase this build implements (default: phase mvp).
 	Available func(*catalog.Item) bool

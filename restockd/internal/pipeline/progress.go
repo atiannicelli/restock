@@ -90,7 +90,7 @@ func (p *Pipeline) progress(h *handle, phase string) core.Progress {
 				h.rateAt, h.rateDone = now, done
 			}
 			if h.rate > 0 {
-				bps := int64(h.rate * 8)
+				bps := int64(h.rate)
 				pr.RateBps = &bps
 				if total > 0 && total >= done {
 					eta := int64(float64(total-done) / h.rate)

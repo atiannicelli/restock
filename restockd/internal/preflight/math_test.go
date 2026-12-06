@@ -200,8 +200,8 @@ func TestEstimateSeconds(t *testing.T) {
 	if EstimateSeconds(GB, 0) != nil {
 		t.Error("unknown speed has no estimate")
 	}
-	if s := EstimateSeconds(GB, 100_000_000); s == nil || *s != 80 {
-		t.Errorf("1 GB at 100 Mbit/s = %v, want 80 s", s)
+	if s := EstimateSeconds(GB, 100_000_000); s == nil || *s != 10 {
+		t.Errorf("1 GB at 100 MB/s = %v, want 10 s", s)
 	}
 	if s := EstimateSeconds(1, 1000); *s != 1 {
 		t.Errorf("rounds up, got %d", *s)

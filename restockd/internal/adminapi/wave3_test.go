@@ -318,6 +318,18 @@ func TestStockJobsAndQueue(t *testing.T) {
 	}
 	resp, b = w.do(t, "GET", "/jobs?state=done", "")
 	want(t, resp, 422, b)
+	resp, b = w.do(t, "GET", "/jobs?item_id=wikipedia-en", "")
+	want(t, resp, 200, b)
+	if !strings.Contains(string(b), job.ID) {
+		t.Errorf("jobs by item: %s", b)
+	}
+	resp, b = w.do(t, "GET", "/jobs?item_id=overture-region", "")
+	want(t, resp, 200, b)
+	if strings.Contains(string(b), job.ID) {
+		t.Errorf("jobs of another item: %s", b)
+	}
+	resp, b = w.do(t, "GET", "/jobs?item_id=Not_An_Item", "")
+	want(t, resp, 422, b)
 	resp, b = w.do(t, "GET", "/jobs/"+job.ID, "")
 	want(t, resp, 200, b)
 	resp, b = w.do(t, "POST", "/jobs/"+job.ID+"/cancel", "")

@@ -261,10 +261,13 @@ func (r *Runner) Get(ctx context.Context, id string) (*Run, error) {
 	return &run, nil
 }
 
-// List returns runs newest first.
-func (r *Runner) List(ctx context.Context, limit int, cursor string) ([]Run, *string, error) {
-	return store.Page(ctx, r.c.DB, store.KindReadiness, store.Query{Desc: true, Limit: limit, After: cursor},
-		func(x Run) string { return x.ID })
+// List returns runs newest first, only those at level unless it is empty.
+func (r *Runner) List(ctx context.Context, level string, limit int, cursor string) ([]Run, *string, error) {
+	q := store.Query{Desc: true, Limit: limit, After: cursor}
+	if level != "" {
+		q.Where, q.Args = "json_extract(data,'$.level') = ?", []any{level}
+	}
+	return store.Page(ctx, r.c.DB, store.KindReadiness, q, func(x Run) string { return x.ID })
 }
 
 // Overview returns the latest run of each level and the active run.

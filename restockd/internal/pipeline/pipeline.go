@@ -685,12 +685,12 @@ func (p *Pipeline) logf(jobID, level, format string, a ...any) {
 	p.cfg.Log.Debug("job: "+msg, "job", jobID)
 }
 
-// Bandwidth returns the measured download speed in bits per second (a rolling average of recent downloads), or 0
+// Bandwidth returns the measured download speed in bytes per second (a rolling average of recent downloads), or 0
 // before anything has been measured. Use it for preflight.Config.Bandwidth.
 func (p *Pipeline) Bandwidth() int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return int64(p.bwBytes * 8)
+	return int64(p.bwBytes)
 }
 
 // measure folds a finished download into the rolling bandwidth average.

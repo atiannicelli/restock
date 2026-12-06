@@ -333,7 +333,7 @@ func (d *Daemon) openReadiness(ctx context.Context) {
 		DB:           d.db,
 		Bus:          d.bus,
 		Log:          d.log.With("component", "readiness"),
-		Server:       &readiness.Server{Dev: d.cfg.Dev},
+		Server:       &readiness.Server{Dev: d.cfg.Dev, ConfirmedAddress: d.lan.ConfirmedAddress},
 		Services:     d.serviceList,
 		Stock:        d.stockList,
 		Volumes:      d.vols.List,

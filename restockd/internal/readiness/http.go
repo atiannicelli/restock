@@ -50,7 +50,14 @@ func (r *Runner) handleList(w http.ResponseWriter, req *http.Request) {
 		api.Error(w, req, err)
 		return
 	}
-	runs, next, err := r.List(req.Context(), pg.Limit, pg.Cursor)
+	level := req.URL.Query().Get("level")
+	switch level {
+	case "", Quick, Full, OfflineDrill:
+	default:
+		api.Error(w, req, problem.InvalidParams("level is not valid.", problem.FieldError{Pointer: "level", Message: "must be quick, full or offline_drill"}))
+		return
+	}
+	runs, next, err := r.List(req.Context(), level, pg.Limit, pg.Cursor)
 	if err != nil {
 		api.Error(w, req, err)
 		return

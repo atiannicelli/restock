@@ -36,6 +36,13 @@ var serverOK = map[string]string{
 	"defaults read /Library/Preferences/SystemConfiguration/autodiskmount AutomountDisksWithoutUserLogin": "1\n",
 	"socketfilterfw --getglobalstate":              "Firewall is enabled. (State = 1)\n",
 	"socketfilterfw --getappblocked /opt/restockd": "The application /opt/restockd is permitted\n",
+	"route -n get default":                         "  interface: en0\n",
+	"ipconfig getsummary en0":                      summary("Manual"),
+}
+
+func summary(method string) string {
+	return "<dictionary> {\n  IPv4 : <array> {\n    0 : <dictionary> {\n      Addresses : <array> {\n        0 : 192.168.1.20\n      }\n" +
+		"      ConfigMethod : " + method + "\n    }\n  }\n}\n"
 }
 
 var serverLaptop = map[string]string{
@@ -60,12 +67,8 @@ func TestServerChecks(t *testing.T) {
 	}
 	s := &Server{Exec: fakeExec(serverOK), Executable: "/opt/restockd", LaunchDaemon: func() bool { return true }}
 	for id, c := range results(s.Checks(context.Background(), vols)) {
-		want := Pass
-		if id == "server.fixed_address" {
-			want = Skipped
-		}
-		if c.Result != want {
-			t.Errorf("%s = %s (%v), want %s", id, c.Result, deref(c.Message), want)
+		if c.Result != Pass {
+			t.Errorf("%s = %s (%v), want %s", id, c.Result, deref(c.Message), Pass)
 		}
 	}
 
@@ -83,6 +86,7 @@ func TestServerChecks(t *testing.T) {
 		"server.background_item": {Warn, "background_item"},
 		"server.firewall":        {Fail, "firewall_allow"},
 		"server.drives":          {Fail, ""},
+		"server.fixed_address":   {Skipped, ""},
 	} {
 		c := got[id]
 		if c.Result != want[0] || deref(c.FixAction) != want[1] {
@@ -91,6 +95,36 @@ func TestServerChecks(t *testing.T) {
 	}
 	if m := deref(got["server.sleep"].Message); m != "The Mac sleeps after 1 minutes and drives sleep after 10 minutes." {
 		t.Errorf("sleep message = %q", m)
+	}
+}
+
+func TestFixedAddress(t *testing.T) {
+	route := "  interface: en0\n"
+	for _, tc := range []struct {
+		name, method, confirmed, route, result, action string
+	}{
+		{"manual", "Manual", "", route, Pass, ""},
+		{"manual address with DHCP", "INFORM", "", route, Pass, ""},
+		{"unconfirmed lease", "DHCP", "", route, Warn, "confirm_fixed_address"},
+		{"confirmed lease", "DHCP", "192.168.1.20", route, Pass, ""},
+		{"address changed", "DHCP", "192.168.1.9", route, Warn, "confirm_fixed_address"},
+		{"no default route", "DHCP", "192.168.1.20", "", Skipped, ""},
+		{"unknown method", "PPP", "", route, Skipped, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Server{ConfirmedAddress: func() string { return tc.confirmed },
+				Exec: fakeExec(map[string]string{"route -n get default": tc.route, "ipconfig getsummary en0": summary(tc.method)})}
+			c := s.fixedAddress(context.Background())
+			if tc.result != c.Result || deref(c.FixAction) != tc.action {
+				t.Errorf("= %s/%s (%s), want %s/%s", c.Result, deref(c.FixAction), deref(c.Message), tc.result, tc.action)
+			}
+			if err := apitest.Admin(t).ValidateValue("ReadinessCheck", c); err != nil {
+				t.Errorf("check doesn't match the contract: %v", err)
+			}
+			if tc.name == "address changed" && !strings.Contains(deref(c.Message), "changed from 192.168.1.9 to 192.168.1.20") {
+				t.Errorf("message = %q", deref(c.Message))
+			}
+		})
 	}
 }
 
@@ -390,4 +424,12 @@ func TestAdminContract(t *testing.T) {
 	if l := do("GET", "/readiness/runs?limit=1", "", 200); len(l["runs"].([]any)) != 1 || l["next_cursor"] == nil {
 		t.Errorf("list = %v", l)
 	}
+	l := do("GET", "/readiness/runs?level=offline_drill", "", 200)
+	if runs := l["runs"].([]any); len(runs) != 1 || runs[0].(map[string]any)["id"] != id {
+		t.Errorf("drills = %v", l)
+	}
+	if l := do("GET", "/readiness/runs?level=quick", "", 200); len(l["runs"].([]any)) != 0 {
+		t.Errorf("quick runs = %v", l)
+	}
+	do("GET", "/readiness/runs?level=slow", "", 422)
 }

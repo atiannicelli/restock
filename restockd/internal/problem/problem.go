@@ -64,6 +64,8 @@ var titles = map[string]string{
 	"item_in_use":              "Item in use",
 	"service_not_controllable": "Service not controllable",
 	"readiness_running":        "Readiness check running",
+	"readiness_not_waiting":    "Readiness run not waiting",
+	"readiness_finished":       "Readiness run finished",
 	"embedding_model_missing":  "Embedding model missing",
 	"file_too_large":           "File too large",
 	"unsupported_media_type":   "Unsupported media type",

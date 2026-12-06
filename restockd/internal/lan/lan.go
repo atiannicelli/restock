@@ -19,6 +19,7 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/events"
 	"github.com/atiannicelli/restock/restockd/internal/gateway"
 	"github.com/atiannicelli/restock/restockd/internal/model"
+	"github.com/atiannicelli/restock/restockd/internal/problem"
 )
 
 // Who turned sharing on (LanState.enabled_by).
@@ -69,6 +70,9 @@ type Settings struct {
 	AutoDisable    bool   `json:"auto_disable"`
 	Port           int    `json:"port"`
 	BonjourName    string `json:"bonjour_name"`
+	// FixedAddressConfirmed records that the router reserves FixedAddressIPv4 for this Mac.
+	FixedAddressConfirmed bool    `json:"fixed_address_confirmed"`
+	FixedAddressIPv4      *string `json:"fixed_address_ipv4"`
 }
 
 // DefaultSettings returns the contract defaults with the configured gateway port.
@@ -110,9 +114,12 @@ type Options struct {
 	// Monitor drives automatic sharing; without it sharing is manual only.
 	Monitor Connectivity
 	// Net lists the interfaces for LanState. Default connectivity.SystemNet().
-	Net   connectivity.NetInfo
-	Clock connectivity.Clock
-	Log   *slog.Logger
+	Net connectivity.NetInfo
+	// Address returns the Mac's current IPv4 address, recorded when the user confirms a reservation. Defaults to
+	// the default-route interface's address from connectivity.PrimaryAddress.
+	Address func(ctx context.Context) (string, error)
+	Clock   connectivity.Clock
+	Log     *slog.Logger
 }
 
 // Manager owns the sharing switch.
@@ -138,6 +145,12 @@ func New(o Options) *Manager {
 	}
 	if o.Net == nil {
 		o.Net = connectivity.SystemNet()
+	}
+	if o.Address == nil {
+		o.Address = func(ctx context.Context) (string, error) {
+			a, err := connectivity.PrimaryAddress(ctx, nil)
+			return a.IPv4, err
+		}
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()
@@ -234,6 +247,15 @@ func (m *Manager) Settings() Settings {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.settings
+}
+
+// ConfirmedAddress returns the IPv4 address the user confirmed as reserved in the router, or "".
+func (m *Manager) ConfirmedAddress() string {
+	s := m.Settings()
+	if !s.FixedAddressConfirmed || s.FixedAddressIPv4 == nil {
+		return ""
+	}
+	return *s.FixedAddressIPv4
 }
 
 // State builds the admin LanState.
@@ -455,10 +477,24 @@ func (m *Manager) persistLocked(ctx context.Context) {
 	}
 }
 
-// UpdateSettings applies a validated patch: a new port moves the gateway, a new name re-registers Bonjour.
+// UpdateSettings applies a validated patch: a new port moves the gateway, a new name re-registers Bonjour, and
+// confirming the fixed address records the Mac's current IPv4 address.
 func (m *Manager) UpdateSettings(ctx context.Context, p Patch) (Settings, error) {
+	var addr string
+	if p.FixedAddressConfirmed != nil && *p.FixedAddressConfirmed {
+		a, err := m.o.Address(ctx)
+		if err != nil || a == "" {
+			msg := "can't read this Mac's IPv4 address"
+			if err != nil {
+				msg += ": " + err.Error()
+			}
+			return Settings{}, problem.InvalidParams("The fixed address can't be confirmed.",
+				problem.FieldError{Pointer: "/fixed_address_confirmed", Message: msg})
+		}
+		addr = a
+	}
 	m.mu.Lock()
-	next := p.apply(m.settings)
+	next := p.apply(m.settings, addr)
 	if err := validate(next); err != nil {
 		m.mu.Unlock()
 		return Settings{}, err

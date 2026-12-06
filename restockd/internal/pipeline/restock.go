@@ -650,7 +650,7 @@ func (p *Pipeline) releaseBuildSlot(h *handle) {
 func (p *Pipeline) download(h *handle, a core.Adapter, env *core.Env, req core.Request, v *core.Version, staging string) error {
 	for {
 		denv := *env
-		denv.BandwidthLimit = p.bandwidthShare()
+		denv.BandwidthLimit = p.bandwidthLimit()
 		prog := p.progress(h, model.PhaseDownload)
 		var first, last int64 = -1, 0
 		start := time.Now()
@@ -696,19 +696,13 @@ func (p *Pipeline) download(h *handle, a core.Adapter, env *core.Env, req core.R
 	}
 }
 
-// bandwidthShare splits the user's bandwidth cap between running downloads, in bytes per second.
-func (p *Pipeline) bandwidthShare() int64 {
+// bandwidthLimit is the user's cap on total download speed in bytes per second; running downloads share one limiter.
+func (p *Pipeline) bandwidthLimit() int64 {
 	lim := p.cfg.Settings().Downloads.BandwidthLimitBps
 	if lim == nil || *lim <= 0 {
 		return 0
 	}
-	p.mu.Lock()
-	n := p.large + p.small
-	p.mu.Unlock()
-	if n < 1 {
-		n = 1
-	}
-	return *lim / 8 / int64(n)
+	return *lim
 }
 
 // seal lists the version's files with sizes and SHA-256 digests (the publisher's when the files weren't rebuilt) and
