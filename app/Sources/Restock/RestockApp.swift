@@ -16,10 +16,6 @@ struct RestockApp: App {
             MenuBarLabel(store: delegate.env.store)
         }
         .menuBarExtraStyle(.window)
-
-        Settings {
-            SettingsView(env: delegate.env)
-        }
     }
 }
 
@@ -37,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let env: AppEnvironment
     private var mainWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var settingsWindow: NSWindow?
 
     override init() {
         let inBundle = Bundle.main.bundleURL.pathExtension == "app"
@@ -51,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bundleProblem: real ? DaemonBundle(url: Bundle.main.bundleURL).problem : nil
         )
         super.init()
+        env.openSettings = { [weak self] in self?.showSettings() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -80,7 +78,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.showMain(.status)
             }
         }
+        if onboardingWindow == nil {
+            // Closing setup early must let "Run setup again…" open it later.
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.env.showOnboarding = false }
+            }
+        }
         onboardingWindow = window
+        present(window)
+    }
+
+    func showSettings() {
+        let window = settingsWindow ?? makeWindow(
+            title: "Restock Settings", size: NSSize(width: 520, height: 360), style: [.titled, .closable, .miniaturizable]
+        ) {
+            SettingsView(env: self.env)
+        }
+        settingsWindow = window
         present(window)
     }
 
@@ -96,10 +110,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func makeWindow<Content: View>(title: String, size: NSSize, @ViewBuilder content: () -> Content) -> NSWindow {
+    private func makeWindow<Content: View>(
+        title: String, size: NSSize,
+        style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+        @ViewBuilder content: () -> Content
+    ) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: style,
             backing: .buffered,
             defer: false
         )

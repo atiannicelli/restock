@@ -24,7 +24,7 @@ public struct MenuBarContent: View {
                 Spacer()
             }
             if case .unreachable = store.connection {
-                Button("Open Settings…") { openMain(.status) }
+                Button("Open Settings…") { env.openSettings() }
             } else {
                 if let connectivity = store.connectivity {
                     HStack(spacing: 6) {
@@ -76,6 +76,8 @@ public struct MenuBarContent: View {
             HStack {
                 Button("Open Restock") { openMain(.status) }
                     .keyboardShortcut("o")
+                Button("Settings…") { env.openSettings() }
+                    .keyboardShortcut(",")
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")

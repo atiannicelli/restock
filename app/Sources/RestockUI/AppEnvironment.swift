@@ -62,6 +62,8 @@ public final class AppEnvironment {
     /// The storage plan sheet; set it to show a plan before anything is stocked.
     public var plan: PlanModel?
     public var showOnboarding = false
+    /// Opens the Settings window. The app sets it; previews and snapshots leave it a no-op.
+    @ObservationIgnored public var openSettings: () -> Void = {}
 
     public init(
         api: any APIProtocol,
