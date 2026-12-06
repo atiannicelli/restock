@@ -5,11 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 
+	"github.com/atiannicelli/restock/restockd/internal/overture"
 	"github.com/atiannicelli/restock/restockd/internal/regions"
 )
 
@@ -24,11 +26,25 @@ func regionsCmd(args []string) int {
 	tolerance := fs.Float64("tolerance", regions.DefaultTolerance, "polygon simplification tolerance in degrees")
 	extDir := fs.String("extension-dir", "", "DuckDB extension directory (default DuckDB's own)")
 	offline := fs.Bool("no-install", false, "don't let DuckDB download missing extensions")
+	printRelease := fs.Bool("print-release", false, "print the release id --release resolves to and exit")
 	if fs.Parse(args) != nil {
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if *printRelease {
+		root := *stacRoot
+		if root == "" {
+			root = overture.STACRoot
+		}
+		id, err := overture.Resolve(ctx, http.DefaultClient, root, *release)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "regions:", err)
+			return 1
+		}
+		fmt.Println(id)
+		return 0
+	}
 	o := regions.Options{Release: *release, STACRoot: *stacRoot, Geometry: *geometry, Tolerance: *tolerance,
 		ExtensionDir: *extDir, Online: !*offline, Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
 	for _, f := range strings.Split(*files, ",") {

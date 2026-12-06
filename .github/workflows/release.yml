@@ -59,8 +59,17 @@ jobs:
           [[ -n "$CATALOG_PUBKEY" ]] || { echo "::error::Set the CATALOG_PUBKEY variable"; exit 1; }
           export CATALOG_KEY_FILE="$RUNNER_TEMP/catalog.key"
           printf '%s\n' "$CATALOG_KEY" > "$CATALOG_KEY_FILE"
-          # regions.json is built from Overture divisions; sign and publish it when it's in the tree.
-          [[ -f catalog/regions.json ]] && export CATALOG_REGIONS=catalog/regions.json
+          # Keep the polygon regions.json that regions.yml published unless the committed box-only one is from a
+          # newer Overture release.
+          published="$RUNNER_TEMP/published-regions.json"
+          packaging/scripts/fetch-pages-file.sh catalog/v1/regions.json > "$published"
+          if [[ -s "$published" && -f catalog/regions.json ]] &&
+            jq -e --slurpfile c catalog/regions.json \
+              '.release >= $c[0].release and any(.regions[]; has("geometry"))' "$published" >/dev/null; then
+            export CATALOG_REGIONS="$published"
+          elif [[ -f catalog/regions.json ]]; then
+            export CATALOG_REGIONS=catalog/regions.json
+          fi
           packaging/scripts/build-catalog.sh build/catalog
           rm -f "$CATALOG_KEY_FILE"
       - name: Publish to gh-pages
