@@ -271,10 +271,11 @@ public struct PlanSheet: View {
             ProgressView().controlSize(.mini)
         case .failed:
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                .help(change.resolution.error?.detail ?? "Couldn't check the size")
+                .help(change.resolution.error?.value1.detail ?? "Couldn't check the size")
         case .resolved, .notNeeded:
             Text(bytes.map { (change.resolution.accuracy == .estimate ? "~" : "") + Format.bytes($0) } ?? "—")
                 .monospacedDigit()
+                .help(change.resolution.error?.value1.detail ?? "")
         }
     }
 

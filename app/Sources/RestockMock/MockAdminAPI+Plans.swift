@@ -267,6 +267,7 @@ extension MockAdminAPI {
         let jobs = state.jobs.filter { job in
             if let states = query.state, !states.contains(job.state) { return false }
             if let stock = query.stockId, job.stockId != stock { return false }
+            if let item = query.itemId, job.itemId != item { return false }
             return true
         }
         return .ok(.init(body: .json(.init(jobs: Array(jobs.prefix(query.limit ?? 50))))))
@@ -316,7 +317,7 @@ extension MockAdminAPI {
             let at = phase.startedAt.map(stamp.string(from:)) ?? ""
             lines.append("\(at) \(phase.phase.rawValue): \(phase.state.rawValue)")
         }
-        if let error = job.error { lines.append("error: \(error.title): \(error.detail ?? "")") }
+        if let error = job.error?.value1 { lines.append("error: \(error.title): \(error.detail ?? "")") }
         if let message = job.resultMessage { lines.append(message) }
         return .ok(.init(body: .plainText(Self.text(lines.suffix(input.query.tail ?? 500)))))
     }

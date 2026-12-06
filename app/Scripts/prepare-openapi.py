@@ -13,11 +13,10 @@ The contract is OpenAPI 3.1. swift-openapi-generator skips `{type: 'null'}` bran
 - In `*Patch` request bodies, where `null` means "reset to the default" and a missing key means "leave unchanged", a
   nullable property becomes a `oneOf` with an `ExplicitNull` branch so the app can send `null` on purpose.
 - A `prefixItems` tuple of one type becomes a fixed-length array of that type.
-- `enum` and `const` schemas without a `type` get one, so they become Swift enums rather than untyped values.
-- `anyOf`/`oneOf` branches that only list required properties, and `allOf` entries that are only `if`/`then`
-  conditions, are dropped; `restockd` still enforces them.
-- Schemas bundled from the catalog schema whose names differ from an admin schema only in case (`schedule` and
-  `Schedule`) are renamed with a `Catalog` prefix, so the generated Swift names don't collide.
+
+Everything else is passed through, so the contract itself has to stay within what the generator handles: every
+`enum` and `const` has a `type`, no `anyOf`/`oneOf` branch only lists required properties, there are no `if`/`then`
+conditions, and no two schema names differ only in case.
 
 Usage: prepare-openapi.py <bundled admin.openapi.yaml> <output openapi.yaml>
 """
@@ -46,13 +45,6 @@ def strip_null(schema):
         result["type"] = rest[0] if len(rest) == 1 else rest
         if isinstance(result.get("enum"), list):
             result["enum"] = [v for v in result["enum"] if v is not None]
-        return result
-    values = schema.get("enum")
-    if isinstance(values, list) and None in values:
-        result = copy.deepcopy(schema)
-        result["enum"] = [v for v in values if v is not None]
-        if "type" not in result and all(isinstance(v, str) for v in result["enum"]):
-            result["type"] = "string"
         return result
     for key in ("oneOf", "anyOf"):
         branches = schema.get(key)
@@ -95,6 +87,8 @@ def rewrite_properties(schema, patch, nullable_components):
             stripped = copy.deepcopy(prop)
         if patch:
             description = stripped.pop("description", None)
+            if list(stripped) == ["allOf"] and len(stripped["allOf"]) == 1:
+                stripped = stripped["allOf"][0]
             rewritten = {"oneOf": [stripped, {"$ref": COMPONENT_PREFIX + EXPLICIT_NULL}]}
             if description:
                 rewritten["description"] = description
@@ -120,83 +114,8 @@ def rewrite_tuples(schema):
     schema["maxItems"] = len(items)
 
 
-VALIDATION_ONLY_KEYS = {"required", "not", "description", "if", "then", "else"}
-
-
-def drop_validation_only_branches(schema):
-    """Drop branches such as `anyOf: [{required: [a]}, {required: [b]}]` or `allOf: [{if: ..., then: ...}]`.
-
-    They only constrain which properties are present, but they hide the sibling properties from the generator, and an
-    `allOf` of them becomes a struct of untyped values that can't be encoded.
-    """
-    if "properties" not in schema:
-        return
-    for key in ("anyOf", "oneOf"):
-        branches = schema.get(key)
-        if isinstance(branches, list) and all(isinstance(b, dict) and set(b) <= VALIDATION_ONLY_KEYS for b in branches):
-            del schema[key]
-    branches = schema.get("allOf")
-    if isinstance(branches, list):
-        kept = [b for b in branches if not (isinstance(b, dict) and set(b) <= VALIDATION_ONLY_KEYS)]
-        if kept:
-            schema["allOf"] = kept
-        else:
-            del schema["allOf"]
-
-
-def infer_type(schema):
-    """Give `enum` and `const` schemas the explicit `type` the generator needs to emit Swift enums."""
-    if "const" in schema and "type" not in schema:
-        value = schema.pop("const")
-        if isinstance(value, bool):
-            schema["type"] = "boolean"
-        elif isinstance(value, str):
-            schema["type"] = "string"
-            schema["enum"] = [value]
-        elif isinstance(value, int):
-            schema["type"] = "integer"
-        else:
-            schema["const"] = value
-    values = schema.get("enum")
-    if isinstance(values, list) and "type" not in schema:
-        if all(isinstance(v, str) for v in values):
-            schema["type"] = "string"
-        elif all(isinstance(v, int) and not isinstance(v, bool) for v in values):
-            schema["type"] = "integer"
-
-
-def rename_colliding_schemas(spec):
-    schemas = spec["components"]["schemas"]
-    lowered = {}
-    for name in schemas:
-        lowered.setdefault(name[:1].lower() + name[1:], []).append(name)
-    renames = {}
-    for names in lowered.values():
-        for name in names:
-            if len(names) > 1 and name[:1].islower():
-                renames[name] = "Catalog" + name[:1].upper() + name[1:]
-    if not renames:
-        return
-    spec["components"]["schemas"] = {renames.get(k, k): v for k, v in schemas.items()}
-
-    def fix(node):
-        if isinstance(node, dict):
-            ref = node.get("$ref")
-            if isinstance(ref, str) and ref.startswith(COMPONENT_PREFIX) and ref[len(COMPONENT_PREFIX):] in renames:
-                node["$ref"] = COMPONENT_PREFIX + renames[ref[len(COMPONENT_PREFIX):]]
-            for value in node.values():
-                fix(value)
-        elif isinstance(node, list):
-            for value in node:
-                fix(value)
-
-    fix(spec)
-
-
 def walk(node, patch, nullable_components):
     if isinstance(node, dict):
-        infer_type(node)
-        drop_validation_only_branches(node)
         rewrite_properties(node, patch, nullable_components)
         rewrite_tuples(node)
         for value in node.values():
@@ -210,7 +129,6 @@ def main():
     source, target = sys.argv[1], sys.argv[2]
     with open(source) as f:
         spec = yaml.safe_load(f)
-    rename_colliding_schemas(spec)
     schemas = spec["components"]["schemas"]
     nullable_components = set()
     for name, schema in list(schemas.items()):

@@ -274,7 +274,12 @@ struct RegionPicker: View {
                     onPick(CatalogModel.region(entry))
                 } label: {
                     VStack(alignment: .leading) {
-                        Text(entry.name)
+                        HStack(spacing: 6) {
+                            Text(entry.name)
+                            if let local = entry.localName, local != entry.name {
+                                Text(local).foregroundStyle(.secondary)
+                            }
+                        }
                         Text([entry.parentName, entry.country].compactMap { $0 }.joined(separator: ", "))
                             .font(.caption).foregroundStyle(.secondary)
                     }

@@ -20,6 +20,8 @@ import Testing
         let plan = try #require(model.plan)
         #expect(model.phase == .ready)
         #expect(plan.fit == .red)
+        #expect(plan.acknowledgement.reasons.first == .overrideStorage)
+        #expect(plan.acknowledgement.text == "I understand this may fill the drive")
         #expect(try #require(plan.volumes.first { $0.volumeId == internalVolume }).headroomBytes < 0)
         #expect(model.needsOverride)
         #expect(model.hardBlockers.isEmpty)
@@ -34,7 +36,7 @@ import Testing
         model.acknowledgementInput = "I understand"
         #expect(model.applyBlockedReason == "Type the confirmation to continue.")
 
-        model.acknowledgementInput = "  \(plan.acknowledgement.text ?? "")\n"
+        model.acknowledgementInput = "  \(plan.acknowledgement.text)\n"
         #expect(model.canApply)
         let stockBefore = store.stock.count
         #expect(await model.apply())
@@ -55,7 +57,7 @@ import Testing
         }
         if plan.acknowledgement.required {
             #expect(model.showsAcknowledgement)
-            model.acknowledgementInput = plan.acknowledgement.text ?? ""
+            model.acknowledgementInput = plan.acknowledgement.text
         }
         #expect(model.canApply)
         #expect(await model.apply())

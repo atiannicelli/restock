@@ -15,33 +15,40 @@ info:
     \  members of the `admin` group. Other callers get `403 forbidden`.\n- Clients speak HTTP/1.1 over the socket with `Host:\
     \ localhost`. Paths are relative to the server URL below, so\n  the full path of `GET /system` is `/v1/system`.\n- The\
     \ admin API is never reachable over TCP.\n\n## Conventions\n\n- JSON bodies use `snake_case`. Timestamps are RFC 3339\
-    \ in UTC. Sizes are integer bytes. Durations are ISO 8601\n  (`P1W`, `PT6H`). Bit rates are bits per second.\n- Ids carry\
-    \ a type prefix and a ULID: `stk_` stock entries, `job_` jobs, `pln_` plans, `alr_` alerts, `doc_`\n  documents, `rdy_`\
-    \ readiness runs. Volume ids are APFS volume UUIDs. Catalog item ids are the kebab-case ids\n  from the catalog; custom\
-    \ items start with `custom-`.\n- `PATCH` bodies are partial: omitted fields stay as they are and `null` clears a nullable\
-    \ field.\n- List endpoints that can grow without bound use cursor pagination: pass `limit` and the previous response's\n\
-    \  `next_cursor` as `cursor`. A `null` `next_cursor` means there are no more results.\n- Long-running work returns `202\
-    \ Accepted` with the job or run it started. Follow it with `GET` or the\n  [event stream](#tag/Events).\n- Operations\
-    \ marked `x-phase: \"2\"` (or `\"3\"`) are part of the contract but are implemented in that phase.\n  Until then they\
-    \ return `501` with the problem code `not_implemented`.\n\n## Errors\n\nErrors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)\
-    \ problem details (`application/problem+json`).\n`type` is `urn:restock:problem:<code>` and the same `<code>` is repeated\
-    \ in `code`, so clients can switch on it.\n\n| Code | Status | Meaning |\n|---|---|---|\n| `bad_request` | 400 | The request\
-    \ is malformed |\n| `forbidden` | 403 | The caller is not in the `admin` group |\n| `not_found` | 404 | No such resource\
-    \ |\n| `invalid_params` | 422 | The request is well formed but a value is invalid; see `errors` |\n| `item_not_available`\
-    \ | 422 | The item is from a later phase, retired or missing credentials |\n| `acknowledgement_required` | 422 | Applying\
-    \ the plan needs `acknowledgement` to match the plan's text |\n| `plan_not_ready` | 409 | The plan is still resolving,\
-    \ failed, applied or discarded |\n| `plan_blocked` | 409 | The plan doesn't fit and `override` was not set |\n| `plan_stale`\
-    \ | 410 | The stock list or free space changed; create or refresh the plan |\n| `job_already_running` | 409 | The stock\
-    \ entry already has a queued or running job (`job_id` is set) |\n| `job_finished` | 409 | The job has already ended |\n\
-    | `volume_not_prepared` | 409 | `restock-helper` has not prepared the volume yet |\n| `volume_in_use` | 409 | The volume\
-    \ still holds stock entries or running jobs |\n| `volume_offline` | 409 | The volume is not mounted |\n| `item_in_use`\
-    \ | 409 | A custom item is still stocked |\n| `service_not_controllable` | 409 | The service can't be stopped or started\
-    \ this way |\n| `readiness_running` | 409 | A readiness run is already in progress (`run_id` is set) |\n| `embedding_model_missing`\
-    \ | 409 | Documents need a stocked embedding model |\n| `file_too_large` | 413 | The upload is over the size limit |\n\
-    | `unsupported_media_type` | 415 | The upload's format can't be read |\n| `internal` | 500 | An unexpected error; details\
-    \ are in the daemon log |\n| `not_implemented` | 501 | The operation belongs to a later phase |\n| `source_unreachable`\
-    \ | 502 | The publisher or catalog host couldn't be reached or returned an error |\n| `offline` | 503 | The operation\
-    \ needs the internet and the Mac is offline |\n"
+    \ in UTC. Sizes are integer bytes. Durations are ISO 8601\n  (`P1W`, `PT6H`). Rates (`*_bps`) are bytes per second.\n\
+    - Ids carry a type prefix and a ULID: `stk_` stock entries, `job_` jobs, `pln_` plans, `alr_` alerts, `doc_`\n  documents,\
+    \ `rdy_` readiness runs. Volume ids are APFS volume UUIDs. Catalog item ids are the kebab-case ids\n  from the catalog;\
+    \ custom items start with `custom-`.\n- `PATCH` bodies are partial: omitted fields stay as they are and `null` clears\
+    \ a nullable field.\n- List endpoints that can grow without bound use cursor pagination: pass `limit` and the previous\
+    \ response's\n  `next_cursor` as `cursor`. A `null` `next_cursor` means there are no more results.\n- Long-running work\
+    \ returns `202 Accepted` with the job or run it started. Follow it with `GET` or the\n  [event stream](#tag/Events).\n\
+    - Operations marked `x-phase: \"2\"` (or `\"3\"`) are part of the contract but are implemented in that phase.\n  Until\
+    \ then they return `501` with the problem code `not_implemented`.\n- Any operation can return `500` with the problem code\
+    \ `internal`, including when a daemon component it needs\n  isn't running. It isn't listed on each operation.\n\n## Errors\n\
+    \nErrors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`).\n`type`\
+    \ is `urn:restock:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.\nProblems\
+    \ also appear inside successful bodies: a failed catalog sync (`CatalogSyncResult.error`), a plan change\nwhose size fell\
+    \ back to the catalog's estimate (`PlannedChange.resolution.error`) and a failed job (`Job.error`)\ncarry the problem\
+    \ that caused them, with its own `status`. While the Mac is offline these carry `offline` (503);\nthe operations themselves\
+    \ still succeed.\n\n| Code | Status | Meaning |\n|---|---|---|\n| `bad_request` | 400 | The request is malformed |\n|\
+    \ `forbidden` | 403 | The caller is not in the `admin` group |\n| `not_found` | 404 | No such resource |\n| `invalid_params`\
+    \ | 422 | The request is well formed but a value is invalid; see `errors` |\n| `item_not_available` | 422 | The item is\
+    \ from a later phase, retired or missing credentials |\n| `acknowledgement_required` | 422 | Applying the plan needs `acknowledgement`\
+    \ to match the plan's text |\n| `plan_not_ready` | 409 | The plan is still resolving, failed, applied or discarded |\n\
+    | `plan_blocked` | 409 | The plan doesn't fit and `override` was not set |\n| `plan_stale` | 410 | The stock list or free\
+    \ space changed; create or refresh the plan |\n| `job_already_running` | 409 | The stock entry already has a queued or\
+    \ running job (`job_id` is set) |\n| `job_finished` | 409 | The job has already ended |\n| `volume_not_prepared` | 409\
+    \ | `restock-helper` has not prepared the volume yet |\n| `volume_in_use` | 409 | The volume still holds stock entries\
+    \ or running jobs |\n| `volume_offline` | 409 | The volume is not mounted |\n| `item_in_use` | 409 | A custom item is\
+    \ still stocked |\n| `service_not_controllable` | 409 | The service can't be stopped or started this way |\n| `readiness_running`\
+    \ | 409 | A readiness run is already in progress (`run_id` is set) |\n| `readiness_not_waiting` | 409 | The offline drill\
+    \ isn't waiting for the user to confirm a step |\n| `readiness_finished` | 409 | The readiness run has already ended |\n\
+    | `embedding_model_missing` | 409 | Documents need a stocked embedding model |\n| `file_too_large` | 413 | The upload\
+    \ is over the size limit |\n| `unsupported_media_type` | 415 | The upload's format can't be read |\n| `internal` | 500\
+    \ | An unexpected error, or a component the operation needs isn't running; details are in the daemon log |\n| `not_implemented`\
+    \ | 501 | The operation belongs to a later phase |\n| `source_unreachable` | 502 | The publisher or catalog host couldn't\
+    \ be reached or returned an error |\n| `offline` | 503 | The work needs the internet and the Mac is offline; reported\
+    \ in sync, size and job errors |\n"
 servers:
 - url: http://localhost/v1
   description: Unix domain socket /Library/Application Support/Restock/run/admin.sock
@@ -217,6 +224,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
   /volumes/{volume_id}/adopt:
     parameters:
     - $ref: '#/components/parameters/VolumeId'
@@ -316,7 +325,9 @@ paths:
       summary: Check for a newer catalog now
       description: 'Downloads `catalog.json` and `regions.json` with their minisign signatures, verifies them and keeps the
 
-        newer one. The result is reported in the body even when the sync fails, so the app can show it.
+        newer one. The result is reported in the body even when the sync fails, so the app can show it: while the
+
+        Mac is offline the response is still `200`, with `result: failed` and an `offline` (503) problem in `error`.
 
         '
       responses:
@@ -356,7 +367,7 @@ paths:
       - name: category
         in: query
         schema:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
       - name: phase
         in: query
         schema:
@@ -631,10 +642,10 @@ paths:
       - name: subtype
         in: query
         schema:
+          type: string
           enum:
           - country
           - region
-          type: string
       - $ref: '#/components/parameters/Limit'
       responses:
         '200':
@@ -668,7 +679,7 @@ paths:
       - name: category
         in: query
         schema:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
       - name: state
         in: query
         schema:
@@ -1160,6 +1171,11 @@ paths:
         in: query
         schema:
           $ref: '#/components/schemas/StockId'
+      - name: item_id
+        in: query
+        description: Only jobs for this catalog item, across all of its stock entries.
+        schema:
+          $ref: '#/components/schemas/ItemId'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1456,6 +1472,11 @@ paths:
       - LAN
       operationId: setSharing
       summary: Turn LAN sharing on or off
+      description: 'Turning sharing on starts the gateway on the LAN interfaces and registers the Bonjour name. If the gateway
+
+        or Bonjour can''t be started, the response is `500` with `internal` and the detail from the failure.
+
+        '
       requestBody:
         required: true
         content:
@@ -1474,6 +1495,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LanState'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '500':
+          $ref: '#/components/responses/Internal'
   /lan/settings:
     get:
       tags:
@@ -1492,6 +1517,13 @@ paths:
       - LAN
       operationId: updateLanSettings
       summary: Update LAN settings
+      description: 'A new `port` is bound before it is saved. If neither it nor the fallback port 8080 can be bound, the response
+
+        is `422` with an `errors` entry whose pointer is `/port`. Confirming the fixed address while the Mac has no
+
+        IPv4 address on its default route returns `422` with the pointer `/fixed_address_confirmed`.
+
+        '
       requestBody:
         required: true
         content:
@@ -1552,6 +1584,7 @@ paths:
       - Readiness
       operationId: runReadiness
       summary: Start a readiness run
+      description: A `409` with `readiness_running` means another run is in progress; its id is in `run_id`.
       requestBody:
         required: true
         content:
@@ -1579,6 +1612,11 @@ paths:
       operationId: listReadinessRuns
       summary: Readiness history
       parameters:
+      - name: level
+        in: query
+        description: Only runs at this level.
+        schema:
+          $ref: '#/components/schemas/ReadinessLevel'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1625,7 +1663,9 @@ paths:
       description: 'The offline drill pauses in `waiting_for_user` with a `prompt` ("Unplug the cable between your router
         and
 
-        modem", then "Reconnect the internet"). The app calls this when the user confirms.
+        modem", then "Reconnect the internet"). The app calls this when the user confirms. A run that isn''t waiting
+
+        gets `409` with `readiness_not_waiting`, and one that has ended gets `409` with `readiness_finished`.
 
         '
       responses:
@@ -1647,6 +1687,7 @@ paths:
       - Readiness
       operationId: cancelReadinessRun
       summary: Cancel a readiness run
+      description: A run that has already ended gets `409` with `readiness_finished`.
       responses:
         '202':
           description: The run
@@ -1668,13 +1709,13 @@ paths:
       - name: state
         in: query
         schema:
+          type: string
           enum:
           - open
           - acknowledged
           - resolved
           - all
           default: open
-          type: string
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1803,7 +1844,11 @@ paths:
 
         extracted, split into chunks of about 800 tokens and embedded in the background; the document is `processing`
 
-        until then. The admin upload limit is 200 MB per file.
+        until then. The admin upload limit is 200 MB per file. Without a stocked embedding model the upload is
+
+        refused with `409` and `embedding_model_missing`. PDF, HTML, Markdown and plain text are read by restockd;
+
+        DOCX and RTF are converted to text with macOS `textutil`.
 
         '
       requestBody:
@@ -1874,8 +1919,7 @@ paths:
         schema:
           oneOf:
           - type: string
-            enum:
-            - restockd
+            const: restockd
           - $ref: '#/components/schemas/ServiceId'
       - $ref: '#/components/parameters/Tail'
       - name: since
@@ -2035,6 +2079,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    Internal:
+      description: An unexpected error (`internal`); details are in the daemon log
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
     Timestamp:
       type: string
@@ -2084,25 +2134,26 @@ components:
       type: string
       format: uuid
     Category:
-      $ref: '#/components/schemas/CatalogCategory'
+      $ref: '#/components/schemas/catalogCategory'
     Phase:
+      type: string
       enum:
       - mvp
       - '2'
       - '3'
-      type: string
     Tier:
+      type: string
       enum:
       - essential
       - standard
       - comprehensive
-      type: string
     ServiceId:
       description: '`gateway` and `search` are built into restockd. The others are supervised child processes. `kolibri`,
 
         `jellyfin` and `open-webui` arrive in Phase 2.
 
         '
+      type: string
       enum:
       - gateway
       - search
@@ -2111,21 +2162,20 @@ components:
       - kolibri
       - jellyfin
       - open-webui
-      type: string
     ModelFit:
       description: '`fits`: up to 80% of the GPU budget; `tight`: up to 100%; `too_large`: more (blocked without override).'
+      type: string
       enum:
       - fits
       - tight
       - too_large
-      type: string
     FitStatus:
       description: '`red`: headroom below zero; `amber`: headroom under 10% of steady; `green`: otherwise.'
+      type: string
       enum:
       - green
       - amber
       - red
-      type: string
     Problem:
       description: RFC 9457 problem details.
       type: object
@@ -2179,8 +2229,7 @@ components:
       properties:
         status:
           type: string
-          enum:
-          - ok
+          const: ok
         version:
           type: string
     System:
@@ -2199,8 +2248,7 @@ components:
           type: string
         api_version:
           type: string
-          enum:
-          - '1'
+          const: '1'
         started_at:
           $ref: '#/components/schemas/Timestamp'
         host:
@@ -2272,7 +2320,7 @@ components:
           - max_small_downloads
           properties:
             bandwidth_limit_bps:
-              description: Cap on total download speed. `null` for no cap.
+              description: Cap on total download speed in bytes per second. `null` for no cap.
               type: integer
               minimum: 100000
             default_window:
@@ -2327,6 +2375,7 @@ components:
               - type: integer
                 minimum: 100000
               - $ref: '#/components/schemas/ExplicitNull'
+              description: Bytes per second, at least 100 kB/s. `null` removes the cap.
             default_window:
               oneOf:
               - $ref: '#/components/schemas/TimeWindow'
@@ -2396,10 +2445,10 @@ components:
           description: '`null` while offline.'
           type: string
         kind:
+          type: string
           enum:
           - internal
           - external
-          type: string
         filesystem:
           type: string
           examples:
@@ -2408,11 +2457,11 @@ components:
           - exfat
         state:
           description: '`readonly` volumes can serve but not be restocked.'
+          type: string
           enum:
           - online
           - offline
           - readonly
-          type: string
         adopted:
           type: boolean
         prepared:
@@ -2444,6 +2493,7 @@ components:
           description: Reasons the volume can't be adopted or is degraded.
           type: array
           items:
+            type: string
             enum:
             - unsupported_filesystem
             - ownership_disabled
@@ -2451,13 +2501,13 @@ components:
             - readonly
             - low_space
             - slow
-            type: string
     VolumePatch:
       type: object
       properties:
         primary:
           description: Only `true` is accepted; the previous primary volume stops being primary.
           type: boolean
+          const: true
         reserve_override_bytes:
           oneOf:
           - type: integer
@@ -2506,11 +2556,11 @@ components:
         name:
           type: string
         state:
+          type: string
           enum:
           - online
           - offline
           - readonly
-          type: string
         capacity_bytes:
           $ref: '#/components/schemas/Bytes'
         free_bytes:
@@ -2538,7 +2588,7 @@ components:
       - count
       properties:
         category:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         bytes:
           $ref: '#/components/schemas/Bytes'
         count:
@@ -2570,7 +2620,7 @@ components:
       - kit_count
       properties:
         version:
-          description: UTC build time, for example 20261204T101500Z.
+          description: UTC build time, for example 20261204T101500Z. `00000000T000000Z` before any catalog has loaded.
           type: string
           pattern: ^\d{8}T\d{6}Z$
         built_at:
@@ -2579,18 +2629,18 @@ components:
           type: string
         source:
           description: '`bundled` until the first successful sync.'
+          type: string
           enum:
           - bundled
           - synced
-          type: string
         last_sync_at:
           $ref: '#/components/schemas/NullableTimestamp'
         last_sync_result:
+          type: string
           enum:
           - updated
           - not_modified
           - failed
-          type: string
         last_sync_error:
           $ref: '#/components/schemas/Problem'
         next_sync_at:
@@ -2606,11 +2656,11 @@ components:
       - catalog
       properties:
         result:
+          type: string
           enum:
           - updated
           - not_modified
           - failed
-          type: string
         catalog:
           $ref: '#/components/schemas/CatalogInfo'
         error:
@@ -2630,7 +2680,7 @@ components:
       - item_count
       properties:
         id:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         title:
           type: string
         description:
@@ -2663,7 +2713,7 @@ components:
         summary:
           type: string
         category:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         phase:
           $ref: '#/components/schemas/Phase'
         hidden:
@@ -2749,11 +2799,11 @@ components:
           description: The item can be added to a plan on this Mac now.
           type: boolean
         unavailable_reason:
+          type: string
           enum:
           - later_phase
           - retired
           - credentials_required
-          type: string
         stock_ids:
           description: Stock entries of this item (there may be several with different parameters).
           type: array
@@ -2831,7 +2881,7 @@ components:
                 type: object
                 additionalProperties: true
               schedule:
-                $ref: '#/components/schemas/CatalogSchedule'
+                $ref: '#/components/schemas/catalogSchedule'
     RegionEntry:
       type: object
       required:
@@ -2847,15 +2897,25 @@ components:
         name:
           type: string
         subtype:
+          type: string
           enum:
           - country
           - region
-          type: string
         country:
           type: string
           pattern: ^[A-Z]{2}$
         parent_name:
           type: string
+        local_name:
+          description: The name in the region's own language, when it differs from `name`.
+          type: string
+        parent_id:
+          description: Overture division id of the parent region, when there is one.
+          type: string
+        admin_level:
+          description: Overture's administrative level of the division (0 for a country or dependency, 1 for a first-level
+            region).
+          type: integer
         bbox:
           $ref: '#/components/schemas/BBox'
     Region:
@@ -2880,10 +2940,10 @@ components:
           - coordinates
           properties:
             type:
+              type: string
               enum:
               - Polygon
               - MultiPolygon
-              type: string
             coordinates:
               type: array
     BBox:
@@ -2901,7 +2961,7 @@ components:
           $ref: '#/components/schemas/Region'
       additionalProperties: true
     Schedule:
-      $ref: '#/components/schemas/CatalogSchedule'
+      $ref: '#/components/schemas/catalogSchedule'
     ResolveRequest:
       type: object
       properties:
@@ -2938,10 +2998,10 @@ components:
           description: '`download + download × work_ratio`: the extra space needed while replacing.'
           $ref: '#/components/schemas/Bytes'
         accuracy:
+          type: string
           enum:
           - exact
           - estimate
-          type: string
         fallback:
           description: The resolver couldn't run and the catalog's approximate size was used.
           type: boolean
@@ -2995,13 +3055,13 @@ components:
           type: string
           maxLength: 280
         category:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         adapter:
+          type: string
           enum:
           - http-file
           - http-index
           - kiwix-opds
-          type: string
         config:
           description: The adapter's config, validated against catalog/schema.json `$defs/config-<adapter>`.
           oneOf:
@@ -3024,10 +3084,11 @@ components:
           type: string
           minLength: 1
         schedule:
-          $ref: '#/components/schemas/CatalogSchedule'
+          $ref: '#/components/schemas/catalogSchedule'
         rights_confirmed:
           description: The user confirms they may download and share this content.
           type: boolean
+          const: true
     StockState:
       description: '`pending`: added, first stock not started. `stocking`: first stock running. `ready`: serving.
 
@@ -3036,6 +3097,7 @@ components:
         `removing`: being deleted. `offline`: its volume is not mounted.
 
         '
+      type: string
       enum:
       - pending
       - stocking
@@ -3044,7 +3106,6 @@ components:
       - failed
       - removing
       - offline
-      type: string
     Freshness:
       description: '`fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for
         more
@@ -3052,20 +3113,20 @@ components:
         than twice the check interval. `unknown`: never checked, or the schedule is manual.
 
         '
+      type: string
       enum:
       - fresh
       - due
       - overdue
       - unknown
-      type: string
     WaitingReason:
+      type: string
       enum:
       - offline
       - window
       - queue_paused
       - concurrency
       - volume_offline
-      type: string
     EffectiveSchedule:
       type: object
       required:
@@ -3074,11 +3135,11 @@ components:
       - paused
       properties:
         kind:
+          type: string
           enum:
           - on_release
           - interval
           - manual
-          type: string
         check_every:
           $ref: '#/components/schemas/Duration'
         every:
@@ -3087,10 +3148,10 @@ components:
           $ref: '#/components/schemas/TimeWindow'
         source:
           description: Whether this is the catalog's default or the user's override.
+          type: string
           enum:
           - catalog
           - user
-          type: string
         paused:
           description: A paused entry is not restocked on schedule. Restock now still works.
           type: boolean
@@ -3123,7 +3184,7 @@ components:
           description: Optional user label.
           type: string
         category:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         variant:
           type: string
         params:
@@ -3150,11 +3211,11 @@ components:
         last_restocked_at:
           $ref: '#/components/schemas/NullableTimestamp'
         last_result:
+          type: string
           enum:
           - succeeded
           - failed
           - skipped
-          type: string
         last_error:
           $ref: '#/components/schemas/Problem'
         current_job_id:
@@ -3179,8 +3240,7 @@ components:
       properties:
         schedule:
           oneOf:
-          - allOf:
-            - $ref: '#/components/schemas/CatalogSchedule'
+          - $ref: '#/components/schemas/catalogSchedule'
           - $ref: '#/components/schemas/ExplicitNull'
           description: An override for the catalog's default schedule. `null` returns to the default.
         paused:
@@ -3207,12 +3267,12 @@ components:
         trigger:
           $ref: '#/components/schemas/JobTrigger'
         result:
+          type: string
           enum:
           - succeeded
           - failed
           - cancelled
           - skipped
-          type: string
         changed:
           description: A new version was activated.
           type: boolean
@@ -3255,10 +3315,10 @@ components:
               next_check_at:
                 $ref: '#/components/schemas/Timestamp'
               kind:
+                type: string
                 enum:
                 - on_release
                 - interval
-                type: string
               window:
                 $ref: '#/components/schemas/TimeWindow'
         queue_paused:
@@ -3267,6 +3327,7 @@ components:
           description: Scheduled checks are held because connectivity isn't `online`.
           type: boolean
     PlanStatus:
+      type: string
       enum:
       - resolving
       - ready
@@ -3274,8 +3335,8 @@ components:
       - stale
       - applied
       - discarded
-      type: string
     PlanRequest:
+      description: Pass `changes`, `kit` or both. A request with neither gets `422` with `invalid_params`.
       type: object
       properties:
         changes:
@@ -3318,8 +3379,7 @@ components:
       properties:
         op:
           type: string
-          enum:
-          - add
+          const: add
         item_id:
           $ref: '#/components/schemas/ItemId'
         variant:
@@ -3336,7 +3396,7 @@ components:
             '
           $ref: '#/components/schemas/VolumeId'
         schedule:
-          $ref: '#/components/schemas/CatalogSchedule'
+          $ref: '#/components/schemas/catalogSchedule'
     RemoveChange:
       type: object
       required:
@@ -3345,8 +3405,7 @@ components:
       properties:
         op:
           type: string
-          enum:
-          - remove
+          const: remove
         stock_id:
           $ref: '#/components/schemas/StockId'
     ModifyChange:
@@ -3358,8 +3417,7 @@ components:
       properties:
         op:
           type: string
-          enum:
-          - change
+          const: change
         stock_id:
           $ref: '#/components/schemas/StockId'
         variant:
@@ -3376,8 +3434,7 @@ components:
       properties:
         op:
           type: string
-          enum:
-          - move
+          const: move
         stock_id:
           $ref: '#/components/schemas/StockId'
         volume_id:
@@ -3402,18 +3459,18 @@ components:
         change:
           $ref: '#/components/schemas/PlanChange'
         added_by:
+          type: string
           enum:
           - user
           - kit
           - requires
           - suggestion
-          type: string
         item_id:
           $ref: '#/components/schemas/ItemId'
         title:
           type: string
         category:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         variant:
           type: string
         volume_id:
@@ -3427,12 +3484,12 @@ components:
           - state
           properties:
             state:
+              type: string
               enum:
               - pending
               - resolved
               - failed
               - not_needed
-              type: string
             version:
               type: string
             download_bytes:
@@ -3445,16 +3502,18 @@ components:
               description: Change in stored bytes on the target volume (negative for removals).
               $ref: '#/components/schemas/SignedBytes'
             accuracy:
+              type: string
               enum:
               - exact
               - estimate
-              type: string
             fallback:
               type: boolean
             ram_bytes:
               $ref: '#/components/schemas/Bytes'
             error:
-              $ref: '#/components/schemas/Problem'
+              description: Why the size is a fallback or failed, for example `offline` (503) while the Mac is offline.
+              allOf:
+              - $ref: '#/components/schemas/Problem'
     VolumePlan:
       description: 'The pre-flight figures for one volume after the plan. `peak = steady + overhead + peak_extra`;
 
@@ -3554,6 +3613,7 @@ components:
             Warnings: `volume_tight`, `size_estimate`, `licence_review`, `model_tight`, `slow_volume`.
 
             '
+          type: string
           enum:
           - volume_full
           - model_too_large
@@ -3568,7 +3628,6 @@ components:
           - licence_review
           - model_tight
           - slow_volume
-          type: string
         message:
           type: string
         overridable:
@@ -3590,6 +3649,7 @@ components:
         id:
           type: string
         kind:
+          type: string
           enum:
           - smaller_variant
           - lower_zoom
@@ -3598,7 +3658,6 @@ components:
           - smaller_model
           - move_volume
           - remove
-          type: string
         title:
           description: Ready to show, for example "Use Wikipedia (English) nopic instead of maxi".
           type: string
@@ -3639,12 +3698,12 @@ components:
           $ref: '#/components/schemas/PlanStatus'
         fit:
           description: The worst volume's status. `unknown` while resolving.
+          type: string
           enum:
           - green
           - amber
           - red
           - unknown
-          type: string
         created_at:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
@@ -3687,13 +3746,14 @@ components:
               description: Download time at the measured speed. `null` when the speed is unknown.
               type: integer
             bandwidth_bps:
+              description: The download speed used for `estimated_seconds`, in bytes per second.
               type: integer
             bandwidth_source:
+              type: string
               enum:
               - measured
               - probe
               - unknown
-              type: string
             has_estimates:
               description: At least one size is an estimate.
               type: boolean
@@ -3725,13 +3785,21 @@ components:
             reasons:
               type: array
               items:
+                type: string
                 enum:
                 - override_storage
                 - override_model
                 - licence_review
-                type: string
             text:
-              description: The exact text the user confirms, for example "I understand this may fill the drive".
+              description: 'The exact text the user confirms, chosen by the server from the first entry in `reasons`:
+
+                `override_storage` gives "I understand this may fill the drive", `override_model` gives "I understand
+
+                this model may not run well on this Mac" and `licence_review` gives "I understand some items'' licences
+
+                are still under review". Empty when `required` is false. Show it as given; don''t build it in the client.
+
+                '
               type: string
         job_ids:
           description: Jobs queued when the plan was applied.
@@ -3753,22 +3821,23 @@ components:
         another volume (its `download` phase copies). `remove`: delete the entry.
 
         '
+      type: string
       enum:
       - stock
       - restock
       - verify
       - move
       - remove
-      type: string
     JobTrigger:
+      type: string
       enum:
       - plan
       - schedule
       - catch_up
       - manual
       - adopt
-      type: string
     JobState:
+      type: string
       enum:
       - queued
       - running
@@ -3776,8 +3845,8 @@ components:
       - failed
       - cancelled
       - skipped
-      type: string
     JobPhase:
+      type: string
       enum:
       - check
       - preflight
@@ -3787,7 +3856,6 @@ components:
       - activate
       - health
       - cleanup
-      type: string
     JobProgress:
       type: object
       required:
@@ -3804,6 +3872,7 @@ components:
           type: integer
           minimum: 0
         rate_bps:
+          description: Current transfer rate in bytes per second. `null` when unknown.
           type: integer
         eta_seconds:
           type: integer
@@ -3853,13 +3922,13 @@ components:
               phase:
                 $ref: '#/components/schemas/JobPhase'
               state:
+                type: string
                 enum:
                 - pending
                 - running
                 - done
                 - skipped
                 - failed
-                type: string
               started_at:
                 $ref: '#/components/schemas/NullableTimestamp'
               finished_at:
@@ -3887,7 +3956,9 @@ components:
           description: 'For example "Already up to date" or "Skipped: needs 12.4 GB more on RestockA".'
           type: string
         error:
-          $ref: '#/components/schemas/Problem'
+          description: Why the job failed, for example `offline` (503) when the Mac went offline mid-download.
+          allOf:
+          - $ref: '#/components/schemas/Problem'
     Queue:
       type: object
       required:
@@ -3917,13 +3988,16 @@ components:
           properties:
             large_downloads:
               type: integer
+              const: 1
             small_downloads:
               type: integer
             builds:
               type: integer
+              const: 1
             large_threshold_bytes:
               $ref: '#/components/schemas/Bytes'
     ServiceState:
+      type: string
       enum:
       - stopped
       - starting
@@ -3932,7 +4006,6 @@ components:
       - failed
       - stopping
       - unavailable
-      type: string
     Service:
       type: object
       required:
@@ -3948,10 +4021,10 @@ components:
         title:
           type: string
         kind:
+          type: string
           enum:
           - builtin
           - supervised
-          type: string
         phase:
           $ref: '#/components/schemas/Phase'
         state:
@@ -3999,10 +4072,10 @@ components:
         sharing:
           type: boolean
         enabled_by:
+          type: string
           enum:
           - user
           - auto
-          type: string
         enabled_at:
           $ref: '#/components/schemas/NullableTimestamp'
         port:
@@ -4023,7 +4096,11 @@ components:
           - registered
           properties:
             name:
-              description: The name actually registered, for example restock.local or restock-2.local after a conflict.
+              description: 'The name actually registered, for example restock.local, or restock-2.local through restock-9.local
+
+                after a conflict.
+
+                '
               type: string
             registered:
               type: boolean
@@ -4042,11 +4119,11 @@ components:
                 examples:
                 - en0
               kind:
+                type: string
                 enum:
                 - ethernet
                 - wifi
                 - other
-                type: string
               ipv4:
                 type: string
               ipv6:
@@ -4068,6 +4145,7 @@ components:
       - auto_disable
       - port
       - bonjour_name
+      - fixed_address_confirmed
       properties:
         auto_enable:
           description: Turn sharing on when connectivity has been `offline` for `offline_minutes`.
@@ -4089,9 +4167,30 @@ components:
           maximum: 65535
           default: 80
         bonjour_name:
+          description: 'The preferred Bonjour name, without `.local`. If it is taken on the network, restockd tries `restock-2`
+
+            through `restock-9` (with this name in place of `restock`) and reports the one it got in `LanState`.
+
+            '
           type: string
           pattern: ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
           default: restock
+        fixed_address_confirmed:
+          description: 'The user has confirmed that the router reserves this Mac''s address (a DHCP reservation). restockd
+            keeps
+
+            it with the address it was confirmed for; see `fixed_address_ipv4`. The readiness check
+
+            `server.fixed_address` passes when the Mac''s address is configured manually, or when this is true and the
+
+            address hasn''t changed since.
+
+            '
+          type: boolean
+          default: false
+        fixed_address_ipv4:
+          description: The IPv4 address the reservation was confirmed for. `null` until confirmed.
+          type: string
     LanSettingsPatch:
       type: object
       properties:
@@ -4110,14 +4209,21 @@ components:
         bonjour_name:
           type: string
           pattern: ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+        fixed_address_confirmed:
+          description: '`true` records the Mac''s current IPv4 address as reserved in the router (`422` if it has none). `false`
+
+            clears the confirmation.
+
+            '
+          type: boolean
     ConnectivityState:
+      type: string
       enum:
       - online
       - degraded
       - captive
       - offline
       - no_network
-      type: string
     Connectivity:
       type: object
       required:
@@ -4175,11 +4281,20 @@ components:
           description: When automatic sharing will turn on if the Mac stays offline. `null` when it won't.
           $ref: '#/components/schemas/NullableTimestamp'
     ReadinessLevel:
+      description: '`quick` runs the `server` checks (FileVault, power, sleep, drive mounting, UPS, background item, firewall,
+
+        fixed address, drives), the `services` checks and the `content` checks. `full` adds the portal, maps,
+
+        search and Ask endpoint checks and the portal assets. `offline_drill` runs `full` while the internet is
+
+        disconnected and LAN sharing is on.
+
+        '
+      type: string
       enum:
       - quick
       - full
       - offline_drill
-      type: string
     ReadinessCheck:
       type: object
       required:
@@ -4194,6 +4309,7 @@ components:
           - server.autorestart
           - content.stk_01JDX0000000000000000000000.files
         group:
+          type: string
           enum:
           - server
           - services
@@ -4204,23 +4320,29 @@ components:
           - ask
           - offline
           - lan
-          type: string
         title:
           type: string
         result:
+          type: string
           enum:
           - pass
           - warn
           - fail
           - skipped
-          type: string
         message:
           type: string
         fix:
           description: What to do about a warning or failure.
           type: string
         fix_action:
-          description: A setting `restock-helper` can apply for the user. The app calls the helper, not this API.
+          description: 'A setting `restock-helper` can apply for the user. The app calls the helper, not this API.
+
+            `confirm_fixed_address` is the exception: the app sets `fixed_address_confirmed` with
+
+            `PATCH /lan/settings`.
+
+            '
+          type: string
           enum:
           - autorestart
           - no_sleep
@@ -4228,7 +4350,7 @@ components:
           - ups_halt
           - firewall_allow
           - background_item
-          type: string
+          - confirm_fixed_address
         subject:
           $ref: '#/components/schemas/Subject'
     ReadinessRun:
@@ -4246,6 +4368,7 @@ components:
         level:
           $ref: '#/components/schemas/ReadinessLevel'
         state:
+          type: string
           enum:
           - running
           - waiting_for_user
@@ -4253,9 +4376,9 @@ components:
           - warned
           - failed
           - cancelled
-          type: string
         step:
           description: The offline drill's step.
+          type: string
           enum:
           - disconnect
           - waiting_offline
@@ -4263,7 +4386,6 @@ components:
           - checking
           - reconnect
           - done
-          type: string
         prompt:
           description: Text to show while `waiting_for_user`.
           type: string
@@ -4335,6 +4457,7 @@ components:
         id:
           $ref: '#/components/schemas/AlertId'
         code:
+          type: string
           enum:
           - restock_failed
           - restock_skipped_space
@@ -4348,24 +4471,23 @@ components:
           - item_retired
           - credentials_needed
           - readiness_failed
-          type: string
         severity:
+          type: string
           enum:
           - info
           - warning
           - critical
-          type: string
         title:
           type: string
         message:
           type: string
         state:
           description: '`resolved` when the condition clears on its own (a drive comes back, a later restock succeeds).'
+          type: string
           enum:
           - open
           - acknowledged
           - resolved
-          type: string
         created_at:
           $ref: '#/components/schemas/Timestamp'
         last_seen_at:
@@ -4409,21 +4531,21 @@ components:
         capabilities:
           type: array
           items:
+            type: string
             enum:
             - completion
             - tools
             - thinking
             - vision
             - embedding
-            type: string
         roles:
           type: array
           items:
+            type: string
             enum:
             - ask
             - embedding
             - vision
-            type: string
         context_length:
           type: integer
         ram_bytes:
@@ -4470,7 +4592,9 @@ components:
         embedding_model:
           $ref: '#/components/schemas/StockId'
         vision_model:
-          $ref: '#/components/schemas/StockId'
+          description: Accepted and stored for a later phase. Nothing uses it yet.
+          allOf:
+          - $ref: '#/components/schemas/StockId'
         ask:
           type: object
           required:
@@ -4481,11 +4605,11 @@ components:
             available:
               type: boolean
             reason:
+              type: string
               enum:
               - no_model
               - no_tools_model
               - ollama_down
-              type: string
             queue_depth:
               type: integer
             sessions:
@@ -4509,7 +4633,9 @@ components:
         embedding_model:
           $ref: '#/components/schemas/StockId'
         vision_model:
-          $ref: '#/components/schemas/StockId'
+          description: Accepted and stored for a later phase. Nothing uses it yet.
+          allOf:
+          - $ref: '#/components/schemas/StockId'
         keep_alive:
           $ref: '#/components/schemas/Duration'
           default: PT30M
@@ -4565,6 +4691,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/StockId'
           - $ref: '#/components/schemas/ExplicitNull'
+          description: Accepted and stored for a later phase. Nothing uses it yet.
         keep_alive:
           $ref: '#/components/schemas/Duration'
         max_tool_rounds:
@@ -4631,11 +4758,11 @@ components:
               title:
                 type: string
               role:
+                type: string
                 enum:
                 - ask
                 - embedding
                 - vision
-                type: string
               ram_bytes:
                 $ref: '#/components/schemas/Bytes'
               approx_bytes:
@@ -4665,10 +4792,10 @@ components:
         id:
           $ref: '#/components/schemas/DocumentId'
         scope:
+          type: string
           enum:
           - library
           - session
-          type: string
         title:
           type: string
         filename:
@@ -4682,11 +4809,11 @@ components:
         pages:
           type: integer
         state:
+          type: string
           enum:
           - processing
           - ready
           - failed
-          type: string
         chunks:
           type: integer
         error:
@@ -4694,6 +4821,7 @@ components:
         uploaded_at:
           $ref: '#/components/schemas/Timestamp'
     EventType:
+      type: string
       enum:
       - job.progress
       - job.state
@@ -4710,7 +4838,6 @@ components:
       - volume.changed
       - readiness.updated
       - resync
-      type: string
     Event:
       description: The JSON in each SSE `data:` line. `type` matches the SSE `event:` field.
       oneOf:
@@ -4768,8 +4895,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - job.progress
+            const: job.progress
           data:
             type: object
             required:
@@ -4796,8 +4922,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - job.state
+            const: job.state
           data:
             $ref: '#/components/schemas/Job'
     StockUpdatedEvent:
@@ -4810,8 +4935,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - stock.updated
+            const: stock.updated
           data:
             $ref: '#/components/schemas/StockEntry'
     StockRemovedEvent:
@@ -4824,8 +4948,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - stock.removed
+            const: stock.removed
           data:
             type: object
             required:
@@ -4843,8 +4966,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - plan.updated
+            const: plan.updated
           data:
             $ref: '#/components/schemas/Plan'
     PlanStaleEvent:
@@ -4857,8 +4979,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - plan.stale
+            const: plan.stale
           data:
             type: object
             required:
@@ -4868,12 +4989,12 @@ components:
               plan_id:
                 $ref: '#/components/schemas/PlanId'
               reason:
+                type: string
                 enum:
                 - stock_changed
                 - free_space_changed
                 - catalog_changed
                 - volume_changed
-                type: string
     QueueStateEvent:
       allOf:
       - $ref: '#/components/schemas/EventBase'
@@ -4884,8 +5005,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - queue.state
+            const: queue.state
           data:
             $ref: '#/components/schemas/Queue'
     ServiceStateEvent:
@@ -4898,8 +5018,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - service.state
+            const: service.state
           data:
             $ref: '#/components/schemas/Service'
     LanStateEvent:
@@ -4912,8 +5031,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - lan.state
+            const: lan.state
           data:
             $ref: '#/components/schemas/LanState'
     ConnectivityEvent:
@@ -4927,8 +5045,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - connectivity
+            const: connectivity
           data:
             $ref: '#/components/schemas/Connectivity'
     AlertEvent:
@@ -4941,8 +5058,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - alert
+            const: alert
           data:
             $ref: '#/components/schemas/Alert'
     CatalogUpdatedEvent:
@@ -4955,8 +5071,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - catalog.updated
+            const: catalog.updated
           data:
             $ref: '#/components/schemas/CatalogInfo'
     VolumeChangedEvent:
@@ -4970,8 +5085,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - volume.changed
+            const: volume.changed
           data:
             $ref: '#/components/schemas/Volume'
     ReadinessUpdatedEvent:
@@ -4984,8 +5098,7 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - readiness.updated
+            const: readiness.updated
           data:
             $ref: '#/components/schemas/ReadinessRun'
     ResyncEvent:
@@ -4998,9 +5111,9 @@ components:
         properties:
           type:
             type: string
-            enum:
-            - resync
-    CatalogCategory:
+            const: resync
+    catalogCategory:
+      type: string
       enum:
       - reference
       - medical
@@ -5017,7 +5130,20 @@ components:
       - media
       - apps
       - runtime
+    adapter:
       type: string
+      enum:
+      - kiwix-opds
+      - http-file
+      - http-index
+      - github-release
+      - ollama-registry
+      - overture-pmtiles
+      - overture-geoparquet
+      - pmtiles-extract
+      - kolibri-channel
+      - opds-books
+      - container-image
     config-kiwix-opds:
       description: Kiwix OPDS catalog. Each book resolves to the newest entry with the given name and flavour.
       type: object
@@ -5046,12 +5172,12 @@ components:
               flavour:
                 description: 'Kiwix flavour: mini, nopic, maxi, or an empty string for books published without one. The OPDS
                   ''flavour'' query parameter is not applied server-side, so the adapter filters client-side.'
+                type: string
                 enum:
                 - ''
                 - mini
                 - nopic
                 - maxi
-                type: string
     regex:
       description: RE2 regular expression (Go regexp syntax). Named groups such as (?P<version>...) extract versions.
       type: string
@@ -5066,21 +5192,21 @@ components:
       additionalProperties: false
       properties:
         kind:
+          type: string
           enum:
           - meta4
           - sidecar
           - index
           - pinned
           - none
-          type: string
         algorithm:
+          type: string
           enum:
           - sha256
           - sha1
           - md5
           - blake3
           default: sha256
-          type: string
         url_suffix:
           description: 'For ''sidecar'': appended to the download URL, e.g. ''.sha256''.'
           type: string
@@ -5089,18 +5215,18 @@ components:
             several files, an optional ''file'' group captures the file name the hash belongs to.'
           $ref: '#/components/schemas/regex'
         value:
-          description: 'For ''pinned'': the expected hex digest.'
+          description: 'For ''pinned'', where it is required: the expected hex digest.'
           type: string
           pattern: ^[0-9a-f]{32,128}$
     unpack:
       description: Archive handling after verification. 'none' keeps the file as downloaded.
+      type: string
       enum:
       - none
       - zip
       - tar.gz
       - tar.xz
       default: none
-      type: string
     config-http-file:
       description: A single file at a fixed URL. The version is the pinned version if set, else the ETag, else Last-Modified.
       type: object
@@ -5138,16 +5264,16 @@ components:
           format: uri
           pattern: ^https://
         format:
+          type: string
           enum:
           - html
           - json
-          type: string
         link_pattern:
-          description: 'For HTML: regex matched against absolute link URLs. A named ''version'' group, when present, orders
-            candidates (newest wins).'
+          description: 'For HTML, where it is required: regex matched against absolute link URLs. A named ''version'' group,
+            when present, orders candidates (newest wins).'
           $ref: '#/components/schemas/regex'
         items_path:
-          description: 'For JSON: JSONPath (RFC 9535) selecting candidate objects.'
+          description: 'For JSON, where it is required: JSONPath (RFC 9535) selecting candidate objects.'
           type: string
         filter:
           description: 'For JSON: equality filters applied to each candidate (field path → value).'
@@ -5158,7 +5284,7 @@ components:
             - number
             - boolean
         url_field:
-          description: 'For JSON: field path of the download URL within a candidate.'
+          description: 'For JSON, where it is required: field path of the download URL within a candidate.'
           type: string
         version_field:
           description: 'For JSON: field path of the version within a candidate.'
@@ -5171,11 +5297,11 @@ components:
           type: string
         select:
           description: '''newest'' keeps one file (highest version); ''all'' keeps every matching file as one versioned set.'
+          type: string
           enum:
           - newest
           - all
           default: newest
-          type: string
         include:
           description: 'For select=all: only keep candidates whose key (key_field, or the link''s file name) is in this list.'
           type: array
@@ -5184,12 +5310,12 @@ components:
         version_from:
           description: 'Where the item version comes from: the ''version'' regex group or version_field, the newest Last-Modified
             header, or a hash of the sorted ETags.'
+          type: string
           enum:
           - match
           - last_modified
           - etag
           default: match
-          type: string
         checksum:
           $ref: '#/components/schemas/checksum'
         unpack:
@@ -5241,7 +5367,8 @@ components:
         tag:
           type: string
           pattern: ^[A-Za-z0-9_.-]+$
-    overtureTheme:
+    catalogOvertureTheme:
+      type: string
       enum:
       - addresses
       - base
@@ -5249,7 +5376,6 @@ components:
       - divisions
       - places
       - transportation
-      type: string
     config-overture-pmtiles:
       description: Overture Maps PMTiles. The release comes from the STAC catalog; tiles are cut from https://tiles.overturemaps.org/<release>/<theme>.pmtiles
         with go-pmtiles extract over HTTP range requests.
@@ -5276,13 +5402,13 @@ components:
           minItems: 1
           uniqueItems: true
           items:
-            $ref: '#/components/schemas/overtureTheme'
+            $ref: '#/components/schemas/catalogOvertureTheme'
         extent:
           description: '''global'' copies the whole world up to max_zoom; ''region'' requires the region param.'
+          type: string
           enum:
           - global
           - region
-          type: string
         min_zoom:
           type: integer
           minimum: 0
@@ -5322,23 +5448,22 @@ components:
           minItems: 1
           uniqueItems: true
           items:
+            type: string
             enum:
             - places/place
             - addresses/address
             - divisions/division
             - divisions/division_area
-            type: string
         extent:
           type: string
-          enum:
-          - region
+          const: region
         mirror:
           description: Which STAC asset to read.
+          type: string
           enum:
           - aws
           - azure
           default: aws
-          type: string
         min_confidence:
           description: Drop places below this Overture confidence score.
           type: number
@@ -5347,11 +5472,10 @@ components:
           default: 0.5
         output:
           type: string
-          enum:
-          - sqlite-fts5-rtree
+          const: sqlite-fts5-rtree
     config-pmtiles-extract:
       description: A generic PMTiles archive (for example Mapterhorn terrain or a Protomaps build), copied whole or extracted
-        by region with go-pmtiles.
+        by region with go-pmtiles. Set either url, or builds_url together with download_base.
       type: object
       required:
       - extent
@@ -5374,10 +5498,10 @@ components:
           format: uri
           pattern: ^https://
         extent:
+          type: string
           enum:
           - global
           - region
-          type: string
         min_zoom:
           type: integer
           minimum: 0
@@ -5389,11 +5513,11 @@ components:
           maximum: 18
         kind:
           description: How the portal uses the tiles.
+          type: string
           enum:
           - basemap
           - terrain-rgb
           - overlay
-          type: string
     config-kolibri-channel:
       description: A public Kolibri Studio channel, imported into Restock's Kolibri instance.
       type: object
@@ -5446,38 +5570,24 @@ components:
           type: string
         platform:
           type: string
-          enum:
-          - linux/arm64
-    adapter:
-      enum:
-      - kiwix-opds
-      - http-file
-      - http-index
-      - github-release
-      - ollama-registry
-      - overture-pmtiles
-      - overture-geoparquet
-      - pmtiles-extract
-      - kolibri-channel
-      - opds-books
-      - container-image
-      type: string
+          const: linux/arm64
     slug:
       type: string
       pattern: ^[a-z0-9]+([.-][a-z0-9]+)*$
       maxLength: 64
-    CatalogDuration:
+    catalogDuration:
       description: ISO 8601 duration such as P1D, P1W, P1M or PT6H.
       type: string
       pattern: ^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?)?$
-    CatalogItemId:
+    catalogItemId:
       description: Stable kebab-case item id. Never reuse an id for different content.
       type: string
       pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
       minLength: 2
       maxLength: 64
     source:
-      description: Where and how the item is fetched. 'config' is adapter-specific; a variant may override parts of it.
+      description: Where and how the item is fetched. 'config' must match $defs/config-<adapter> for the item's adapter (scripts/validate_catalog.py
+        checks the pairing); a variant may override parts of it.
       type: object
       required:
       - adapter
@@ -5487,7 +5597,19 @@ components:
         adapter:
           $ref: '#/components/schemas/adapter'
         config:
-          type: object
+          description: One of the adapter configs; it must be the one named by 'adapter'.
+          anyOf:
+          - $ref: '#/components/schemas/config-kiwix-opds'
+          - $ref: '#/components/schemas/config-http-file'
+          - $ref: '#/components/schemas/config-http-index'
+          - $ref: '#/components/schemas/config-github-release'
+          - $ref: '#/components/schemas/config-ollama-registry'
+          - $ref: '#/components/schemas/config-overture-pmtiles'
+          - $ref: '#/components/schemas/config-overture-geoparquet'
+          - $ref: '#/components/schemas/config-pmtiles-extract'
+          - $ref: '#/components/schemas/config-kolibri-channel'
+          - $ref: '#/components/schemas/config-opds-books'
+          - $ref: '#/components/schemas/config-container-image'
     variant:
       type: object
       required:
@@ -5505,11 +5627,11 @@ components:
           maxLength: 80
         tier:
           description: Used by starter kits and by pre-flight suggestions (comprehensive → standard → essential).
+          type: string
           enum:
           - essential
           - standard
           - comprehensive
-          type: string
         summary:
           type: string
           maxLength: 280
@@ -5542,13 +5664,13 @@ components:
           pattern: ^[a-z][a-z0-9_]*$
         type:
           description: '''region'' takes a Region value as described in docs/catalog.md.'
+          type: string
           enum:
           - region
           - string
           - integer
           - boolean
           - enum
-          type: string
         title:
           type: string
         description:
@@ -5560,7 +5682,7 @@ components:
           items:
             type: string
         default: {}
-    licence:
+    catalogLicence:
       type: object
       required:
       - spdx
@@ -5598,6 +5720,7 @@ components:
       additionalProperties: false
       properties:
         resolver:
+          type: string
           enum:
           - kiwix-length
           - http-head
@@ -5611,12 +5734,11 @@ components:
           - opds-estimate
           - oci-manifest
           - pinned
-          type: string
         accuracy:
+          type: string
           enum:
           - exact
           - estimate
-          type: string
         stored_ratio:
           description: Stored size divided by download size (for example after unpacking or building an index). Default 1.
           type: number
@@ -5633,7 +5755,7 @@ components:
           type: integer
           minimum: 0
           default: 0
-    CatalogSchedule:
+    catalogSchedule:
       type: object
       required:
       - kind
@@ -5643,15 +5765,17 @@ components:
           description: '''on_release'' polls the source every check_every and restocks when a newer version is published;
             ''interval'' checks every ''every'' and re-downloads only if the content changed; ''manual'' only restocks on
             request.'
+          type: string
           enum:
           - on_release
           - interval
           - manual
-          type: string
         check_every:
-          $ref: '#/components/schemas/CatalogDuration'
+          description: Required for 'on_release'.
+          $ref: '#/components/schemas/catalogDuration'
         every:
-          $ref: '#/components/schemas/CatalogDuration'
+          description: Required for 'interval'.
+          $ref: '#/components/schemas/catalogDuration'
         window:
           description: Preferred local time window for downloads, e.g. 01:00 to 06:00. A window may wrap past midnight.
           type: object
@@ -5675,6 +5799,7 @@ components:
       additionalProperties: false
       properties:
         service:
+          type: string
           enum:
           - kiwix
           - maps
@@ -5687,9 +5812,9 @@ components:
           - tools
           - jellyfin
           - runtime
-          type: string
         section:
           description: Portal section that lists the item ('none' for runtimes).
+          type: string
           enum:
           - library
           - maps
@@ -5700,7 +5825,6 @@ components:
           - files
           - tools
           - none
-          type: string
     storage:
       description: Where the item lives inside <Volume>/Restock/.
       type: object
@@ -5709,6 +5833,7 @@ components:
       additionalProperties: false
       properties:
         dir:
+          type: string
           enum:
           - library
           - maps
@@ -5720,15 +5845,14 @@ components:
           - files
           - tools
           - runtimes
-          type: string
         prefer:
           description: Placement hint for the volume picker. 'fast' prefers the internal SSD (for example models, which then
             load faster).
+          type: string
           enum:
           - any
           - fast
           default: any
-          type: string
     model:
       description: AI model metadata, required for ollama-registry items.
       type: object
@@ -5745,31 +5869,31 @@ components:
           minItems: 1
           uniqueItems: true
           items:
+            type: string
             enum:
             - completion
             - tools
             - thinking
             - vision
             - embedding
-            type: string
         roles:
           description: What Restock can use the model for. 'ask' needs the tools capability.
           type: array
           minItems: 1
           uniqueItems: true
           items:
+            type: string
             enum:
             - ask
             - embedding
             - vision
-            type: string
         context_length:
           description: Context window Restock configures by default.
           type: integer
           minimum: 512
     credentials:
-      description: A credential the user must supply before the item can be stocked. Stored in the System keychain, never
-        in the catalog.
+      description: A credential the user must supply before the item can be stocked, required for opds-books items. Stored
+        in the System keychain, never in the catalog.
       type: object
       required:
       - kind
@@ -5778,10 +5902,10 @@ components:
       additionalProperties: false
       properties:
         kind:
+          type: string
           enum:
           - basic
           - bearer
-          type: string
         title:
           type: string
         help_url:
@@ -5818,8 +5942,9 @@ components:
         schema_version:
           description: Version of this schema. Bump on breaking changes.
           type: integer
+          const: 1
         id:
-          $ref: '#/components/schemas/CatalogItemId'
+          $ref: '#/components/schemas/catalogItemId'
         title:
           type: string
           minLength: 1
@@ -5833,7 +5958,7 @@ components:
           description: Longer Markdown description shown on the item's detail page.
           type: string
         category:
-          $ref: '#/components/schemas/CatalogCategory'
+          $ref: '#/components/schemas/catalogCategory'
         tags:
           type: array
           items:
@@ -5843,11 +5968,11 @@ components:
         phase:
           description: Release phase in which Restock can stock this item. Items for later phases are published in the catalog
             but shown as 'coming later' until their adapter or service ships.
+          type: string
           enum:
           - mvp
           - '2'
           - '3'
-          type: string
         hidden:
           description: Hidden items (runtimes and shared assets) are not shown in the catalog browser. They are added automatically
             when another item requires them.
@@ -5877,12 +6002,13 @@ components:
           description: Variant id selected by default. Must match one of variants[].id.
           $ref: '#/components/schemas/slug'
         params:
-          description: Parameters the user supplies when stocking the item, such as a map region.
+          description: Parameters the user supplies when stocking the item, such as a map region. Items whose source config
+            has extent 'region' must declare a required param named 'region' of type 'region'.
           type: array
           items:
             $ref: '#/components/schemas/param'
         licence:
-          $ref: '#/components/schemas/licence'
+          $ref: '#/components/schemas/catalogLicence'
         attribution:
           description: Attribution text shown on the portal's Sources page (and on the map for map items).
           type: string
@@ -5891,7 +6017,7 @@ components:
           $ref: '#/components/schemas/size'
         schedule:
           description: Default restock schedule. The user can change it per stocked item.
-          $ref: '#/components/schemas/CatalogSchedule'
+          $ref: '#/components/schemas/catalogSchedule'
         serve:
           $ref: '#/components/schemas/serve'
         storage:
@@ -5900,7 +6026,7 @@ components:
           description: Ids of items this item needs at run time (for example a runtime). They are added to the plan automatically.
           type: array
           items:
-            $ref: '#/components/schemas/CatalogItemId'
+            $ref: '#/components/schemas/catalogItemId'
           uniqueItems: true
         model:
           $ref: '#/components/schemas/model'
@@ -5914,13 +6040,14 @@ components:
           type: string
           pattern: ^[a-z0-9]+([.-][a-z0-9]+)*$
           maxLength: 64
-        itemId:
+        catalogItemId:
           description: Stable kebab-case item id. Never reuse an id for different content.
           type: string
           pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
           minLength: 2
           maxLength: 64
-        category:
+        catalogCategory:
+          type: string
           enum:
           - reference
           - medical
@@ -5937,8 +6064,7 @@ components:
           - media
           - apps
           - runtime
-          type: string
-        duration:
+        catalogDuration:
           description: ISO 8601 duration such as P1D, P1W, P1M or PT6H.
           type: string
           pattern: ^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?)?$
@@ -5947,7 +6073,8 @@ components:
           type: string
           minLength: 1
         source:
-          description: Where and how the item is fetched. 'config' is adapter-specific; a variant may override parts of it.
+          description: Where and how the item is fetched. 'config' must match $defs/config-<adapter> for the item's adapter
+            (scripts/validate_catalog.py checks the pairing); a variant may override parts of it.
           type: object
           required:
           - adapter
@@ -5957,8 +6084,21 @@ components:
             adapter:
               $ref: '#/components/schemas/adapter'
             config:
-              type: object
+              description: One of the adapter configs; it must be the one named by 'adapter'.
+              anyOf:
+              - $ref: '#/components/schemas/config-kiwix-opds'
+              - $ref: '#/components/schemas/config-http-file'
+              - $ref: '#/components/schemas/config-http-index'
+              - $ref: '#/components/schemas/config-github-release'
+              - $ref: '#/components/schemas/config-ollama-registry'
+              - $ref: '#/components/schemas/config-overture-pmtiles'
+              - $ref: '#/components/schemas/config-overture-geoparquet'
+              - $ref: '#/components/schemas/config-pmtiles-extract'
+              - $ref: '#/components/schemas/config-kolibri-channel'
+              - $ref: '#/components/schemas/config-opds-books'
+              - $ref: '#/components/schemas/config-container-image'
         adapter:
+          type: string
           enum:
           - kiwix-opds
           - http-file
@@ -5971,7 +6111,6 @@ components:
           - kolibri-channel
           - opds-books
           - container-image
-          type: string
         checksum:
           description: How to verify a downloaded file. 'meta4' reads the hash from a Metalink file; 'sidecar' fetches a checksum
             file next to the download; 'index' takes it from the index the file was discovered in; 'pinned' compares with
@@ -5982,21 +6121,21 @@ components:
           additionalProperties: false
           properties:
             kind:
+              type: string
               enum:
               - meta4
               - sidecar
               - index
               - pinned
               - none
-              type: string
             algorithm:
+              type: string
               enum:
               - sha256
               - sha1
               - md5
               - blake3
               default: sha256
-              type: string
             url_suffix:
               description: 'For ''sidecar'': appended to the download URL, e.g. ''.sha256''.'
               type: string
@@ -6005,18 +6144,18 @@ components:
                 lists several files, an optional ''file'' group captures the file name the hash belongs to.'
               $ref: '#/components/schemas/regex'
             value:
-              description: 'For ''pinned'': the expected hex digest.'
+              description: 'For ''pinned'', where it is required: the expected hex digest.'
               type: string
               pattern: ^[0-9a-f]{32,128}$
         unpack:
           description: Archive handling after verification. 'none' keeps the file as downloaded.
+          type: string
           enum:
           - none
           - zip
           - tar.gz
           - tar.xz
           default: none
-          type: string
         config-kiwix-opds:
           description: Kiwix OPDS catalog. Each book resolves to the newest entry with the given name and flavour.
           type: object
@@ -6045,12 +6184,12 @@ components:
                   flavour:
                     description: 'Kiwix flavour: mini, nopic, maxi, or an empty string for books published without one. The
                       OPDS ''flavour'' query parameter is not applied server-side, so the adapter filters client-side.'
+                    type: string
                     enum:
                     - ''
                     - mini
                     - nopic
                     - maxi
-                    type: string
         config-http-file:
           description: A single file at a fixed URL. The version is the pinned version if set, else the ETag, else Last-Modified.
           type: object
@@ -6088,16 +6227,16 @@ components:
               format: uri
               pattern: ^https://
             format:
+              type: string
               enum:
               - html
               - json
-              type: string
             link_pattern:
-              description: 'For HTML: regex matched against absolute link URLs. A named ''version'' group, when present, orders
-                candidates (newest wins).'
+              description: 'For HTML, where it is required: regex matched against absolute link URLs. A named ''version''
+                group, when present, orders candidates (newest wins).'
               $ref: '#/components/schemas/regex'
             items_path:
-              description: 'For JSON: JSONPath (RFC 9535) selecting candidate objects.'
+              description: 'For JSON, where it is required: JSONPath (RFC 9535) selecting candidate objects.'
               type: string
             filter:
               description: 'For JSON: equality filters applied to each candidate (field path → value).'
@@ -6108,7 +6247,7 @@ components:
                 - number
                 - boolean
             url_field:
-              description: 'For JSON: field path of the download URL within a candidate.'
+              description: 'For JSON, where it is required: field path of the download URL within a candidate.'
               type: string
             version_field:
               description: 'For JSON: field path of the version within a candidate.'
@@ -6122,11 +6261,11 @@ components:
             select:
               description: '''newest'' keeps one file (highest version); ''all'' keeps every matching file as one versioned
                 set.'
+              type: string
               enum:
               - newest
               - all
               default: newest
-              type: string
             include:
               description: 'For select=all: only keep candidates whose key (key_field, or the link''s file name) is in this
                 list.'
@@ -6136,12 +6275,12 @@ components:
             version_from:
               description: 'Where the item version comes from: the ''version'' regex group or version_field, the newest Last-Modified
                 header, or a hash of the sorted ETags.'
+              type: string
               enum:
               - match
               - last_modified
               - etag
               default: match
-              type: string
             checksum:
               $ref: '#/components/schemas/checksum'
             unpack:
@@ -6193,7 +6332,8 @@ components:
             tag:
               type: string
               pattern: ^[A-Za-z0-9_.-]+$
-        overtureTheme:
+        catalogOvertureTheme:
+          type: string
           enum:
           - addresses
           - base
@@ -6201,7 +6341,6 @@ components:
           - divisions
           - places
           - transportation
-          type: string
         config-overture-pmtiles:
           description: Overture Maps PMTiles. The release comes from the STAC catalog; tiles are cut from https://tiles.overturemaps.org/<release>/<theme>.pmtiles
             with go-pmtiles extract over HTTP range requests.
@@ -6228,13 +6367,13 @@ components:
               minItems: 1
               uniqueItems: true
               items:
-                $ref: '#/components/schemas/overtureTheme'
+                $ref: '#/components/schemas/catalogOvertureTheme'
             extent:
               description: '''global'' copies the whole world up to max_zoom; ''region'' requires the region param.'
+              type: string
               enum:
               - global
               - region
-              type: string
             min_zoom:
               type: integer
               minimum: 0
@@ -6274,23 +6413,22 @@ components:
               minItems: 1
               uniqueItems: true
               items:
+                type: string
                 enum:
                 - places/place
                 - addresses/address
                 - divisions/division
                 - divisions/division_area
-                type: string
             extent:
               type: string
-              enum:
-              - region
+              const: region
             mirror:
               description: Which STAC asset to read.
+              type: string
               enum:
               - aws
               - azure
               default: aws
-              type: string
             min_confidence:
               description: Drop places below this Overture confidence score.
               type: number
@@ -6299,11 +6437,10 @@ components:
               default: 0.5
             output:
               type: string
-              enum:
-              - sqlite-fts5-rtree
+              const: sqlite-fts5-rtree
         config-pmtiles-extract:
           description: A generic PMTiles archive (for example Mapterhorn terrain or a Protomaps build), copied whole or extracted
-            by region with go-pmtiles.
+            by region with go-pmtiles. Set either url, or builds_url together with download_base.
           type: object
           required:
           - extent
@@ -6326,10 +6463,10 @@ components:
               format: uri
               pattern: ^https://
             extent:
+              type: string
               enum:
               - global
               - region
-              type: string
             min_zoom:
               type: integer
               minimum: 0
@@ -6341,11 +6478,11 @@ components:
               maximum: 18
             kind:
               description: How the portal uses the tiles.
+              type: string
               enum:
               - basemap
               - terrain-rgb
               - overlay
-              type: string
         config-kolibri-channel:
           description: A public Kolibri Studio channel, imported into Restock's Kolibri instance.
           type: object
@@ -6398,8 +6535,7 @@ components:
               type: string
             platform:
               type: string
-              enum:
-              - linux/arm64
+              const: linux/arm64
         variant:
           type: object
           required:
@@ -6417,11 +6553,11 @@ components:
               maxLength: 80
             tier:
               description: Used by starter kits and by pre-flight suggestions (comprehensive → standard → essential).
+              type: string
               enum:
               - essential
               - standard
               - comprehensive
-              type: string
             summary:
               type: string
               maxLength: 280
@@ -6454,13 +6590,13 @@ components:
               pattern: ^[a-z][a-z0-9_]*$
             type:
               description: '''region'' takes a Region value as described in docs/catalog.md.'
+              type: string
               enum:
               - region
               - string
               - integer
               - boolean
               - enum
-              type: string
             title:
               type: string
             description:
@@ -6472,7 +6608,7 @@ components:
               items:
                 type: string
             default: {}
-        licence:
+        catalogLicence:
           type: object
           required:
           - spdx
@@ -6510,6 +6646,7 @@ components:
           additionalProperties: false
           properties:
             resolver:
+              type: string
               enum:
               - kiwix-length
               - http-head
@@ -6523,12 +6660,11 @@ components:
               - opds-estimate
               - oci-manifest
               - pinned
-              type: string
             accuracy:
+              type: string
               enum:
               - exact
               - estimate
-              type: string
             stored_ratio:
               description: Stored size divided by download size (for example after unpacking or building an index). Default
                 1.
@@ -6546,7 +6682,7 @@ components:
               type: integer
               minimum: 0
               default: 0
-        schedule:
+        catalogSchedule:
           type: object
           required:
           - kind
@@ -6556,15 +6692,17 @@ components:
               description: '''on_release'' polls the source every check_every and restocks when a newer version is published;
                 ''interval'' checks every ''every'' and re-downloads only if the content changed; ''manual'' only restocks
                 on request.'
+              type: string
               enum:
               - on_release
               - interval
               - manual
-              type: string
             check_every:
-              $ref: '#/components/schemas/CatalogDuration'
+              description: Required for 'on_release'.
+              $ref: '#/components/schemas/catalogDuration'
             every:
-              $ref: '#/components/schemas/CatalogDuration'
+              description: Required for 'interval'.
+              $ref: '#/components/schemas/catalogDuration'
             window:
               description: Preferred local time window for downloads, e.g. 01:00 to 06:00. A window may wrap past midnight.
               type: object
@@ -6588,6 +6726,7 @@ components:
           additionalProperties: false
           properties:
             service:
+              type: string
               enum:
               - kiwix
               - maps
@@ -6600,9 +6739,9 @@ components:
               - tools
               - jellyfin
               - runtime
-              type: string
             section:
               description: Portal section that lists the item ('none' for runtimes).
+              type: string
               enum:
               - library
               - maps
@@ -6613,7 +6752,6 @@ components:
               - files
               - tools
               - none
-              type: string
         storage:
           description: Where the item lives inside <Volume>/Restock/.
           type: object
@@ -6622,6 +6760,7 @@ components:
           additionalProperties: false
           properties:
             dir:
+              type: string
               enum:
               - library
               - maps
@@ -6633,15 +6772,14 @@ components:
               - files
               - tools
               - runtimes
-              type: string
             prefer:
               description: Placement hint for the volume picker. 'fast' prefers the internal SSD (for example models, which
                 then load faster).
+              type: string
               enum:
               - any
               - fast
               default: any
-              type: string
         model:
           description: AI model metadata, required for ollama-registry items.
           type: object
@@ -6658,31 +6796,31 @@ components:
               minItems: 1
               uniqueItems: true
               items:
+                type: string
                 enum:
                 - completion
                 - tools
                 - thinking
                 - vision
                 - embedding
-                type: string
             roles:
               description: What Restock can use the model for. 'ask' needs the tools capability.
               type: array
               minItems: 1
               uniqueItems: true
               items:
+                type: string
                 enum:
                 - ask
                 - embedding
                 - vision
-                type: string
             context_length:
               description: Context window Restock configures by default.
               type: integer
               minimum: 512
         credentials:
-          description: A credential the user must supply before the item can be stocked. Stored in the System keychain, never
-            in the catalog.
+          description: A credential the user must supply before the item can be stocked, required for opds-books items. Stored
+            in the System keychain, never in the catalog.
           type: object
           required:
           - kind
@@ -6691,10 +6829,10 @@ components:
           additionalProperties: false
           properties:
             kind:
+              type: string
               enum:
               - basic
               - bearer
-              type: string
             title:
               type: string
             help_url:

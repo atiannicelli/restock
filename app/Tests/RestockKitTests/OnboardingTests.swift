@@ -6,14 +6,15 @@ import Testing
 
 @MainActor
 @Suite struct OnboardingTests {
-    private func onboarding(daemon status: DaemonStatus = .enabled, _ name: String = #function) async throws -> OnboardingModel {
+    private func onboarding(
+        daemon status: DaemonStatus = .enabled, helper: FakePrivilegedHelper = FakePrivilegedHelper(),
+        _ name: String = #function
+    ) async throws -> OnboardingModel {
         let store = try await connectedStore(fresh: true)
-        let defaults = scratchDefaults(name)
         return OnboardingModel(
             store: store,
-            daemon: daemonController(status, defaults: defaults),
-            catalog: CatalogModel(store: store),
-            defaults: defaults
+            daemon: daemonController(status, helper: helper, defaults: scratchDefaults(name)),
+            catalog: CatalogModel(store: store)
         )
     }
 
@@ -24,18 +25,28 @@ import Testing
         #expect(!model.checking)
         let ids = model.checklist.map(\.id)
         #expect(ids.contains("background_item"))
-        #expect(ids.last == "fixed_address")
+        #expect(ids.contains("server.fixed_address"))
         #expect(ids.count > 3)
         #expect(model.canContinue)
     }
 
-    @Test func fixedAddressConfirmationPasses() async throws {
-        let model = try await onboarding()
-        var item = try #require(model.checklist.first { $0.id == "fixed_address" })
-        #expect(item.result == .warn && item.fix == .confirm)
+    @Test func fixedAddressConfirmationIsRecordedByRestockd() async throws {
+        let helper = FakePrivilegedHelper()
+        let model = try await onboarding(helper: helper)
+        #expect(model.store.lanSettings?.fixedAddressConfirmed == false)
+        await model.runChecks()
+        var item = try #require(model.checklist.first { $0.id == "server.fixed_address" })
+        #expect(item.result == .warn)
+        #expect(item.fix == .confirmFixedAddress(
+            instructions: "Add a DHCP reservation for this Mac in your router, then confirm it."))
+
         await model.applyFix(item)
-        item = try #require(model.checklist.first { $0.id == "fixed_address" })
+        #expect(model.fixError == nil)
+        #expect(model.store.lanSettings?.fixedAddressConfirmed == true)
+        #expect(model.store.lanSettings?.fixedAddressIpv4 == "192.168.1.20")
+        item = try #require(model.checklist.first { $0.id == "server.fixed_address" })
         #expect(item.result == .pass && item.fix == nil)
+        #expect(helper.calls.isEmpty)
     }
 
     @Test func backgroundItemFollowsTheAppsView() async throws {
@@ -66,7 +77,8 @@ import Testing
         #expect(model.kitVolumeId != nil)
         #expect(!model.canContinue)
 
-        model.selectedKitId = try #require(model.recommendedKitId)
+        let kitId = try #require(model.recommendedKitId)
+        model.selectedKitId = kitId
         #expect(model.kitNeedsRegion)
         #expect(!model.canContinue)
         model.region = usRegion

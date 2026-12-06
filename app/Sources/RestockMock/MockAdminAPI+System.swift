@@ -34,8 +34,8 @@ extension MockAdminAPI {
         if let downloads = patch.downloads {
             switch downloads.bandwidthLimitBps {
             case .case1(let limit):
-                guard limit > 0 else {
-                    return .unprocessableContent(Self.invalid("/downloads/bandwidth_limit_bps", "Must be more than zero."))
+                guard limit >= 100_000 else {
+                    return .unprocessableContent(Self.invalid("/downloads/bandwidth_limit_bps", "Use at least 100 kB/s."))
                 }
                 settings.downloads.bandwidthLimitBps = limit
             case .ExplicitNull: settings.downloads.bandwidthLimitBps = nil
@@ -97,12 +97,6 @@ extension MockAdminAPI {
         return .ok(.init(body: .json(settings)))
     }
 
-    static func invalidVolume(_ pointer: String, _ message: String) -> Operations.UpdateVolume.Output {
-        let (status, payload) = undocumented(problem(
-            "invalid_params", 422, "Invalid parameters", detail: message, errors: [(pointer, message)]))
-        return .undocumented(statusCode: status, payload)
-    }
-
     func volumeIndex(_ id: String) -> Int? { state.volumes.firstIndex { $0.id == id } }
 
     public func listVolumes(_ input: Operations.ListVolumes.Input) async throws -> Operations.ListVolumes.Output {
@@ -124,7 +118,7 @@ extension MockAdminAPI {
 
     public func updateVolume(_ input: Operations.UpdateVolume.Input) async throws -> Operations.UpdateVolume.Output {
         guard let index = volumeIndex(input.path.volumeId) else { return .notFound(Self.notFound("volume")) }
-        guard case .json(let patch) = input.body else { return Self.invalidVolume("", "Expected JSON.") }
+        guard case .json(let patch) = input.body else { return .unprocessableContent(Self.invalid("", "Expected JSON.")) }
         if patch.primary == true {
             guard state.volumes[index].adopted else {
                 return .conflict(Self.conflict(Self.problem(
@@ -136,7 +130,7 @@ extension MockAdminAPI {
         switch patch.reserveOverrideBytes {
         case .case1(let bytes):
             guard bytes >= 0 else {
-                return Self.invalidVolume("/reserve_override_bytes", "Can't be negative.")
+                return .unprocessableContent(Self.invalid("/reserve_override_bytes", "Can't be negative."))
             }
             state.volumes[index].reserveOverrideBytes = bytes
         case .ExplicitNull: state.volumes[index].reserveOverrideBytes = nil
@@ -287,6 +281,15 @@ extension MockAdminAPI {
         return .ok(.init(body: .plainText(Self.text(lines.suffix(input.query.tail ?? 500)))))
     }
 
+    /// The Mac's address on the LAN, which a fixed-address confirmation records.
+    var currentIPv4: String? { state.lan.interfaces.compactMap(\.ipv4).first }
+
+    /// The port the gateway ends up on: the preferred one, or 8080 if another service holds it. `nil` if both are taken.
+    func boundPort(_ preferred: Int) -> Int? {
+        let taken = Set(state.services.filter { $0.id != .gateway }.compactMap(\.port))
+        return [preferred, 8080].first { !taken.contains($0) }
+    }
+
     func share(_ enabled: Bool, by: Schemas.LanState.EnabledByPayload) {
         state.lan.sharing = enabled
         state.lan.enabledBy = enabled ? by : nil
@@ -301,7 +304,12 @@ extension MockAdminAPI {
     }
 
     public func setSharing(_ input: Operations.SetSharing.Input) async throws -> Operations.SetSharing.Output {
-        guard case .json(let body) = input.body else { return .ok(.init(body: .json(state.lan))) }
+        guard case .json(let body) = input.body else { return .unprocessableContent(Self.invalid("", "Expected JSON.")) }
+        if body.enabled && boundPort(state.lanSettings.port) == nil {
+            return .internalServerError(.init(body: .applicationProblemJson(Self.problem(
+                "internal", 500, "Sharing couldn't start",
+                detail: "The gateway can't listen on port \(state.lanSettings.port) or 8080."))))
+        }
         share(body.enabled, by: .user)
         return .ok(.init(body: .json(state.lan)))
     }
@@ -314,14 +322,18 @@ extension MockAdminAPI {
         guard case .json(let patch) = input.body else { return .unprocessableContent(Self.invalid("", "Expected JSON.")) }
         var settings = state.lanSettings
         if let minutes = patch.offlineMinutes {
-            guard (1...1440).contains(minutes) else {
-                return .unprocessableContent(Self.invalid("/offline_minutes", "Choose 1 to 1440 minutes."))
+            guard (1...120).contains(minutes) else {
+                return .unprocessableContent(Self.invalid("/offline_minutes", "Choose 1 to 120 minutes."))
             }
             settings.offlineMinutes = minutes
         }
         if let port = patch.port {
             guard (1...65535).contains(port) else {
                 return .unprocessableContent(Self.invalid("/port", "Choose a port from 1 to 65535."))
+            }
+            guard boundPort(port) != nil else {
+                return .unprocessableContent(Self.invalid(
+                    "/port", "Port \(port) can't be used, and neither can the fallback port 8080."))
             }
             settings.port = port
         }
@@ -334,10 +346,24 @@ extension MockAdminAPI {
         }
         if let autoEnable = patch.autoEnable { settings.autoEnable = autoEnable }
         if let autoDisable = patch.autoDisable { settings.autoDisable = autoDisable }
+        switch patch.fixedAddressConfirmed {
+        case true?:
+            guard let address = currentIPv4 else {
+                return .unprocessableContent(Self.invalid(
+                    "/fixed_address_confirmed", "Can't read this Mac's IPv4 address."))
+            }
+            settings.fixedAddressConfirmed = true
+            settings.fixedAddressIpv4 = address
+        case false?:
+            settings.fixedAddressConfirmed = false
+            settings.fixedAddressIpv4 = nil
+        case nil: break
+        }
         state.lanSettings = settings
-        state.lan.port = settings.port
+        let port = boundPort(settings.port) ?? settings.port
+        state.lan.port = port
         state.lan.bonjour.name = settings.bonjourName
-        let suffix = settings.port == 80 ? "/" : ":\(settings.port)/"
+        let suffix = port == 80 ? "/" : ":\(port)/"
         state.lan.urls = ["http://\(settings.bonjourName).local\(suffix)"]
             + state.lan.interfaces.compactMap { $0.ipv4.map { "http://\($0)\(suffix)" } }
         publish(.lan_state, state.lan)

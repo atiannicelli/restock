@@ -181,20 +181,32 @@ extension MockAdminAPI {
     }
 
     static let regions: [Schemas.RegionEntry] = [
-        .init(id: "us", name: "United States", subtype: .country, country: "US", bbox: [-125.0, 24.4, -66.9, 49.4]),
-        .init(id: "us-ca", name: "California", subtype: .region, country: "US", parentName: "United States", bbox: [-124.5, 32.5, -114.1, 42.0]),
-        .init(id: "us-or", name: "Oregon", subtype: .region, country: "US", parentName: "United States", bbox: [-124.6, 41.9, -116.5, 46.3]),
-        .init(id: "us-wa", name: "Washington", subtype: .region, country: "US", parentName: "United States", bbox: [-124.8, 45.5, -116.9, 49.0]),
-        .init(id: "us-ny", name: "New York", subtype: .region, country: "US", parentName: "United States", bbox: [-79.8, 40.5, -71.8, 45.0]),
-        .init(id: "us-tx", name: "Texas", subtype: .region, country: "US", parentName: "United States", bbox: [-106.6, 25.8, -93.5, 36.5]),
-        .init(id: "ca", name: "Canada", subtype: .country, country: "CA", bbox: [-141.0, 41.7, -52.6, 83.1]),
-        .init(id: "gb", name: "United Kingdom", subtype: .country, country: "GB", bbox: [-8.6, 49.9, 1.8, 60.9]),
-        .init(id: "de", name: "Germany", subtype: .country, country: "DE", bbox: [5.9, 47.3, 15.0, 55.1]),
-        .init(id: "fr", name: "France", subtype: .country, country: "FR", bbox: [-5.1, 41.3, 9.6, 51.1]),
-        .init(id: "jp", name: "Japan", subtype: .country, country: "JP", bbox: [122.9, 24.0, 153.99, 45.6]),
-        .init(id: "au", name: "Australia", subtype: .country, country: "AU", bbox: [112.9, -43.7, 153.7, -10.6]),
-        .init(id: "nz", name: "New Zealand", subtype: .country, country: "NZ", bbox: [166.4, -47.3, 178.6, -34.4]),
+        country("us", "United States", "US", [-125.0, 24.4, -66.9, 49.4]),
+        state("us-ca", "California", [-124.5, 32.5, -114.1, 42.0]),
+        state("us-or", "Oregon", [-124.6, 41.9, -116.5, 46.3]),
+        state("us-wa", "Washington", [-124.8, 45.5, -116.9, 49.0]),
+        state("us-ny", "New York", [-79.8, 40.5, -71.8, 45.0]),
+        state("us-tx", "Texas", [-106.6, 25.8, -93.5, 36.5]),
+        country("ca", "Canada", "CA", [-141.0, 41.7, -52.6, 83.1]),
+        country("gb", "United Kingdom", "GB", [-8.6, 49.9, 1.8, 60.9]),
+        country("de", "Germany", "DE", [5.9, 47.3, 15.0, 55.1], localName: "Deutschland"),
+        country("fr", "France", "FR", [-5.1, 41.3, 9.6, 51.1]),
+        country("jp", "Japan", "JP", [122.9, 24.0, 153.99, 45.6], localName: "日本"),
+        country("au", "Australia", "AU", [112.9, -43.7, 153.7, -10.6]),
+        country("nz", "New Zealand", "NZ", [166.4, -47.3, 178.6, -34.4], localName: "Aotearoa"),
     ]
+
+    private static func country(
+        _ id: String, _ name: String, _ code: String, _ bbox: [Double], localName: String? = nil
+    ) -> Schemas.RegionEntry {
+        .init(id: id, name: name, subtype: .country, country: code, localName: localName, adminLevel: 0, bbox: bbox)
+    }
+
+    private static func state(_ id: String, _ name: String, _ bbox: [Double]) -> Schemas.RegionEntry {
+        .init(
+            id: id, name: name, subtype: .region, country: "US", parentName: "United States", parentId: "us",
+            adminLevel: 1, bbox: bbox)
+    }
 
     public func listRegions(_ input: Operations.ListRegions.Input) async throws -> Operations.ListRegions.Output {
         let query = input.query
@@ -202,7 +214,7 @@ extension MockAdminAPI {
         let regions = Self.regions.filter { region in
             if let country = query.country, region.country.caseInsensitiveCompare(country) != .orderedSame { return false }
             if let subtype = query.subtype, region.subtype.rawValue != subtype.rawValue { return false }
-            return text.isEmpty || region.name.lowercased().contains(text)
+            return text.isEmpty || [region.name, region.localName ?? ""].contains { $0.lowercased().contains(text) }
         }
         return .ok(.init(body: .json(.init(regions: Array(regions.prefix(query.limit ?? 50))))))
     }
@@ -241,8 +253,7 @@ extension MockAdminAPI {
         var entry = state.stock[index]
         let paused = patch.paused ?? entry.schedule.paused
         switch patch.schedule {
-        case .case1(let schedule):
-            let value = schedule.value1
+        case .CatalogSchedule(let value):
             if value.kind == .interval && value.every == nil {
                 return .unprocessableContent(Self.invalid("/schedule/every", "An interval schedule needs `every`."))
             }
@@ -318,7 +329,7 @@ extension MockAdminAPI {
                 changed: job.toVersion != nil && job.toVersion != job.fromVersion, fromVersion: job.fromVersion,
                 toVersion: job.toVersion, downloadedBytes: job.progress.bytesDone,
                 startedAt: job.startedAt ?? job.createdAt, finishedAt: finished,
-                message: job.resultMessage ?? job.error?.detail)
+                message: job.resultMessage ?? job.error?.value1.detail)
         }
         if let restocked = entry.lastRestockedAt {
             for month in 0..<3 {

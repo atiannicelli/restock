@@ -36,6 +36,9 @@ extension MockAdminAPI {
                     ? "Answered on \(state.lan.urls.first ?? "the LAN")." : "Sharing is off."
             }
         }
+        if let index = checks.firstIndex(where: { $0.id == Self.fixedAddressCheck }) {
+            checks[index] = fixedAddressCheck()
+        }
         if level == .offlineDrill {
             checks.append(.init(
                 id: "offline.reachability", group: .offline, title: "No internet during the drill",
@@ -43,6 +46,32 @@ extension MockAdminAPI {
                 message: state.connectivity.state == .online ? "The internet was still reachable." : nil))
         }
         return checks
+    }
+
+    static let fixedAddressCheck = "server.fixed_address"
+
+    /// Passes when the confirmed reservation still matches the Mac's address; the mock has no manual addresses.
+    func fixedAddressCheck() -> Schemas.ReadinessCheck {
+        let settings = state.lanSettings
+        guard let ip = currentIPv4 else {
+            return .init(
+                id: Self.fixedAddressCheck, group: .server, title: "Fixed address", result: .skipped,
+                message: "Couldn't read this Mac's address.")
+        }
+        if settings.fixedAddressConfirmed, let confirmed = settings.fixedAddressIpv4, confirmed == ip {
+            return .init(
+                id: Self.fixedAddressCheck, group: .server, title: "Fixed address", result: .pass,
+                message: "Your router reserves \(confirmed) for this Mac.")
+        }
+        let changed = settings.fixedAddressConfirmed ? settings.fixedAddressIpv4 : nil
+        return .init(
+            id: Self.fixedAddressCheck, group: .server, title: "Fixed address", result: .warn,
+            message: changed.map { "This Mac's address changed from \($0) to \(ip) since you confirmed the reservation." }
+                ?? "Your router assigns \(ip) to this Mac and could change it.",
+            fix: changed == nil
+                ? "Add a DHCP reservation for this Mac in your router, then confirm it."
+                : "Check the DHCP reservation in your router, then confirm the new address.",
+            fixAction: .confirmFixedAddress)
     }
 
     static func summary(_ checks: [Schemas.ReadinessCheck]) -> Schemas.ReadinessRun.SummaryPayload {
@@ -138,7 +167,7 @@ extension MockAdminAPI {
     }
 
     public func listReadinessRuns(_ input: Operations.ListReadinessRuns.Input) async throws -> Operations.ListReadinessRuns.Output {
-        let runs = state.readinessRuns
+        let runs = state.readinessRuns.filter { run in input.query.level.map { $0 == run.level } ?? true }
         return .ok(.init(body: .json(.init(runs: Array(runs.prefix(input.query.limit ?? 20))))))
     }
 
@@ -150,9 +179,13 @@ extension MockAdminAPI {
     public func continueReadinessRun(_ input: Operations.ContinueReadinessRun.Input) async throws -> Operations.ContinueReadinessRun.Output {
         guard let index = runIndex(input.path.runId) else { return .notFound(Self.notFound("readiness run")) }
         let run = state.readinessRuns[index]
+        guard run.finishedAt == nil else {
+            return .conflict(Self.conflict(Self.problem(
+                "readiness_finished", 409, "Run already finished", detail: "This run ended as \(run.state.rawValue).", runId: run.id)))
+        }
         guard run.state == .waitingForUser else {
             return .conflict(Self.conflict(Self.problem(
-                "readiness_running", 409, "Not waiting for you", detail: "This run is \(run.state.rawValue).", runId: run.id)))
+                "readiness_not_waiting", 409, "Not waiting for you", detail: "This run is \(run.state.rawValue).", runId: run.id)))
         }
         switch run.step {
         case .disconnect:
@@ -176,7 +209,7 @@ extension MockAdminAPI {
         guard let index = runIndex(input.path.runId) else { return .notFound(Self.notFound("readiness run")) }
         guard state.readinessRuns[index].finishedAt == nil else {
             return .conflict(Self.conflict(Self.problem(
-                "job_finished", 409, "Run already finished", runId: state.readinessRuns[index].id)))
+                "readiness_finished", 409, "Run already finished", runId: state.readinessRuns[index].id)))
         }
         state.readinessRuns[index].state = .cancelled
         state.readinessRuns[index].prompt = nil
@@ -226,7 +259,7 @@ extension MockAdminAPI {
             ollama: .init(state: ollama?.state ?? .unavailable, version: ollama?.version, gpu: true),
             memoryBytes: state.system.host.memoryBytes, gpuBudgetBytes: modelBudget, models: models,
             chatModel: aiSettings.chatModel.map { .init(value1: $0.value1) },
-            embeddingModel: aiSettings.embeddingModel, visionModel: aiSettings.visionModel,
+            embeddingModel: aiSettings.embeddingModel, visionModel: aiSettings.visionModel.map { .init(value1: $0.value1) },
             ask: .init(available: reason == nil, reason: reason, queueDepth: 0, sessions: 0)))))
     }
 
@@ -264,7 +297,7 @@ extension MockAdminAPI {
             guard model(id, role: .vision, pointer: "/vision_model") else {
                 return .unprocessableContent(Self.invalid("/vision_model", "That isn't a stocked vision model."))
             }
-            settings.visionModel = id
+            settings.visionModel = .init(value1: id)
         case .ExplicitNull: settings.visionModel = nil
         case nil: break
         }
@@ -326,6 +359,11 @@ extension MockAdminAPI {
     }
 
     public func uploadDocument(_ input: Operations.UploadDocument.Input) async throws -> Operations.UploadDocument.Output {
+        guard aiSettings.embeddingModel != nil else {
+            return .conflict(Self.conflict(Self.problem(
+                "embedding_model_missing", 409, "No embedding model",
+                detail: "Stock an embedding model before adding documents.")))
+        }
         let (status, payload) = Self.notImplemented("document uploads")
         return .undocumented(statusCode: status, payload)
     }

@@ -11,14 +11,14 @@ public struct PlanRequestError: Error, Sendable {
 /// The storage pre-flight from `docs/architecture.md`, computed from catalog sizes (`approx_bytes`) as the size
 /// resolver's answer.
 public struct MockPlanner: Sendable {
-    public static let acknowledgementText = "I understand this may fill the drive"
-
+    /// The text the user confirms, chosen from the first reason as restockd does.
     public static func acknowledgementText(for reasons: [Schemas.Plan.AcknowledgementPayload.ReasonsPayloadPayload]) -> String {
-        var parts: [String] = []
-        if reasons.contains(.overrideStorage) { parts.append(acknowledgementText) }
-        if reasons.contains(.overrideModel) { parts.append("I understand the model may not fit in memory") }
-        if reasons.contains(.licenceReview) { parts.append("I've read the licence notes and will only share on my own network") }
-        return parts.joined(separator: ", and ")
+        switch reasons.first {
+        case .overrideStorage: "I understand this may fill the drive"
+        case .overrideModel: "I understand this model may not run well on this Mac"
+        case .licenceReview: "I understand some items' licences are still under review"
+        case nil: ""
+        }
     }
     static let gib: Int64 = 1 << 30
 
@@ -293,6 +293,7 @@ public struct MockPlanner: Sendable {
         var download: Int64 = 0
         var delta: Int64 = 0
         var estimates = false
+        let offline = state.connectivity.state == .offline
         let budget = Self.modelBudget(
             memoryBytes: state.system.host.memoryBytes, gpuWorkingSetBytes: state.system.host.gpuWorkingSetBytes)
 
@@ -342,14 +343,19 @@ public struct MockPlanner: Sendable {
                     resolution.deltaStoredBytes = -(entry.map(stored) ?? 0)
                 }
                 if resolution.state == .resolved {
-                    resolution.version = "\(variant.id)-2026-12"
+                    let fallback = offline && (resolution.downloadBytes ?? 0) > 0
+                    resolution.version = fallback ? nil : "\(variant.id)-2026-12"
                     resolution.storedBytes = occupant.stored
                     resolution.transientBytes = occupant.transient
-                    resolution.accuracy = accuracy
-                    resolution.fallback = false
+                    resolution.accuracy = fallback ? .estimate : accuracy
+                    resolution.fallback = fallback
+                    if fallback {
+                        resolution.error = .init(value1: MockAdminAPI.problem(
+                            "offline", 503, "Offline", detail: "Restock is offline, so the catalog's estimate is used."))
+                    }
                     resolution.ramBytes = variant.ramBytes.map(Int64.init)
                     occupants[draft.volumeId, default: []].append(occupant)
-                    if accuracy == .estimate { estimates = true }
+                    if resolution.accuracy == .estimate { estimates = true }
                 }
                 download += resolution.downloadBytes ?? 0
                 delta += resolution.deltaStoredBytes ?? 0

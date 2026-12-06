@@ -81,7 +81,7 @@ public final class AppEnvironment {
         self.updater = updater
         self.appVersion = appVersion
         self.onboarding = OnboardingModel(
-            store: store, daemon: daemon, catalog: catalog, defaults: defaults, appVersion: appVersion
+            store: store, daemon: daemon, catalog: catalog, appVersion: appVersion
         )
     }
 

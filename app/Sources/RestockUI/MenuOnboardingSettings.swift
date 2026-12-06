@@ -224,6 +224,9 @@ public struct OnboardingView: View {
                         if case .automatic(_, let command?) = item.fix {
                             Text("Or in Terminal: \(command)").font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
                         }
+                        if case .confirmFixedAddress(let instructions?) = item.fix {
+                            Text(instructions).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     if let fix = item.fix { fixButton(item, fix) }
@@ -243,8 +246,8 @@ public struct OnboardingView: View {
             Button(busy ? "Fixing…" : "Fix") { Task { await model.applyFix(item) } }.disabled(busy)
         case .backgroundItem:
             Button(model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install") { Task { await model.applyFix(item) } }
-        case .confirm:
-            Button("I've done this") { Task { await model.applyFix(item) } }
+        case .confirmFixedAddress:
+            Button(busy ? "Confirming…" : "I've reserved it") { Task { await model.applyFix(item) } }.disabled(busy)
         case .manual:
             EmptyView()
         }
@@ -402,7 +405,7 @@ public struct SettingsView: View {
     private var catalog: some View {
         Form {
             if let info = env.store.catalogInfo {
-                LabeledContent("Version", value: info.version)
+                LabeledContent("Version", value: info.version == "00000000T000000Z" ? "None loaded yet" : info.version)
                 LabeledContent("Items", value: "\(info.itemCount) items, \(info.kitCount) kits")
                 if let last = info.lastSyncAt { LabeledContent("Last checked", value: Format.relative(last)) }
                 if let next = info.nextSyncAt { LabeledContent("Next check", value: Format.relative(next)) }

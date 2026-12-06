@@ -172,7 +172,7 @@ public final class RestockStore {
     }
 
     private func upsertJob(_ job: Schemas.Job) {
-        var queue = self.queue ?? .init(paused: false, running: [], queued: [], limits: .init(largeDownloads: 1, smallDownloads: 3, builds: 1, largeThresholdBytes: 1 << 30))
+        var queue = self.queue ?? .init(paused: false, running: [], queued: [], limits: .init(largeDownloads: ._1, smallDownloads: 3, builds: ._1, largeThresholdBytes: 1 << 30))
         queue.running.removeAll { $0.id == job.id }
         queue.queued.removeAll { $0.id == job.id }
         switch job.state {
@@ -331,7 +331,7 @@ public final class RestockStore {
     /// Sets a schedule override, or returns to the catalog default with `nil`.
     public func setSchedule(_ entry: Schemas.StockEntry, _ schedule: Schemas.CatalogSchedule?) async {
         let value: Schemas.StockEntryPatch.SchedulePayload =
-            schedule.map { .case1(.init(value1: $0)) } ?? .ExplicitNull(.null)
+            schedule.map { .CatalogSchedule($0) } ?? .ExplicitNull(.null)
         await updateEntry(entry, .init(schedule: value))
     }
 
@@ -382,7 +382,8 @@ public final class RestockStore {
         }
     }
 
-    public func updateLanSettings(_ patch: Schemas.LanSettingsPatch) async {
+    @discardableResult
+    public func updateLanSettings(_ patch: Schemas.LanSettingsPatch) async -> Bool {
         await perform {
             lanSettings = try await APIError.unwrap(api.updateLanSettings(body: .json(patch))) { try $0.ok.body.json }
         }

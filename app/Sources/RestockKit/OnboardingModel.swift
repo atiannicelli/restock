@@ -32,8 +32,8 @@ public final class OnboardingModel {
             case automatic(Schemas.ReadinessCheck.FixActionPayload, command: String?)
             /// Register the daemon or open Login Items & Extensions.
             case backgroundItem
-            /// Only the user can do it, for example a DHCP reservation on the router.
-            case confirm
+            /// The user reserves the address on the router, then restockd records it; `instructions` says how.
+            case confirmFixedAddress(instructions: String?)
             case manual(command: String)
         }
 
@@ -48,7 +48,6 @@ public final class OnboardingModel {
     public let daemon: DaemonController
     public let catalog: CatalogModel
     public var helper: any PrivilegedHelper { daemon.helper }
-    @ObservationIgnored private let defaults: UserDefaults
     let appVersion: String
 
     public var step: Step = .welcome
@@ -60,19 +59,15 @@ public final class OnboardingModel {
     public var kitVolumeId: String?
     public private(set) var plan: PlanModel?
 
-    static let fixedAddressKey = "onboarding.fixedAddressConfirmed"
-
     public init(
         store: RestockStore,
         daemon: DaemonController,
         catalog: CatalogModel,
-        defaults: UserDefaults = .standard,
         appVersion: String = "0"
     ) {
         self.store = store
         self.daemon = daemon
         self.catalog = catalog
-        self.defaults = defaults
         self.appVersion = appVersion
     }
 
@@ -140,11 +135,6 @@ public final class OnboardingModel {
 
     // MARK: Checklist
 
-    public var fixedAddressConfirmed: Bool {
-        get { defaults.bool(forKey: Self.fixedAddressKey) }
-        set { withMutation(keyPath: \.fixedAddressConfirmed) { defaults.set(newValue, forKey: Self.fixedAddressKey) } }
-    }
-
     /// The newest finished run that has server checks.
     public var serverRun: Schemas.ReadinessRun? {
         [store.readiness?.quick, store.readiness?.full]
@@ -154,24 +144,12 @@ public final class OnboardingModel {
     }
 
     public var checklist: [ChecklistItem] {
-        access(keyPath: \.fixedAddressConfirmed)
         var items = (serverRun?.checks ?? []).filter { $0.group == .server }.map(Self.item)
         if let index = items.firstIndex(where: { $0.id == "background_item" }) {
             items[index] = backgroundItem(from: items[index])
         } else {
             items.append(backgroundItem(from: nil))
         }
-        let routerAddress = store.connectivity?.router.address
-        let ip = store.lan?.interfaces.compactMap(\.ipv4).first
-        items.append(ChecklistItem(
-            id: "fixed_address",
-            title: "Fixed network address",
-            detail: fixedAddressConfirmed
-                ? "You reserved \(ip ?? "this Mac's address") on the router."
-                : "Reserve \(ip.map { "\($0) for this Mac" } ?? "this Mac's address") in your router's DHCP settings\(routerAddress.map { " (\($0))" } ?? ""), so other devices can always find it.",
-            result: fixedAddressConfirmed ? .pass : .warn,
-            fix: fixedAddressConfirmed ? nil : .confirm
-        ))
         return items
     }
 
@@ -190,6 +168,8 @@ public final class OnboardingModel {
         if result != .pass {
             if check.fixAction == .backgroundItem {
                 fix = .backgroundItem
+            } else if check.fixAction == .confirmFixedAddress {
+                fix = .confirmFixedAddress(instructions: check.fix)
             } else if let action = check.fixAction {
                 fix = .automatic(action, command: check.fix)
             } else if let command = check.fix {
@@ -252,8 +232,12 @@ public final class OnboardingModel {
             } else {
                 await installDaemon()
             }
-        case .confirm:
-            fixedAddressConfirmed = true
+        case .confirmFixedAddress:
+            if await store.updateLanSettings(.init(fixedAddressConfirmed: true)) {
+                await runReadinessToEnd(.quick)
+            } else {
+                fixError = store.lastError
+            }
         case .manual:
             break
         }

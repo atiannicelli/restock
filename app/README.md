@@ -47,5 +47,8 @@ anonymous listener; none of them need root.
 ## Changing the contract
 
 The generator reads `Sources/RestockAPI/openapi.yaml`, a bundled copy of the admin contract with the few OpenAPI 3.1
-constructs it doesn't support rewritten (see `Scripts/prepare-openapi.py`). After changing `api/admin.openapi.yaml`, run
-`Scripts/update-openapi.sh` (it needs Node and uv) and commit the result; CI fails if the copy is stale.
+constructs it doesn't support rewritten (nullable properties and `prefixItems` tuples; see
+`Scripts/prepare-openapi.py`). Everything else passes through unchanged, so the contract has to stay within what the
+generator handles: every `enum` and `const` has a `type`, no `anyOf`/`oneOf` branch only lists required properties, and
+no two schema names differ only in case. After changing `api/admin.openapi.yaml`, run `Scripts/update-openapi.sh` (it
+needs Node and uv) and commit the result; CI fails if the copy is stale.

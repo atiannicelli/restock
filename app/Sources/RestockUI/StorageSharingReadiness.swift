@@ -113,6 +113,7 @@ struct SharingView: View {
                 }
                 if let settings = store.lanSettings { autoSettings(settings) }
                 interfaces
+                if let settings = store.lanSettings { fixedAddress(settings) }
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,6 +200,31 @@ struct SharingView: View {
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Whether the router reserves this Mac's address; restockd records the confirmation.
+    private func fixedAddress(_ settings: Schemas.LanSettings) -> some View {
+        let current = store.lan?.interfaces.compactMap(\.ipv4).first
+        let confirmed = settings.fixedAddressConfirmed ? settings.fixedAddressIpv4 : nil
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Fixed address").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                if let confirmed, confirmed == current {
+                    Text("Your router reserves \(confirmed) for this Mac.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Forget") { Task { await store.updateLanSettings(.init(fixedAddressConfirmed: false)) } }
+                } else {
+                    Text(confirmed.map { "This Mac's address changed from \($0) since you confirmed the reservation." }
+                        ?? "Reserve this Mac's address in your router's DHCP settings so devices can always find it.")
+                        .foregroundStyle(confirmed == nil ? Color.secondary : Color.orange)
+                    Spacer()
+                    Button(current.map { "I've reserved \($0)" } ?? "I've reserved it") {
+                        Task { await store.updateLanSettings(.init(fixedAddressConfirmed: true)) }
+                    }
+                    .disabled(current == nil)
+                }
+            }
         }
     }
 

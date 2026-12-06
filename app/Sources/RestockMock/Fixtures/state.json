@@ -951,7 +951,9 @@
     "offline_minutes": 5,
     "auto_disable": false,
     "port": 80,
-    "bonjour_name": "restock"
+    "bonjour_name": "restock",
+    "fixed_address_confirmed": true,
+    "fixed_address_ipv4": "192.168.1.20"
   },
   "connectivity": {
     "state": "online",
@@ -1056,6 +1058,13 @@
           "message": "Macintosh HD and Stockpile are mounted with ownership on."
         },
         {
+          "id": "server.fixed_address",
+          "group": "server",
+          "title": "Fixed address",
+          "result": "pass",
+          "message": "Your router reserves 192.168.1.20 for this Mac."
+        },
+        {
           "id": "service-gateway",
           "group": "services",
           "title": "Gateway answers",
@@ -1139,7 +1148,7 @@
         }
       ],
       "summary": {
-        "pass": 16,
+        "pass": 17,
         "warn": 2,
         "fail": 0,
         "skipped": 1

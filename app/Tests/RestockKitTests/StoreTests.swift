@@ -96,6 +96,35 @@ import Testing
         #expect(store.stock.first { $0.id == entry.id }?.schedule.source == .catalog)
     }
 
+    @Test func invalidVolumePatchIsATyped422() async throws {
+        let store = try await connectedStore()
+        let error = await #expect(throws: APIError.self) {
+            try await APIError.unwrap(store.api.updateVolume(
+                path: .init(volumeId: internalVolume), body: .json(.init(reserveOverrideBytes: .case1(-1)))
+            )) { try $0.ok.body.json }
+        }
+        #expect(error?.status == 422 && error?.code == "invalid_params")
+    }
+
+    @Test func listsFilterByItemAndReadinessLevel() async throws {
+        let store = try await connectedStore()
+        let all = try await APIError.unwrap(store.api.listJobs()) { try $0.ok.body.json.jobs }
+        let itemId = try #require(all.first?.itemId)
+        let jobs = try await APIError.unwrap(store.api.listJobs(query: .init(itemId: itemId))) { try $0.ok.body.json.jobs }
+        #expect(!jobs.isEmpty && jobs.allSatisfy { $0.itemId == itemId })
+        #expect(jobs.count < all.count)
+
+        await store.runReadiness(.quick)
+        let runs = try await APIError.unwrap(store.api.listReadinessRuns(query: .init(level: .quick))) { try $0.ok.body.json.runs }
+        let quick = try #require(runs.first)
+        #expect(runs.allSatisfy { $0.level == .quick })
+        #expect(quick.checks.contains { $0.id == "server.fixed_address" && $0.result == .pass })
+        let error = await #expect(throws: APIError.self) {
+            try await APIError.unwrap(store.api.continueReadinessRun(path: .init(runId: quick.id))) { try $0.accepted.body.json }
+        }
+        #expect(error?.code == "readiness_finished")
+    }
+
     @Test func pauseEntry() async throws {
         let store = try await connectedStore()
         let entry = try #require(store.stock.first)

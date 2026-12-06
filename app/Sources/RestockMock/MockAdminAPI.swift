@@ -261,7 +261,7 @@ public actor MockAdminAPI: APIProtocol {
             running: state.jobs.filter { $0.state == .running },
             queued: state.jobs.filter { $0.state == .queued }.reversed(),
             limits: .init(
-                largeDownloads: 1, smallDownloads: state.settings.downloads.maxSmallDownloads, builds: 1,
+                largeDownloads: ._1, smallDownloads: state.settings.downloads.maxSmallDownloads, builds: ._1,
                 largeThresholdBytes: 4_000_000_000))
     }
 

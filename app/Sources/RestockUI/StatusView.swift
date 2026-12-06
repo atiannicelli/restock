@@ -141,7 +141,7 @@ struct StatusView: View {
                     Text(job.title)
                     Text(Format.jobKind(job.kind)).foregroundStyle(.secondary)
                     Spacer()
-                    Text(job.resultMessage ?? job.error?.title ?? "").foregroundStyle(.secondary).lineLimit(1)
+                    Text(job.resultMessage ?? job.error?.value1.title ?? "").foregroundStyle(.secondary).lineLimit(1)
                     if let finished = job.finishedAt {
                         Text(Format.relative(finished)).foregroundStyle(.tertiary)
                     }
