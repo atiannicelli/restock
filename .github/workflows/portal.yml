@@ -1,0 +1,69 @@
+name: portal
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'portal/**'
+      - 'api/**'
+      - 'catalog/**'
+      - '.github/workflows/portal.yml'
+  pull_request:
+    paths:
+      - 'portal/**'
+      - 'api/**'
+      - 'catalog/**'
+      - '.github/workflows/portal.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portal-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: portal
+
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+
+      - run: npm ci
+
+      - name: API types match the contract
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts
+
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build and check the offline guarantee
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: End-to-end tests against the mock
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            portal/playwright-report
+            portal/test-results
+          retention-days: 7

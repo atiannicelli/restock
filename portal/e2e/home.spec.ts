@@ -1,0 +1,44 @@
+import { expect, expectAccessible, resetMock, test } from './fixtures';
+
+test.beforeEach(async ({ page }) => {
+  await resetMock(page);
+});
+
+test('home shows what is stocked and that it is ready to go offline', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'The internet is down' })).toBeVisible();
+  await expect(page.getByText(/Offline-ready/)).toBeVisible();
+  const stocked = page.getByRole('region', { name: "What's stocked" });
+  for (const name of ['Library', 'Maps', 'Ask', 'Files', 'Sources']) {
+    await expect(stocked.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
+  }
+  await expectAccessible(page);
+});
+
+test('home says so when the internet is back', async ({ page }) => {
+  await resetMock(page, { connectivity: 'online' });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'The internet is up' })).toBeVisible();
+});
+
+test('search everything finds library pages and places', async ({ page }) => {
+  await page.goto('/#/search?q=water');
+  await expect(page.getByRole('heading', { level: 1, name: 'Results for “water”' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Solar water disinfection' }).first()).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('sources lists the licence of every stocked item', async ({ page }) => {
+  await page.goto('/#/sources');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sources' })).toBeVisible();
+  await expect(page.getByText('Overture Maps Foundation').first()).toBeVisible();
+  await expect(page.getByText(/CC BY-SA/).first()).toBeVisible();
+  await expect(page.getByText(/ODbL/).first()).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('files lists downloads', async ({ page }) => {
+  await page.goto('/#/files');
+  await expect(page.getByRole('heading', { level: 1, name: 'Files' })).toBeVisible();
+  await expectAccessible(page);
+});
