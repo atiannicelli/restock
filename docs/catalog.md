@@ -336,24 +336,26 @@ phase, and requirements may not form a cycle.
 `attribution` is shown on the portal's Sources page and, for map items, on the map itself.
 
 Restock downloads only from the publisher (or its official mirror) and never re-hosts content. Sharing on your local
-network is still redistribution, though, so `licence.review: true` flags items whose redistribution terms are still
-being confirmed. The catalog browser and the kit picker show a note on those items, and a plan that includes one asks
-the user to confirm before it applies. These seed items are under review:
+network is still redistribution, though, so `licence.review: true` flags items whose redistribution terms are unclear.
+The catalog browser and the kit picker show a note on those items, a plan that includes one asks the user to confirm
+before it applies, and `scripts/validate_catalog.py` keeps them out of the starter kits.
 
-| Item | Question |
-|---|---|
-| `survivor-library` | The books are mostly pre-1927 and in the public domain; the collection's own terms need confirming. |
-| `army-publications` | Only publications cleared for public release are included; confirm none carry distribution limits. |
-| `medlineplus` | NLM pages are public domain, but the A.D.A.M. encyclopedia and AHFS drug monographs are licensed to NLM. |
-| `zimgit-preparedness` | Documents from many publishers; each collection's terms need confirming. |
-| `cd3wd` | Mixed sources from a long-running development archive. |
-| `crashcourse` | CC BY-NC-SA 4.0 by its own statement; confirm the Kiwix packaging matches. |
-| `librepathology` | Site licence needs confirming. |
-| `mapterhorn-terrain` | Combines many elevation sources with their own attribution terms. |
-| `argos-translate` | Each language pack is trained on data with its own terms. |
+The seed items that were flagged have been reviewed against the publishers' own terms. Each item's `licence.notes` has
+the details and source links.
 
-Several starter kits include items from this list. Each review must be finished, or the item dropped from the kits,
-before the first public release.
+| Item | Result | Finding |
+|---|---|---|
+| `argos-translate` | Cleared | The software is [MIT or CC0](https://github.com/argosopentech/argos-translate/blob/master/README.md); the OPUS-MT-derived models are [CC BY 4.0](https://github.com/Helsinki-NLP/Opus-MT). |
+| `army-publications` | Cleared | US Government work, and the [Army Publishing Directorate](https://armypubs.army.mil/Footer/PrivacyNotice.aspx) says unmarked content may be distributed or copied. |
+| `librepathology` | Cleared | [CC BY-NC-SA 4.0](https://librepathology.org/wiki/Libre_Pathology:About) (not CC BY-SA 3.0 as first listed); fine for non-commercial sharing with credit. |
+| `mapterhorn-terrain` | Cleared | Only CC BY-style, CC0, public-domain and open-government sources, and [Mapterhorn](https://mapterhorn.com/faq) allows offline storage and self-hosting. |
+| `survivor-library` | Cleared | The publisher [states](https://web.archive.org/web/20171204031556/http://www.survivorlibrary.com/?page_id=2599) every book is public domain or out of copyright; that claim isn't checked book by book. |
+| `cd3wd` | Flagged | No licence; the [project](https://cd3wdproject.com/) invites free distribution, but its documents belong to third parties and Kiwix's [permission request](https://github.com/openzim/zim-requests/issues/1543) has no reply. |
+| `crashcourse` | Flagged | No Creative Commons licence found; [the site](https://thecrashcourse.com/downloads/) says all rights reserved. |
+| `medlineplus` | Flagged | The ZIM includes the A.D.A.M. encyclopedia, AHFS drug monographs and Natural Medicines monographs, which [need the owners' permission](https://medlineplus.gov/about/using/usingcontent/) to copy or distribute. |
+| `zimgit-preparedness` | Flagged | Kiwix states no source or licence, and the collections include modern copyrighted books. |
+
+Flagged items stay in the catalog, so a user can still stock them after confirming, but none is in a starter kit.
 
 ## Starter kits
 
@@ -376,16 +378,17 @@ items:
     params: {region: ask}     # ask once in onboarding, use for every regional item
 ```
 
-The validator checks that a kit's items exist, aren't hidden, aren't from a later phase, and have the variants and
-parameters it names. It also checks that the kit fits its drive the same way pre-flight does: stored size, plus the
-largest item's replacement peak, plus the reserve, must be no more than `drive_bytes`.
+The validator checks that a kit's items exist, aren't hidden, aren't from a later phase, aren't flagged for licence
+review, and have the variants and parameters it names. It also checks that the kit fits its drive the same way
+pre-flight does: stored size, plus the largest item's replacement peak, plus the reserve, must be no more than
+`drive_bytes`.
 
 | Kit | Items | Stored size (approx) | For |
 |---|---|---|---|
-| `pocket-128gb` | 27 | 58 GB | Essentials: Wikipedia introductions, medical and preparedness guides, repair, regional maps and a 4B model |
-| `household-512gb` | 40 | 263 GB | Full Wikipedia, every medical, food and repair source, the survival guides except Survivor Library, textbooks, practical books, detailed maps with address search, and an 8B model |
-| `community-2tb` | 51 | 1.1 TB | Everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger models |
-| `archive-8tb` | 52 | 1.1 TB | The whole MVP catalog at its largest, with room for country-sized maps, Phase 2 items and growth |
+| `pocket-128gb` | 25 | 56 GB | Essentials: Wikipedia introductions, medical and preparedness guides, repair, regional maps and a 4B model |
+| `household-512gb` | 37 | 260 GB | Full Wikipedia, medical, food and repair sources, survival guides other than Survivor Library, textbooks, practical books, detailed maps with address search, and an 8B model |
+| `community-2tb` | 47 | 1.1 TB | Everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger models |
+| `archive-8tb` | 48 | 1.1 TB | The whole MVP catalog at its largest, apart from items under licence review, with room for country-sized maps, Phase 2 items and growth |
 
 Regional map sizes depend on the region. The figures above use Massachusetts.
 
@@ -425,7 +428,7 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
 | `nhs-medicines` | NHS medicines A to Z | kiwix-opds | **all 15 MB** | OGL-UK-3.0 |
 | `military-medicine` | Military medicine manuals | kiwix-opds | **all 65 MB** | US government work |
 | `borden-institute` | Borden Institute medical textbooks | kiwix-opds | **all 6.1 GB** | US government work |
-| `librepathology` | Libre Pathology | kiwix-opds | **maxi 79 MB** | CC-BY-SA-3.0 |
+| `librepathology` | Libre Pathology | kiwix-opds | **maxi 79 MB** | CC-BY-NC-SA-4.0 |
 | **Survival** | | | | |
 | `survivor-library` | Survivor Library | kiwix-opds | **all 220.3 GB** | LicenseRef-Survivor-Library |
 | `army-publications` | US Army publications | kiwix-opds | **all 8.2 GB** | US government work |
@@ -452,7 +455,7 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
 | `libretexts` | LibreTexts open textbooks | kiwix-opds | **essential 7.0 GB**, standard 8.8 GB, all 17.3 GB | LicenseRef-LibreTexts |
 | `openstax-textbooks` | OpenStax textbooks (PDF) | http-index | **essential 2.4 GB**, all 8.5 GB | CC-BY-4.0 AND CC-BY-NC-SA-4.0 |
 | `ted-ed` | TED-Ed lessons | kiwix-opds | **all 6.4 GB** | CC-BY-NC-ND-4.0 |
-| `crashcourse` | CrashCourse | kiwix-opds | **all 24.7 GB** | CC-BY-NC-SA-4.0 |
+| `crashcourse` | CrashCourse | kiwix-opds | **all 24.7 GB** | LicenseRef-CrashCourse |
 | `wikibooks-en` | Wikibooks (English) | kiwix-opds | nopic 3.5 GB, **maxi 4.7 GB** | CC-BY-SA-4.0 |
 | `wikiversity-en` | Wikiversity (English) | kiwix-opds | nopic 1.6 GB, **maxi 2.1 GB** | CC-BY-SA-4.0 |
 | **Books** | | | | |
@@ -493,7 +496,7 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
 | `standard-ebooks` | Standard Ebooks | opds-books | **all 2.0 GB** (needs a Patrons Circle account) | CC0-1.0 |
 | `raspberry-pi-os-lite` | Raspberry Pi OS Lite (64-bit) | http-index | **arm64 562 MB** | LicenseRef-Raspberry-Pi-OS |
 | `tool-cyberchef` | CyberChef | github-release | **web 83 MB** | Apache-2.0 |
-| `argos-translate` | Argos Translate language packs | http-index | spanish 373 MB, **major 820 MB**, all 9.0 GB | LicenseRef-Argos-Packages |
+| `argos-translate` | Argos Translate language packs | http-index | spanish 373 MB, **major 820 MB**, all 9.0 GB | (MIT OR CC0-1.0) AND CC-BY-4.0 |
 | `mapterhorn-terrain` | Terrain and hillshading (Mapterhorn) | pmtiles-extract | z10 11 MB, **z12 101 MB** (Massachusetts) | LicenseRef-Mapterhorn |
 | `protomaps-basemap` | OpenStreetMap basemap (Protomaps) | pmtiles-extract | **full 510 MB** (Massachusetts) | ODbL-1.0 |
 | `ollama-gemma3` | Gemma 3 vision model | ollama-registry | **4b 3.4 GB**, 12b 8.2 GB | Gemma Terms of Use |

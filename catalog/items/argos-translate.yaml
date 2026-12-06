@@ -54,12 +54,15 @@ variants:
     include: null
 default_variant: major
 licence:
-  spdx: LicenseRef-Argos-Packages
-  name: Varies by package (mostly CC BY or CC BY-SA)
-  url: https://github.com/argosopentech/argospm-index
+  spdx: (MIT OR CC0-1.0) AND CC-BY-4.0
+  name: Argos Translate (MIT or CC0) with OPUS-MT-derived models (CC BY 4.0)
+  url: https://github.com/argosopentech/argos-translate
   varies: true
-  review: true
-attribution: Argos Translate and the corpora credited in each package.
+  notes: >-
+    Cleared. The software is MIT or CC0 (https://github.com/argosopentech/argos-translate/blob/master/README.md). The
+    v1.9 packages' READMEs say their OPUS-MT models are CC BY 4.0 (https://github.com/Helsinki-NLP/Opus-MT); the older
+    en-es and en-ar v1.0 packages name only their OPUS training corpora. The bundled Stanza tokenizer is Apache 2.0.
+attribution: Argos Translate (Argos Open Technologies, LLC). Models derived from OPUS-MT by Helsinki-NLP, CC BY 4.0.
 size:
   resolver: http-head
   accuracy: exact

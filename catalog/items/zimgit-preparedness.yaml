@@ -50,11 +50,15 @@ variants:
 default_variant: standard
 licence:
   spdx: LicenseRef-zimgit
-  name: Varies by document; terms to confirm
-  url: https://github.com/openzim/zimit
+  name: Varies by document; no stated source or licence
+  url: https://github.com/openzim/nautilus
   varies: true
   review: true
-  notes: Collections of documents from many publishers. Confirm each collection's terms.
+  notes: >-
+    Not cleared. Kiwix states no source or licence for the zimgit collections (built with
+    https://github.com/openzim/nautilus), and their ZIM metadata leaves both empty. Alongside US Government manuals
+    they include modern copyrighted books such as the SAS Survival Handbook, the Foxfire books and an Ethicon wound
+    closure manual. Left out of the starter kits.
 attribution: Collected by the Kiwix zimgit project from many publishers.
 size:
   resolver: kiwix-length

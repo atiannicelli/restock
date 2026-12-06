@@ -25,11 +25,15 @@ variants:
   approx_bytes: 79430656
 default_variant: maxi
 licence:
-  spdx: CC-BY-SA-3.0
-  name: Creative Commons Attribution-ShareAlike 3.0
-  url: https://creativecommons.org/licenses/by-sa/3.0/
-  review: true
-attribution: Libre Pathology contributors. Packaged by Kiwix.
+  spdx: CC-BY-NC-SA-4.0
+  name: Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  notes: >-
+    Cleared for non-commercial use with credit. The site footer and its MediaWiki rights info
+    (https://librepathology.org/w/api.php?action=query&meta=siteinfo&siprop=rightsinfo) give CC BY-NC-SA 4.0; an older
+    copyright page says NC-SA 3.0 (https://librepathology.org/wiki/Libre_Pathology:Copyrights). Some images come from
+    Wikimedia Commons under their own licences.
+attribution: Libre Pathology (librepathology.org), CC BY-NC-SA 4.0. Packaged by Kiwix.
 size:
   resolver: kiwix-length
   accuracy: exact

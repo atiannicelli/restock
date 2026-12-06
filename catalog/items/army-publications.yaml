@@ -28,10 +28,14 @@ default_variant: all
 licence:
   spdx: LicenseRef-US-Government-Work
   name: US Government work (public domain in the United States)
-  url: https://www.usa.gov/government-copyright
-  review: true
-  notes: Only publications cleared for public release are included. Confirm none carry distribution restrictions.
-attribution: US Army Publishing Directorate. Packaged by Kiwix.
+  url: https://armypubs.army.mil/Footer/PrivacyNotice.aspx
+  notes: >-
+    Cleared. US Government works have no US copyright (17 U.S.C. 105,
+    https://www.copyright.gov/title17/92chap1.html#105), and the Army Publishing Directorate says content not marked as
+    copyrighted "may be distributed or copied", with credit requested
+    (https://armypubs.army.mil/Footer/PrivacyNotice.aspx). Restricted publications sampled in the crawl are login
+    redirects, not documents. Individual items may still carry third-party copyright.
+attribution: US Army Publishing Directorate (armypubs.army.mil). Packaged by Kiwix.
 size:
   resolver: kiwix-length
   accuracy: exact

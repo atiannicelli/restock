@@ -168,6 +168,8 @@ def main() -> int:
             item = valid[ref]
             if item.get("hidden"):
                 err(path, f"kits must not list hidden item '{ref}'")
+            if item["licence"].get("review"):
+                err(path, f"kits must not list item '{ref}', which is flagged for licence review")
             variant_id = entry.get("variant", item["default_variant"])
             variant = next((v for v in item["variants"] if v["id"] == variant_id), None)
             if variant is None:

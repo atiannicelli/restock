@@ -18,7 +18,6 @@ items:
     variant: videos
   - item: wikipedia-en-medicine
     variant: maxi
-  - item: medlineplus
   - item: nhs-medicines
   - item: cdc-travelers-health
   - item: military-medicine
@@ -27,10 +26,7 @@ items:
   - item: army-publications
   - item: ready-gov
     variant: en
-  - item: zimgit-preparedness
-    variant: standard
   - item: appropedia
-  - item: cd3wd
   - item: outdoors-qa
   - item: usda-home-canning
   - item: gardening-qa

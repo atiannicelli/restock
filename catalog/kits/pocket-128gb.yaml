@@ -19,15 +19,12 @@ items:
     variant: maxi
   - item: wikipedia-en-medicine
     variant: maxi
-  - item: medlineplus
   - item: nhs-medicines
   - item: cdc-travelers-health
   - item: military-medicine
   - item: army-publications
   - item: ready-gov
     variant: en
-  - item: zimgit-preparedness
-    variant: standard
   - item: appropedia
   - item: outdoors-qa
   - item: usda-home-canning

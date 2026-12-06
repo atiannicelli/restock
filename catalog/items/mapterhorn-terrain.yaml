@@ -44,7 +44,11 @@ licence:
   name: Open data from many elevation sources; see attribution list
   url: https://mapterhorn.com/attribution
   varies: true
-  review: true
+  notes: >-
+    Cleared, with credit to each source. Mapterhorn includes only sources licensed like CC BY or less restrictively and
+    says offline storage, caching and self-hosting are fine (https://mapterhorn.com/faq). Its 151 sources
+    (https://download.mapterhorn.com/attribution.json) use CC BY, CC0, US public domain and national open-government
+    licences, with no non-commercial or no-redistribution terms.
 attribution: Mapterhorn and the elevation sources listed at mapterhorn.com/attribution
 size:
   resolver: pmtiles-dry-run

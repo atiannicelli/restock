@@ -26,11 +26,16 @@ variants:
 default_variant: all
 licence:
   spdx: LicenseRef-MedlinePlus
-  name: Mostly US Government work; some licensed content
+  name: Mostly US Government work; some content copyrighted by third parties
   url: https://medlineplus.gov/about/using/usingcontent/
   review: true
-  notes: NLM-written pages are public domain. The A.D.A.M. encyclopedia and AHFS drug monographs are licensed to NLM and are
-    not freely redistributable.
+  notes: >-
+    Not cleared. NLM-written pages are public domain, but the ZIM also holds the A.D.A.M. Medical Encyclopedia, whose
+    pages say "Any duplication or distribution of the information contained herein is strictly prohibited"
+    (https://medlineplus.gov/ency/article/000001.htm), AHFS drug monographs from ASHP marked "All Rights Reserved"
+    (https://medlineplus.gov/druginfo/meds/a682159.html), and Natural Medicines monographs that may not be reproduced
+    without written permission. NLM says reusing them needs the owners' written permission
+    (https://medlineplus.gov/about/using/usingcontent/). Left out of the starter kits.
 attribution: MedlinePlus, US National Library of Medicine. Packaged by Kiwix.
 size:
   resolver: kiwix-length
