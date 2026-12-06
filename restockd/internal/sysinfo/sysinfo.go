@@ -8,8 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-
-	"golang.org/x/sys/unix"
 )
 
 // Host is the host block of the admin System schema.
@@ -39,11 +37,7 @@ func Get() Host {
 
 func probe() Host {
 	h := Host{CPUCores: runtime.NumCPU()}
-	h.Model, _ = unix.Sysctl("hw.model")
-	h.Chip, _ = unix.Sysctl("machdep.cpu.brand_string")
-	if v, err := unix.SysctlUint64("hw.memsize"); err == nil {
-		h.MemoryBytes = int64(v)
-	}
+	sysctlHost(&h)
 	h.MacOSVersion = run("sw_vers", "-productVersion")
 	h.ComputerName = run("scutil", "--get", "ComputerName")
 	h.LocalHostname = run("scutil", "--get", "LocalHostName")
@@ -68,14 +62,6 @@ func run(name string, args ...string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
-}
-
-func wiredLimit() int64 {
-	v, err := unix.SysctlUint32("iogpu.wired_limit_mb")
-	if err != nil {
-		return 0
-	}
-	return int64(v) << 20
 }
 
 // EstimateWorkingSet approximates Metal's recommended working set when the device can't be queried: an explicit
