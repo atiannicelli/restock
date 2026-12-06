@@ -90,7 +90,7 @@ The portal at `http://restock.local` works on any phone, tablet or laptop browse
 |---|---|
 | **Home** | Whether the internet is up, what's stocked and how fresh it is, and the IP address and QR code |
 | **Library** | Search across every encyclopedia, manual and guide, and read them in the browser |
-| **Maps** | Pan and zoom the regional map and world overview; search for places and addresses; find the nearest hospital, pharmacy, shelter, water or fuel |
+| **Maps** | Pan and zoom the regional map and world overview; search for places and addresses; find the nearest hospital, pharmacy, shelter, water or fuel. Browsers don't share location with a plain-http page, so on the LAN you long-press the map to mark where you are |
 | **Ask** | Chat with the local AI. Answers come from your library and maps, with links to the local pages they used. Upload a document to ask about it (if the admin allows uploads) |
 | **Learn** *(Phase 2)* | Kolibri courses and Khan Academy exercises |
 | **Media** *(Phase 2)* | Photo and video folders the admin chose to share, through Jellyfin |
