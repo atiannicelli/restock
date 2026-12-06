@@ -7,12 +7,14 @@ on:
       - 'portal/**'
       - 'api/**'
       - 'catalog/**'
+      - 'THIRD_PARTY_NOTICES.txt'
       - '.github/workflows/portal.yml'
   pull_request:
     paths:
       - 'portal/**'
       - 'api/**'
       - 'catalog/**'
+      - 'THIRD_PARTY_NOTICES.txt'
       - '.github/workflows/portal.yml'
 
 permissions:

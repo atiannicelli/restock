@@ -2,6 +2,7 @@
 // Fails the build if the portal bundle refers to anything off the Restock Mac. The portal has to work with no
 // internet, so every script, style, font, image, glyph and tile must come from the same origin. A small allowlist
 // covers URLs that are never fetched: XML namespaces, links in library error messages and licence comments.
+// SKIPPED files are documents for people to read, not resources the portal loads.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
@@ -21,6 +22,8 @@ export const ALLOWED = new Map([
   ['https://github.com/protomaps/PMTiles/tree/main/js', 'PMTiles error text'],
   ['https://github.com/markedjs/marked', 'marked error text'],
 ]);
+
+export const SKIPPED = new Map([['third-party-notices.txt', 'licence texts of the bundled software, read by people']]);
 
 const TEXT = new Set(['.html', '.htm', '.js', '.mjs', '.cjs', '.css', '.json', '.svg', '.webmanifest', '.txt', '.xml', '.map']);
 
@@ -58,7 +61,7 @@ export async function checkOffline(dir) {
   const problems = [];
   let files = 0;
   for await (const path of walk(dir)) {
-    if (!TEXT.has(extname(path).toLowerCase())) continue;
+    if (!TEXT.has(extname(path).toLowerCase()) || SKIPPED.has(relative(dir, path))) continue;
     files += 1;
     for (const hit of scanText(await readFile(path, 'utf8'))) problems.push({ file: relative(dir, path), ...hit });
   }

@@ -351,8 +351,22 @@ public struct SettingsView: View {
             Tab("General", systemImage: "gearshape") { general }
             Tab("Catalog", systemImage: "books.vertical") { catalog }
             Tab("Updates", systemImage: "arrow.down.app") { updates }
+            Tab("About", systemImage: "info.circle") { about }
         }
         .frame(width: 520, height: 360)
+    }
+
+    private var about: some View {
+        Form {
+            LabeledContent("Restock", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development build")
+            LabeledContent("Licence", value: "Apache License 2.0")
+            Section("Acknowledgements") {
+                Text("Restock is built on open source software. The content it stocks comes from open publishers under their own licences, listed in the catalog and on the portal's Sources page.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Button("Third-Party Notices…") { ThirdPartyNotices.show() }
+            }
+        }
+        .formStyle(.grouped)
     }
 
     private var general: some View {

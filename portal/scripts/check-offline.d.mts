@@ -9,5 +9,6 @@ export interface Problem extends Hit {
 }
 
 export const ALLOWED: Map<string, string>;
+export const SKIPPED: Map<string, string>;
 export function scanText(text: string): Hit[];
 export function checkOffline(dir: string): Promise<{ files: number; problems: Problem[] }>;

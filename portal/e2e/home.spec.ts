@@ -37,6 +37,17 @@ test('sources lists the licence of every stocked item', async ({ page }) => {
   await expectAccessible(page);
 });
 
+test('sources links the notices of the software Restock is built on', async ({ page, request }) => {
+  await page.goto('/#/sources');
+  const link = page.getByRole('link', { name: 'third-party notices' });
+  await expect(link).toHaveAttribute('href', '/third-party-notices.txt');
+  const res = await request.get('/third-party-notices.txt');
+  expect(res.ok()).toBe(true);
+  expect(res.headers()['content-type']).toContain('text/plain');
+  const text = await res.text();
+  for (const name of ['maplibre-gl', 'preact', 'Sparkle', 'github.com/mattn/go-sqlite3']) expect(text).toContain(name);
+});
+
 test('files lists downloads', async ({ page }) => {
   await page.goto('/#/files');
   await expect(page.getByRole('heading', { level: 1, name: 'Files' })).toBeVisible();

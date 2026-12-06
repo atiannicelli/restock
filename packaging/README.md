@@ -57,6 +57,7 @@ Restock.app/Contents/
   Library/LaunchDaemons/io.github.atiannicelli.restock.daemon.plist
   Library/LaunchDaemons/io.github.atiannicelli.restock.helper.plist
   Resources/AppIcon.icns
+  Resources/THIRD_PARTY_NOTICES.txt  licences of everything bundled, shown in Settings > About
   Resources/catalog/               catalog.json and its .minisig, for first-run setup offline
 ```
 
@@ -71,6 +72,23 @@ Restock.app/Contents/
 | `catalog/build_catalog.py` | An unsigned catalog builder, used only when restockd isn't in the tree |
 | `sparkle/appcast.py` | Signs a DMG with Sparkle's `sign_update` and adds it to `appcast.xml` |
 | `homebrew/` | The cask template and the script that fills in the version and checksum |
+| `notices/` | Licence texts the notices generator can't find in the dependencies themselves: DuckDB's third-party licences and npm packages published without a licence file |
+
+### Third-party notices
+
+`THIRD_PARTY_NOTICES.txt` at the repository root lists the licence of every dependency Restock ships: the Go modules
+linked into restockd (including the vendored go-pmtiles and the DuckDB static library), the npm packages bundled into
+the portal, and the Swift packages in the app. The app shows it under Settings > About and the portal links it from
+its Sources page. Regenerate it after changing dependencies:
+
+```sh
+(cd restockd && go mod download) && (cd portal && npm ci) && (cd app && swift package resolve)
+python3 scripts/generate_notices.py
+```
+
+The `notices` workflow fails when the file is stale. When restockd moves to a new DuckDB release, refresh
+`notices/duckdb.txt` with `python3 scripts/generate_notices.py --refresh-duckdb`. A new Swift package must be listed in
+the generator as shipped or build-only, and an npm package without a licence file needs its text in `notices/npm/`.
 
 ## Releasing
 

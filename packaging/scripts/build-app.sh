@@ -10,6 +10,7 @@
 #     Library/LaunchDaemons/io.github.atiannicelli.restock.daemon.plist
 #     Library/LaunchDaemons/io.github.atiannicelli.restock.helper.plist
 #     Resources/AppIcon.icns
+#     Resources/THIRD_PARTY_NOTICES.txt  licences of the bundled software, shown in Settings > About
 #     Resources/catalog/                 catalog.json(.minisig), regions.json(.minisig)
 #
 #   APP_BIN_DIR         SwiftPM release products (default: swift build --show-bin-path)
@@ -104,6 +105,7 @@ if [[ ! -f "$icon_cache" || "$root/packaging/macos/make-icon.swift" -nt "$icon_c
     rm -rf "$(dirname "$iconset")"
 fi
 cp "$icon_cache" "$contents/Resources/AppIcon.icns"
+cp "$root/THIRD_PARTY_NOTICES.txt" "$contents/Resources/"
 
 plutil -lint -s "$plist" "$contents/Library/LaunchDaemons/"*.plist
 echo "build-app: $app ($version, build $build)"

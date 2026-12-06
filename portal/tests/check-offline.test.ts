@@ -27,6 +27,7 @@ describe('check-offline', () => {
       await writeFile(join(dir, 'index.html'), '<link rel="stylesheet" href="/assets/a.css">');
       await writeFile(join(dir, 'assets/a.css'), 'body{background:url(https://example.com/bg.png)}');
       await writeFile(join(dir, 'assets/font.woff2'), 'https://ignored.example/');
+      await writeFile(join(dir, 'third-party-notices.txt'), 'See https://www.apache.org/licenses/');
       const { files, problems } = await checkOffline(dir);
       expect(files).toBe(2);
       expect(problems).toEqual([expect.objectContaining({ file: 'assets/a.css', url: 'https://example.com/bg.png', line: 1 })]);
