@@ -169,15 +169,11 @@ public struct OnboardingView: View {
                         .foregroundStyle(model.daemon.status == .enabled ? .green : .orange)
                     Text(daemonText)
                     Spacer()
-                    switch model.daemon.status {
-                    case .enabled:
-                        EmptyView()
-                    case .requiresApproval:
-                        Button("Open Login Items…") { model.daemon.openLoginItemsSettings() }
-                    case .notRegistered, .notFound:
-                        if model.daemon.bundleProblem == nil {
-                            Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
-                        }
+                    if let progress = model.daemon.progress {
+                        ProgressView().controlSize(.small)
+                        Text(progress).foregroundStyle(.secondary)
+                    } else {
+                        daemonAction
                     }
                 }
                 .padding(6)
@@ -189,6 +185,20 @@ public struct OnboardingView: View {
         }
         .task(id: model.daemon.status) {
             if model.daemon.status == .requiresApproval { await model.finishDaemonInstall() }
+        }
+    }
+
+    @ViewBuilder
+    private var daemonAction: some View {
+        switch model.daemon.status {
+        case .enabled:
+            EmptyView()
+        case .requiresApproval:
+            Button("Open Login Items…") { model.daemon.openLoginItemsSettings() }
+        case .notRegistered, .notFound:
+            if model.daemon.bundleProblem == nil {
+                Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
+            }
         }
     }
 
@@ -253,7 +263,10 @@ public struct OnboardingView: View {
         case .automatic:
             Button(busy ? "Fixing…" : "Fix") { Task { await model.applyFix(item) } }.disabled(busy)
         case .backgroundItem:
-            Button(model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install") { Task { await model.applyFix(item) } }
+            Button(model.daemon.progress ?? (model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install")) {
+                Task { await model.applyFix(item) }
+            }
+            .disabled(model.daemon.progress != nil)
         case .confirmFixedAddress:
             Button(busy ? "Confirming…" : "I've reserved it") { Task { await model.applyFix(item) } }.disabled(busy)
         case .markHomeNetwork:
@@ -388,16 +401,11 @@ public struct SettingsView: View {
                     LabeledContent("Running since", value: Format.relative(system.startedAt))
                 }
                 HStack {
-                    switch env.daemon.status {
-                    case .enabled:
-                        Button("Restart") { Task { await env.store.restartDaemon() } }
-                        Button("Uninstall…", role: .destructive) { Task { await env.daemon.uninstall() } }
-                    case .requiresApproval:
-                        Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
-                    case .notRegistered, .notFound:
-                        if env.daemon.bundleProblem == nil {
-                            Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
-                        }
+                    if let progress = env.daemon.progress {
+                        ProgressView().controlSize(.small)
+                        Text(progress).foregroundStyle(.secondary)
+                    } else {
+                        daemonActions
                     }
                 }
                 if env.daemon.status != .enabled, let problem = env.daemon.bundleProblem {
@@ -420,6 +428,21 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var daemonActions: some View {
+        switch env.daemon.status {
+        case .enabled:
+            Button("Restart") { Task { await env.store.restartDaemon() } }
+            Button("Uninstall…", role: .destructive) { Task { await env.daemon.uninstall() } }
+        case .requiresApproval:
+            Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
+        case .notRegistered, .notFound:
+            if env.daemon.bundleProblem == nil {
+                Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
+            }
+        }
     }
 
     private var daemonText: String {

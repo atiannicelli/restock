@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import RestockAPI
 import RestockHelperShared
 import ServiceManagement
@@ -156,10 +157,13 @@ public final class DaemonController {
     /// Both daemons together: enabled only when both are.
     public private(set) var status: DaemonStatus
     public private(set) var error: String?
+    /// What's under way, such as "Installing…", while an install or uninstall runs.
+    public private(set) var progress: String?
     /// Set when this copy of the app can't install the daemons at all.
     public let bundleProblem: DaemonBundleProblem?
     @ObservationIgnored private let defaults: UserDefaults
     static let registeredVersionKey = "daemon.registeredVersion"
+    static let logger = Logger(subsystem: "io.github.atiannicelli.restock", category: "daemon")
 
     public init(
         service: any DaemonService,
@@ -196,15 +200,26 @@ public final class DaemonController {
             refresh()
             return
         }
+        progress = "Installing…"
+        defer { progress = nil }
+        Self.log("install from", helper: helperService.status, restockd: service.status)
         do {
-            if helperService.status.needsRegistering { try Self.register(helperService) }
+            if helperService.status.needsRegistering {
+                try Self.register(helperService)
+                Self.logger.notice("registered restock-helper: \(String(describing: self.helperService.status), privacy: .public)")
+            }
             if helperService.status == .enabled {
                 try await helper.prepareService()
-                if service.status != .enabled { try Self.register(service) }
+                Self.logger.notice("restock-helper prepared restockd's account and folders")
+                if service.status != .enabled {
+                    try Self.register(service)
+                    Self.logger.notice("registered restockd: \(String(describing: self.service.status), privacy: .public)")
+                }
                 defaults.set(appVersion, forKey: Self.registeredVersionKey)
             }
         } catch {
             self.error = RestockStore.describe(error)
+            Self.logger.error("install failed: \(String(describing: error), privacy: .public)")
         }
         refresh()
         if status == .requiresApproval {
@@ -213,6 +228,11 @@ public final class DaemonController {
             let (name, stuck) = helperService.status == .enabled ? ("restockd", service.status) : ("restock-helper", helperService.status)
             error = "macOS didn't register \(name); it still reports it as \(stuck == .notFound ? "not found" : "not registered"). Check System Settings › General › Login Items & Extensions, then try again."
         }
+        Self.log("install left", helper: helperService.status, restockd: service.status)
+    }
+
+    private static func log(_ what: String, helper: DaemonStatus, restockd: DaemonStatus) {
+        logger.notice("\(what, privacy: .public) restock-helper \(String(describing: helper), privacy: .public), restockd \(String(describing: restockd), privacy: .public)")
     }
 
     /// macOS can report a daemon's first registration as an error while it waits for the user's approval in Login Items.
@@ -239,14 +259,18 @@ public final class DaemonController {
     /// Stops and unregisters restockd, then the helper. Stock on the drives and the `_restock` account are left alone.
     public func uninstall() async {
         error = nil
+        progress = "Uninstalling…"
+        defer { progress = nil }
         do {
             try await service.unregister()
             defaults.removeObject(forKey: Self.registeredVersionKey)
             try await helperService.unregister()
         } catch {
             self.error = error.localizedDescription
+            Self.logger.error("uninstall failed: \(String(describing: error), privacy: .public)")
         }
         refresh()
+        Self.log("uninstall left", helper: helperService.status, restockd: service.status)
     }
 
     public func openLoginItemsSettings() {

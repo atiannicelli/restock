@@ -280,6 +280,20 @@ import Testing
         #expect(controller.error?.contains("restock-helper") == true)
     }
 
+    @Test func installShowsProgressUntilTheHelperAnswers() async {
+        let helper = GatedHelper(error: PrivilegedHelperError.noAnswer)
+        let controller = DaemonController(
+            service: FakeDaemonService(status: .notRegistered), helperService: FakeDaemonService(status: .notRegistered),
+            helper: helper, defaults: scratchDefaults())
+        let installing = Task { await controller.install(appVersion: "1.0") }
+        while !helper.waiting { await Task.yield() }
+        #expect(controller.progress == "Installing…")
+        helper.open()
+        await installing.value
+        #expect(controller.progress == nil)
+        #expect(controller.error == PrivilegedHelperError.noAnswer.errorDescription)
+    }
+
     @Test func installRefusesWhenTheBundleCantInstall() async {
         let service = FakeDaemonService(status: .notFound)
         let helperService = FakeDaemonService(status: .notFound)
