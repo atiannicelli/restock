@@ -1,4 +1,4 @@
-{"schema_version":1,"version":"20261206T023932Z","built_at":"2026-12-06T02:39:32Z","release":"2026-11-18.0","regions":[
+{"schema_version":1,"version":"20261206T023932Z","built_at":"2026-12-06T02:39:32Z","release":"2026-11-18.0","license":"ODbL-1.0","attribution":"© OpenStreetMap contributors, © Overture Maps Foundation","regions":[
 {"id":"c8ddabc7-8bd8-4a96-afe1-853d2c1fdb7d","name":"Andorra","subtype":"country","country":"AD","parent_name":null,"bbox":[1.4077,42.4288,1.7867,42.656],"admin_level":0},
 {"id":"6f76dcc3-3fc8-4f47-8cd9-d5084bcafc3f","name":"Andorra la Vella","subtype":"region","country":"AD","parent_name":"Andorra","bbox":[1.4603,42.4735,1.5484,42.5229],"parent_id":"c8ddabc7-8bd8-4a96-afe1-853d2c1fdb7d","admin_level":1},
 {"id":"c5cf03e2-e677-43cc-a1d1-15fc4c71a422","name":"Canillo","subtype":"region","country":"AD","parent_name":"Andorra","bbox":[1.562,42.5435,1.7867,42.6304],"parent_id":"c8ddabc7-8bd8-4a96-afe1-853d2c1fdb7d","admin_level":1},
