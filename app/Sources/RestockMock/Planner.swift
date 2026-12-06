@@ -314,7 +314,7 @@ public struct MockPlanner: Sendable {
 
         for draft in drafts {
             let item = catalog.item(draft.itemId)
-            let variant = item.flatMap { variant($0, draft.variant) }
+            let variant = item.flatMap { self.variant($0, draft.variant) }
             let entry = stockEntry(for: draft.change)
             var resolution = Schemas.PlannedChange.ResolutionPayload(state: resolving ? .pending : .resolved)
 
