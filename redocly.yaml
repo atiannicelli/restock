@@ -12,5 +12,3 @@ rules:
   no-server-example.com: off
   # Read-only endpoints without parameters have no meaningful 4xx response.
   operation-4xx-response: off
-  # catalog/schema.json uses if/then to require properties defined in sibling branches.
-  no-required-schema-properties-undefined: off

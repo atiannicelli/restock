@@ -70,7 +70,7 @@ menu-bar app is a thin admin client. The portal is a web app embedded in `restoc
 | Portal | TypeScript, Vite, MapLibre GL, pmtiles.js | Browser | The LAN web app, embedded in `restockd` with `go:embed`. No CDN, no remote fonts, no remote scripts |
 | `kiwix-serve` | C++ (official arm64 build) | Child of `restockd` | Serves ZIM files and their full-text search |
 | `ollama` | Go (official arm64 build) | Child of `restockd` | Runs the AI models on the Apple GPU |
-| `restock-extract` | Swift | Run by `restockd` | Extracts text from uploaded PDFs (PDFKit) and Office documents (`textutil`) for Ask |
+| `textutil` | macOS | Run by `restockd` | Converts uploaded DOCX and RTF documents to text for Ask |
 | Kolibri, Jellyfin, Open WebUI | Python, .NET, Python | Children of `restockd` (Phase 2) | Learning platform, media server, optional chat UI |
 
 Inside `restockd`:
@@ -313,9 +313,15 @@ make it fit, each with the bytes it saves. Each suggestion is a ready-made chang
 - a smaller model;
 - moving an item to a volume with room.
 
-**Override.** Applying a red plan needs `override: true` and an acknowledgement string, which the app shows as
-"I understand this may fill the drive". Applying a plan that includes items whose licence is still under review needs
-the same acknowledgement.
+**Override.** Applying a red plan, a plan with a model that may not run well on this Mac, or a plan with items whose
+licence is still under review needs `override: true` and the plan's `acknowledgement.text`, echoed back exactly. The
+server picks the text from the first reason that applies, so the app shows the right one:
+
+| Reason | Text |
+|---|---|
+| Storage (red plan) | I understand this may fill the drive |
+| Model too large for this Mac's memory | I understand this model may not run well on this Mac |
+| Licence under review | I understand some items' licences are still under review |
 
 **Staleness.** A plan is computed against a snapshot of free space and the stock list. If either changes enough to
 change the status (or any change to the stock list happens), the plan becomes `stale` and must be recomputed before it
@@ -442,7 +448,8 @@ Every source the answer used becomes a numbered `citation` that links to the loc
 people can check the answer.
 
 **Models.** The admin picks the chat model (default: the largest stocked model that has the `tools` capability and fits
-memory) and the embedding model. Models without tool support (for example Gemma 3) are offered only for vision.
+memory) and the embedding model. Models without tool support (for example Gemma 3) are offered only for vision. The
+admin API accepts and stores a `vision_model`, but nothing uses it yet.
 Ollama keeps a model loaded for 30 minutes after its last use. Restock requests are queued, one generation at a time per
 model. When eight are waiting, new requests get `503` with `Retry-After`.
 
@@ -456,7 +463,9 @@ sessions belong to that cookie. A browser lists only its own sessions. Sessions 
 - **Session documents** are attached to one chat from the portal and searched only in that chat. LAN uploads are off by
   default (`allow_uploads: false`). When on, they are limited to 25 MB per file and 5 files per session.
 
-`restock-extract` pulls text from PDF, DOCX, RTF, HTML, Markdown and plain text. The text is split into chunks of about
+`restockd` reads PDF, HTML, Markdown and plain text itself and converts DOCX and RTF with macOS `/usr/bin/textutil`
+(DOCX falls back to reading the document XML directly). An embedding model must be stocked first; without one, uploads
+get `409 embedding_model_missing`. The text is split into chunks of about
 800 tokens, embedded, and stored in `<primary volume>/Restock/files/documents/` with its vectors in `documents.sqlite`.
 The same database has an FTS5 table, so the portal's unified search can also find library documents by keyword.
 
@@ -485,6 +494,11 @@ flowchart LR
 - It always listens on `127.0.0.1`, so the portal works on the Mac itself.
 - Turning on sharing adds a listener on all interfaces; turning it off closes that listener and its open connections.
 - It uses port 80. If the daemon can't bind it, it falls back to 8080, and the app shows the address it actually uses.
+  Changing the port to one that can't be bound, when 8080 can't be bound either, returns `422` with the pointer `/port`.
+  If the listener or Bonjour fails when sharing is turned on, `PUT /lan/sharing` returns `500 internal`.
+- It answers only to IP addresses, single-label names, `localhost` and names under LAN-only domains (`.local`, `.lan`,
+  `.home.arpa`, `.internal` and similar). Any other `Host` gets `421 Misdirected Request`, so a public web page can't
+  reach it through DNS rebinding.
 
 Routes:
 
@@ -509,8 +523,9 @@ TCP.
 
 **Names.** `restockd` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
 It also registers address records for `restock.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
-device already uses the name, it takes `restock-2.local` and shows that. The portal and the menu bar show the IP
-address and a QR code for devices that can't resolve `.local` names (some Android versions).
+device already uses the name, it tries `restock-2.local` up to `restock-9.local` and shows the one it got. The portal
+and the menu bar show the IP address and a QR code for devices that can't resolve `.local` names (some Android
+versions).
 
 **Plain HTTP.** The gateway serves plain `http://`, because there is no certificate a LAN device would trust for
 `restock.local` or a bare IP address. Browsers share location only with pages served over HTTPS (or from `localhost`),
@@ -550,7 +565,7 @@ full procedure is in [server-setup.md](server-setup.md).
 | `pmset sleep 0`, `disksleep 0` | Keep serving and keep schedules on time |
 | `AutomountDisksWithoutUserLogin` | External stockpile drives mount before anyone logs in |
 | UPS for the Mac and the router | Ride through short cuts and shut down cleanly on long ones |
-| Fixed DHCP lease | The IP address in QR codes and bookmarks stays the same |
+| Fixed address (manual IP or a DHCP reservation) | The IP address in QR codes and bookmarks stays the same |
 | Firewall allowance for `restockd` | Lets the LAN reach the gateway with the application firewall on |
 
 `restockd` and `ollama` run before login, so a restart needs no human. On boot, `restockd` waits up to five minutes for
@@ -576,8 +591,10 @@ completely. The internet is untrusted: everything downloaded is verified, and th
 - **Admin socket.** `/Library/Application Support/Restock/run/admin.sock` is owned by `_restock` with group `admin`
   and mode `0660`. `restockd` also checks the caller's user with `getpeereid` and accepts only members of `admin`.
 - **LAN hardening.** The LAN side is read-only. Every helper listens on loopback. Upload size limits and per-client
-  rate limits apply to Ask. The portal sends this Content Security Policy, so a page can't load anything from the
-  internet:
+  rate limits apply to Ask (20 new sessions and 10 messages a minute). The `restock_client` cookie is `HttpOnly` and
+  `SameSite=Strict`. `POST`, `PATCH` and `DELETE` requests need an `Origin` whose host matches the `Host` (or
+  `Sec-Fetch-Site: same-origin`); anything else gets `403 cross_origin`. The portal sends this Content Security
+  Policy, so a page can't load anything from the internet:
 
   ```text
   default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
@@ -586,6 +603,10 @@ completely. The internet is untrusted: everything downloaded is verified, and th
   `blob:` workers and images are what MapLibre and pmtiles.js need. Responses also carry `X-Frame-Options: DENY`,
   except `/library/content/*`, which sends neither header: the portal's reader shows kiwix-serve pages in a
   same-origin iframe. Those pages come from ZIM files, and kiwix-serve's `--blockexternal` stops them linking out.
+  Stocked HTML, SVG and XML files under `/files/*`, and its directory listings, get a `sandbox` policy instead
+  (`sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self';
+  frame-ancestors 'none'`), so they can't run scripts on the portal's origin. Documents (`DocumentFile`) are served
+  `inline`.
 - **Vault (Phase 2).** Files are encrypted with `age` to a public key kept on the Mac, so scheduled syncs can encrypt
   without being able to decrypt. The private key is itself encrypted with a passphrase. Unlocking needs the passphrase
   on the Mac, and LAN access to the vault is off by default.

@@ -24,7 +24,7 @@ info:
     ## Conventions
 
     - JSON bodies use `snake_case`. Timestamps are RFC 3339 in UTC. Sizes are integer bytes. Durations are ISO 8601
-      (`P1W`, `PT6H`). Bit rates are bits per second.
+      (`P1W`, `PT6H`). Rates (`*_bps`) are bytes per second.
     - Ids carry a type prefix and a ULID: `stk_` stock entries, `job_` jobs, `pln_` plans, `alr_` alerts, `doc_`
       documents, `rdy_` readiness runs. Volume ids are APFS volume UUIDs. Catalog item ids are the kebab-case ids
       from the catalog; custom items start with `custom-`.
@@ -35,11 +35,17 @@ info:
       [event stream](#tag/Events).
     - Operations marked `x-phase: "2"` (or `"3"`) are part of the contract but are implemented in that phase.
       Until then they return `501` with the problem code `not_implemented`.
+    - Any operation can return `500` with the problem code `internal`, including when a daemon component it needs
+      isn't running. It isn't listed on each operation.
 
     ## Errors
 
     Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`).
     `type` is `urn:restock:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
+    Problems also appear inside successful bodies: a failed catalog sync (`CatalogSyncResult.error`), a plan change
+    whose size fell back to the catalog's estimate (`PlannedChange.resolution.error`) and a failed job (`Job.error`)
+    carry the problem that caused them, with its own `status`. While the Mac is offline these carry `offline` (503);
+    the operations themselves still succeed.
 
     | Code | Status | Meaning |
     |---|---|---|
@@ -60,13 +66,15 @@ info:
     | `item_in_use` | 409 | A custom item is still stocked |
     | `service_not_controllable` | 409 | The service can't be stopped or started this way |
     | `readiness_running` | 409 | A readiness run is already in progress (`run_id` is set) |
+    | `readiness_not_waiting` | 409 | The offline drill isn't waiting for the user to confirm a step |
+    | `readiness_finished` | 409 | The readiness run has already ended |
     | `embedding_model_missing` | 409 | Documents need a stocked embedding model |
     | `file_too_large` | 413 | The upload is over the size limit |
     | `unsupported_media_type` | 415 | The upload's format can't be read |
-    | `internal` | 500 | An unexpected error; details are in the daemon log |
+    | `internal` | 500 | An unexpected error, or a component the operation needs isn't running; details are in the daemon log |
     | `not_implemented` | 501 | The operation belongs to a later phase |
     | `source_unreachable` | 502 | The publisher or catalog host couldn't be reached or returned an error |
-    | `offline` | 503 | The operation needs the internet and the Mac is offline |
+    | `offline` | 503 | The work needs the internet and the Mac is offline; reported in sync, size and job errors |
 servers:
   - url: http://localhost/v1
     description: Unix domain socket /Library/Application Support/Restock/run/admin.sock
@@ -233,6 +241,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
   /volumes/{volume_id}/adopt:
     parameters:
       - $ref: '#/components/parameters/VolumeId'
@@ -319,7 +329,8 @@ paths:
       summary: Check for a newer catalog now
       description: |
         Downloads `catalog.json` and `regions.json` with their minisign signatures, verifies them and keeps the
-        newer one. The result is reported in the body even when the sync fails, so the app can show it.
+        newer one. The result is reported in the body even when the sync fails, so the app can show it: while the
+        Mac is offline the response is still `200`, with `result: failed` and an `offline` (503) problem in `error`.
       responses:
         '200':
           description: The sync result
@@ -608,6 +619,7 @@ paths:
         - name: subtype
           in: query
           schema:
+            type: string
             enum: [country, region]
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -1080,6 +1092,11 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/StockId'
+        - name: item_id
+          in: query
+          description: Only jobs for this catalog item, across all of its stock entries.
+          schema:
+            $ref: '#/components/schemas/ItemId'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1352,6 +1369,9 @@ paths:
       tags: [LAN]
       operationId: setSharing
       summary: Turn LAN sharing on or off
+      description: |
+        Turning sharing on starts the gateway on the LAN interfaces and registers the Bonjour name. If the gateway
+        or Bonjour can't be started, the response is `500` with `internal` and the detail from the failure.
       requestBody:
         required: true
         content:
@@ -1369,6 +1389,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LanState'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '500':
+          $ref: '#/components/responses/Internal'
   /lan/settings:
     get:
       tags: [LAN]
@@ -1385,6 +1409,9 @@ paths:
       tags: [LAN]
       operationId: updateLanSettings
       summary: Update LAN settings
+      description: |
+        A new `port` is bound before it is saved. If neither it nor the fallback port 8080 can be bound, the response
+        is `422` with an `errors` entry whose pointer is `/port`.
       requestBody:
         required: true
         content:
@@ -1443,6 +1470,7 @@ paths:
       tags: [Readiness]
       operationId: runReadiness
       summary: Start a readiness run
+      description: A `409` with `readiness_running` means another run is in progress; its id is in `run_id`.
       requestBody:
         required: true
         content:
@@ -1468,6 +1496,11 @@ paths:
       operationId: listReadinessRuns
       summary: Readiness history
       parameters:
+        - name: level
+          in: query
+          description: Only runs at this level.
+          schema:
+            $ref: '#/components/schemas/ReadinessLevel'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1510,7 +1543,8 @@ paths:
       summary: Confirm the drill's current step
       description: |
         The offline drill pauses in `waiting_for_user` with a `prompt` ("Unplug the cable between your router and
-        modem", then "Reconnect the internet"). The app calls this when the user confirms.
+        modem", then "Reconnect the internet"). The app calls this when the user confirms. A run that isn't waiting
+        gets `409` with `readiness_not_waiting`, and one that has ended gets `409` with `readiness_finished`.
       responses:
         '202':
           description: The run
@@ -1529,6 +1563,7 @@ paths:
       tags: [Readiness]
       operationId: cancelReadinessRun
       summary: Cancel a readiness run
+      description: A run that has already ended gets `409` with `readiness_finished`.
       responses:
         '202':
           description: The run
@@ -1550,6 +1585,7 @@ paths:
         - name: state
           in: query
           schema:
+            type: string
             enum: [open, acknowledged, resolved, all]
             default: open
         - $ref: '#/components/parameters/Limit'
@@ -1671,7 +1707,9 @@ paths:
       description: |
         Library documents are searchable by everyone's Ask (`search_my_docs`) and listed in the portal. The text is
         extracted, split into chunks of about 800 tokens and embedded in the background; the document is `processing`
-        until then. The admin upload limit is 200 MB per file.
+        until then. The admin upload limit is 200 MB per file. Without a stocked embedding model the upload is
+        refused with `409` and `embedding_model_missing`. PDF, HTML, Markdown and plain text are read by restockd;
+        DOCX and RTF are converted to text with macOS `textutil`.
       requestBody:
         required: true
         content:
@@ -1736,7 +1774,8 @@ paths:
           required: true
           schema:
             oneOf:
-              - const: restockd
+              - type: string
+                const: restockd
               - $ref: '#/components/schemas/ServiceId'
         - $ref: '#/components/parameters/Tail'
         - name: since
@@ -1897,6 +1936,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    Internal:
+      description: An unexpected error (`internal`); details are in the daemon log
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
   schemas:
     # ---------- Primitives ----------
@@ -1948,21 +1993,26 @@ components:
       type: string
       format: uuid
     Category:
-      $ref: '../catalog/schema.json#/$defs/category'
+      $ref: '../catalog/schema.json#/$defs/catalogCategory'
     Phase:
+      type: string
       enum: [mvp, '2', '3']
     Tier:
+      type: string
       enum: [essential, standard, comprehensive]
     ServiceId:
       description: |
         `gateway` and `search` are built into restockd. The others are supervised child processes. `kolibri`,
         `jellyfin` and `open-webui` arrive in Phase 2.
+      type: string
       enum: [gateway, search, kiwix, ollama, kolibri, jellyfin, open-webui]
     ModelFit:
       description: '`fits`: up to 80% of the GPU budget; `tight`: up to 100%; `too_large`: more (blocked without override).'
+      type: string
       enum: [fits, tight, too_large]
     FitStatus:
       description: '`red`: headroom below zero; `amber`: headroom under 10% of steady; `green`: otherwise.'
+      type: string
       enum: [green, amber, red]
 
     Problem:
@@ -2009,6 +2059,7 @@ components:
       required: [status, version]
       properties:
         status:
+          type: string
           const: ok
         version:
           type: string
@@ -2022,6 +2073,7 @@ components:
         commit:
           type: string
         api_version:
+          type: string
           const: '1'
         started_at:
           $ref: '#/components/schemas/Timestamp'
@@ -2077,7 +2129,7 @@ components:
           required: [bandwidth_limit_bps, default_window, max_small_downloads]
           properties:
             bandwidth_limit_bps:
-              description: Cap on total download speed. `null` for no cap.
+              description: Cap on total download speed in bytes per second. `null` for no cap.
               type: [integer, 'null']
               minimum: 100000
             default_window:
@@ -2125,6 +2177,7 @@ components:
           type: object
           properties:
             bandwidth_limit_bps:
+              description: Bytes per second, at least 100 kB/s. `null` removes the cap.
               type: [integer, 'null']
               minimum: 100000
             default_window:
@@ -2195,12 +2248,14 @@ components:
           description: '`null` while offline.'
           type: [string, 'null']
         kind:
+          type: string
           enum: [internal, external]
         filesystem:
           type: string
           examples: [apfs, hfs, exfat]
         state:
           description: '`readonly` volumes can serve but not be restocked.'
+          type: string
           enum: [online, offline, readonly]
         adopted:
           type: boolean
@@ -2233,12 +2288,14 @@ components:
           description: Reasons the volume can't be adopted or is degraded.
           type: array
           items:
+            type: string
             enum: [unsupported_filesystem, ownership_disabled, not_prepared, readonly, low_space, slow]
     VolumePatch:
       type: object
       properties:
         primary:
           description: Only `true` is accepted; the previous primary volume stops being primary.
+          type: boolean
           const: true
         reserve_override_bytes:
           type: [integer, 'null']
@@ -2270,6 +2327,7 @@ components:
         name:
           type: string
         state:
+          type: string
           enum: [online, offline, readonly]
         capacity_bytes:
           $ref: '#/components/schemas/Bytes'
@@ -2320,7 +2378,7 @@ components:
       required: [version, built_at, source, last_sync_at, last_sync_result, item_count, kit_count]
       properties:
         version:
-          description: UTC build time, for example 20261204T101500Z.
+          description: UTC build time, for example 20261204T101500Z. `00000000T000000Z` before any catalog has loaded.
           type: string
           pattern: '^\d{8}T\d{6}Z$'
         built_at:
@@ -2329,10 +2387,12 @@ components:
           type: string
         source:
           description: '`bundled` until the first successful sync.'
+          type: string
           enum: [bundled, synced]
         last_sync_at:
           $ref: '#/components/schemas/NullableTimestamp'
         last_sync_result:
+          type: [string, 'null']
           enum: [updated, not_modified, failed, null]
         last_sync_error:
           oneOf:
@@ -2349,6 +2409,7 @@ components:
       required: [result, catalog]
       properties:
         result:
+          type: string
           enum: [updated, not_modified, failed]
         catalog:
           $ref: '#/components/schemas/CatalogInfo'
@@ -2461,6 +2522,7 @@ components:
           description: The item can be added to a plan on this Mac now.
           type: boolean
         unavailable_reason:
+          type: [string, 'null']
           enum: [later_phase, retired, credentials_required, null]
         stock_ids:
           description: Stock entries of this item (there may be several with different parameters).
@@ -2538,12 +2600,22 @@ components:
         name:
           type: string
         subtype:
+          type: string
           enum: [country, region]
         country:
           type: string
           pattern: '^[A-Z]{2}$'
         parent_name:
           type: [string, 'null']
+        local_name:
+          description: The name in the region's own language, when it differs from `name`.
+          type: string
+        parent_id:
+          description: Overture division id of the parent region, when there is one.
+          type: string
+        admin_level:
+          description: Overture's administrative level of the division (0 for a country or dependency, 1 for a first-level region).
+          type: integer
         bbox:
           $ref: '#/components/schemas/BBox'
     Region:
@@ -2564,6 +2636,7 @@ components:
           required: [type, coordinates]
           properties:
             type:
+              type: string
               enum: [Polygon, MultiPolygon]
             coordinates:
               type: array
@@ -2593,7 +2666,7 @@ components:
           $ref: '#/components/schemas/Region'
       additionalProperties: true
     Schedule:
-      $ref: '../catalog/schema.json#/$defs/schedule'
+      $ref: '../catalog/schema.json#/$defs/catalogSchedule'
     ResolveRequest:
       type: object
       properties:
@@ -2622,6 +2695,7 @@ components:
           description: '`download + download × work_ratio`: the extra space needed while replacing.'
           $ref: '#/components/schemas/Bytes'
         accuracy:
+          type: string
           enum: [exact, estimate]
         fallback:
           description: The resolver couldn't run and the catalog's approximate size was used.
@@ -2668,6 +2742,7 @@ components:
         category:
           $ref: '#/components/schemas/Category'
         adapter:
+          type: string
           enum: [http-file, http-index, kiwix-opds]
         config:
           description: The adapter's config, validated against catalog/schema.json `$defs/config-<adapter>`.
@@ -2693,6 +2768,7 @@ components:
           $ref: '#/components/schemas/Schedule'
         rights_confirmed:
           description: The user confirms they may download and share this content.
+          type: boolean
           const: true
 
     # ---------- Stock ----------
@@ -2701,19 +2777,23 @@ components:
         `pending`: added, first stock not started. `stocking`: first stock running. `ready`: serving.
         `updating`: serving while a restock runs. `failed`: the first stock failed (nothing to serve).
         `removing`: being deleted. `offline`: its volume is not mounted.
+      type: string
       enum: [pending, stocking, ready, updating, failed, removing, offline]
     Freshness:
       description: |
         `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
         than twice the check interval. `unknown`: never checked, or the schedule is manual.
+      type: string
       enum: [fresh, due, overdue, unknown]
     WaitingReason:
+      type: [string, 'null']
       enum: [offline, window, queue_paused, concurrency, volume_offline, null]
     EffectiveSchedule:
       type: object
       required: [kind, source, paused]
       properties:
         kind:
+          type: string
           enum: [on_release, interval, manual]
         check_every:
           $ref: '#/components/schemas/Duration'
@@ -2725,6 +2805,7 @@ components:
             - type: 'null'
         source:
           description: Whether this is the catalog's default or the user's override.
+          type: string
           enum: [catalog, user]
         paused:
           description: A paused entry is not restocked on schedule. Restock now still works.
@@ -2794,6 +2875,7 @@ components:
         last_restocked_at:
           $ref: '#/components/schemas/NullableTimestamp'
         last_result:
+          type: [string, 'null']
           enum: [succeeded, failed, skipped, null]
         last_error:
           oneOf:
@@ -2842,6 +2924,7 @@ components:
         trigger:
           $ref: '#/components/schemas/JobTrigger'
         result:
+          type: string
           enum: [succeeded, failed, cancelled, skipped]
         changed:
           description: A new version was activated.
@@ -2877,6 +2960,7 @@ components:
               next_check_at:
                 $ref: '#/components/schemas/Timestamp'
               kind:
+                type: string
                 enum: [on_release, interval]
               window:
                 oneOf:
@@ -2890,8 +2974,10 @@ components:
 
     # ---------- Plans ----------
     PlanStatus:
+      type: string
       enum: [resolving, ready, failed, stale, applied, discarded]
     PlanRequest:
+      description: Pass `changes`, `kit` or both. A request with neither gets `422` with `invalid_params`.
       type: object
       properties:
         changes:
@@ -2900,9 +2986,6 @@ components:
             $ref: '#/components/schemas/PlanChange'
         kit:
           $ref: '#/components/schemas/KitSelection'
-      anyOf:
-        - required: [changes]
-        - required: [kit]
     KitSelection:
       type: object
       required: [id]
@@ -2933,6 +3016,7 @@ components:
       required: [op, item_id]
       properties:
         op:
+          type: string
           const: add
         item_id:
           $ref: '#/components/schemas/ItemId'
@@ -2953,6 +3037,7 @@ components:
       required: [op, stock_id]
       properties:
         op:
+          type: string
           const: remove
         stock_id:
           $ref: '#/components/schemas/StockId'
@@ -2962,6 +3047,7 @@ components:
       required: [op, stock_id]
       properties:
         op:
+          type: string
           const: change
         stock_id:
           $ref: '#/components/schemas/StockId'
@@ -2975,6 +3061,7 @@ components:
       required: [op, stock_id, volume_id]
       properties:
         op:
+          type: string
           const: move
         stock_id:
           $ref: '#/components/schemas/StockId'
@@ -2990,6 +3077,7 @@ components:
         change:
           $ref: '#/components/schemas/PlanChange'
         added_by:
+          type: string
           enum: [user, kit, requires, suggestion]
         item_id:
           $ref: '#/components/schemas/ItemId'
@@ -3009,6 +3097,7 @@ components:
           required: [state]
           properties:
             state:
+              type: string
               enum: [pending, resolved, failed, not_needed]
             version:
               type: [string, 'null']
@@ -3022,12 +3111,14 @@ components:
               description: Change in stored bytes on the target volume (negative for removals).
               $ref: '#/components/schemas/SignedBytes'
             accuracy:
+              type: string
               enum: [exact, estimate]
             fallback:
               type: boolean
             ram_bytes:
               $ref: '#/components/schemas/Bytes'
             error:
+              description: Why the size is a fallback or failed, for example `offline` (503) while the Mac is offline.
               oneOf:
                 - $ref: '#/components/schemas/Problem'
                 - type: 'null'
@@ -3118,6 +3209,7 @@ components:
             Blockers: `volume_full` and `model_too_large` (overridable), `models_split`, `volume_offline`,
             `credentials_required`, `item_not_available`, `duplicate_entry`, `resolve_failed`.
             Warnings: `volume_tight`, `size_estimate`, `licence_review`, `model_tight`, `slow_volume`.
+          type: string
           enum:
             - volume_full
             - model_too_large
@@ -3147,6 +3239,7 @@ components:
         id:
           type: string
         kind:
+          type: string
           enum: [smaller_variant, lower_zoom, fewer_themes, smaller_region, smaller_model, move_volume, remove]
         title:
           description: Ready to show, for example "Use Wikipedia (English) nopic instead of maxi".
@@ -3188,6 +3281,7 @@ components:
           $ref: '#/components/schemas/PlanStatus'
         fit:
           description: The worst volume's status. `unknown` while resolving.
+          type: string
           enum: [green, amber, red, unknown]
         created_at:
           $ref: '#/components/schemas/Timestamp'
@@ -3226,8 +3320,10 @@ components:
               description: Download time at the measured speed. `null` when the speed is unknown.
               type: [integer, 'null']
             bandwidth_bps:
+              description: The download speed used for `estimated_seconds`, in bytes per second.
               type: [integer, 'null']
             bandwidth_source:
+              type: string
               enum: [measured, probe, unknown]
             has_estimates:
               description: At least one size is an estimate.
@@ -3257,9 +3353,14 @@ components:
             reasons:
               type: array
               items:
+                type: string
                 enum: [override_storage, override_model, licence_review]
             text:
-              description: The exact text the user confirms, for example "I understand this may fill the drive".
+              description: |
+                The exact text the user confirms, chosen by the server from the first entry in `reasons`:
+                `override_storage` gives "I understand this may fill the drive", `override_model` gives "I understand
+                this model may not run well on this Mac" and `licence_review` gives "I understand some items' licences
+                are still under review". Empty when `required` is false. Show it as given; don't build it in the client.
               type: string
         job_ids:
           description: Jobs queued when the plan was applied.
@@ -3280,12 +3381,16 @@ components:
       description: |
         `stock`: first download. `restock`: check and update. `verify`: re-check the active version. `move`: copy to
         another volume (its `download` phase copies). `remove`: delete the entry.
+      type: string
       enum: [stock, restock, verify, move, remove]
     JobTrigger:
+      type: string
       enum: [plan, schedule, catch_up, manual, adopt]
     JobState:
+      type: string
       enum: [queued, running, succeeded, failed, cancelled, skipped]
     JobPhase:
+      type: string
       enum: [check, preflight, download, verify, build, activate, health, cleanup]
     JobProgress:
       type: object
@@ -3302,6 +3407,7 @@ components:
           type: [integer, 'null']
           minimum: 0
         rate_bps:
+          description: Current transfer rate in bytes per second. `null` when unknown.
           type: [integer, 'null']
         eta_seconds:
           type: [integer, 'null']
@@ -3357,6 +3463,7 @@ components:
               phase:
                 $ref: '#/components/schemas/JobPhase'
               state:
+                type: string
                 enum: [pending, running, done, skipped, failed]
               started_at:
                 $ref: '#/components/schemas/NullableTimestamp'
@@ -3387,6 +3494,7 @@ components:
           description: 'For example "Already up to date" or "Skipped: needs 12.4 GB more on RestockA".'
           type: [string, 'null']
         error:
+          description: Why the job failed, for example `offline` (503) when the Mac went offline mid-download.
           oneOf:
             - $ref: '#/components/schemas/Problem'
             - type: 'null'
@@ -3410,16 +3518,19 @@ components:
           required: [large_downloads, small_downloads, builds, large_threshold_bytes]
           properties:
             large_downloads:
+              type: integer
               const: 1
             small_downloads:
               type: integer
             builds:
+              type: integer
               const: 1
             large_threshold_bytes:
               $ref: '#/components/schemas/Bytes'
 
     # ---------- Services, LAN, connectivity ----------
     ServiceState:
+      type: string
       enum: [stopped, starting, running, unhealthy, failed, stopping, unavailable]
     Service:
       type: object
@@ -3430,6 +3541,7 @@ components:
         title:
           type: string
         kind:
+          type: string
           enum: [builtin, supervised]
         phase:
           $ref: '#/components/schemas/Phase'
@@ -3472,6 +3584,7 @@ components:
         sharing:
           type: boolean
         enabled_by:
+          type: [string, 'null']
           enum: [user, auto, null]
         enabled_at:
           $ref: '#/components/schemas/NullableTimestamp'
@@ -3490,7 +3603,9 @@ components:
           required: [name, registered]
           properties:
             name:
-              description: The name actually registered, for example restock.local or restock-2.local after a conflict.
+              description: |
+                The name actually registered, for example restock.local, or restock-2.local through restock-9.local
+                after a conflict.
               type: string
             registered:
               type: boolean
@@ -3506,6 +3621,7 @@ components:
                 type: string
                 examples: [en0]
               kind:
+                type: string
                 enum: [ethernet, wifi, other]
               ipv4:
                 type: [string, 'null']
@@ -3522,7 +3638,7 @@ components:
           type: integer
     LanSettings:
       type: object
-      required: [auto_enable, offline_minutes, auto_disable, port, bonjour_name]
+      required: [auto_enable, offline_minutes, auto_disable, port, bonjour_name, fixed_address_confirmed, fixed_address_ipv4]
       properties:
         auto_enable:
           description: Turn sharing on when connectivity has been `offline` for `offline_minutes`.
@@ -3544,9 +3660,23 @@ components:
           maximum: 65535
           default: 80
         bonjour_name:
+          description: |
+            The preferred Bonjour name, without `.local`. If it is taken on the network, restockd tries `restock-2`
+            through `restock-9` (with this name in place of `restock`) and reports the one it got in `LanState`.
           type: string
           pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
           default: restock
+        fixed_address_confirmed:
+          description: |
+            The user has confirmed that the router reserves this Mac's address (a DHCP reservation). restockd keeps
+            it with the address it was confirmed for; see `fixed_address_ipv4`. The readiness check
+            `server.fixed_address` passes when the Mac's address is configured manually, or when this is true and the
+            address hasn't changed since.
+          type: boolean
+          default: false
+        fixed_address_ipv4:
+          description: The IPv4 address the reservation was confirmed for. `null` until confirmed.
+          type: [string, 'null']
     LanSettingsPatch:
       type: object
       properties:
@@ -3565,7 +3695,12 @@ components:
         bonjour_name:
           type: string
           pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+        fixed_address_confirmed:
+          description: |
+            `true` records the Mac's current IPv4 address as reserved in the router. `false` clears the confirmation.
+          type: boolean
     ConnectivityState:
+      type: string
       enum: [online, degraded, captive, offline, no_network]
     Connectivity:
       type: object
@@ -3613,6 +3748,12 @@ components:
 
     # ---------- Readiness and alerts ----------
     ReadinessLevel:
+      description: |
+        `quick` runs the `server` checks (FileVault, power, sleep, drive mounting, UPS, background item, firewall,
+        fixed address, drives), the `services` checks and the `content` checks. `full` adds the portal, maps,
+        search and Ask endpoint checks and the portal assets. `offline_drill` runs `full` while the internet is
+        disconnected and LAN sharing is on.
+      type: string
       enum: [quick, full, offline_drill]
     ReadinessCheck:
       type: object
@@ -3622,10 +3763,12 @@ components:
           type: string
           examples: [server.autorestart, content.stk_01JDX0000000000000000000000.files]
         group:
+          type: string
           enum: [server, services, content, portal, maps, search, ask, offline, lan]
         title:
           type: string
         result:
+          type: string
           enum: [pass, warn, fail, skipped]
         message:
           type: [string, 'null']
@@ -3633,8 +3776,12 @@ components:
           description: What to do about a warning or failure.
           type: [string, 'null']
         fix_action:
-          description: A setting `restock-helper` can apply for the user. The app calls the helper, not this API.
-          enum: [autorestart, no_sleep, automount, ups_halt, firewall_allow, background_item, null]
+          description: |
+            A setting `restock-helper` can apply for the user. The app calls the helper, not this API.
+            `confirm_fixed_address` is the exception: the app sets `fixed_address_confirmed` with
+            `PATCH /lan/settings`.
+          type: [string, 'null']
+          enum: [autorestart, no_sleep, automount, ups_halt, firewall_allow, background_item, confirm_fixed_address, null]
         subject:
           $ref: '#/components/schemas/Subject'
     ReadinessRun:
@@ -3646,9 +3793,11 @@ components:
         level:
           $ref: '#/components/schemas/ReadinessLevel'
         state:
+          type: string
           enum: [running, waiting_for_user, passed, warned, failed, cancelled]
         step:
           description: The offline drill's step.
+          type: [string, 'null']
           enum: [disconnect, waiting_offline, waiting_sharing, checking, reconnect, done, null]
         prompt:
           description: Text to show while `waiting_for_user`.
@@ -3716,6 +3865,7 @@ components:
         id:
           $ref: '#/components/schemas/AlertId'
         code:
+          type: string
           enum:
             - restock_failed
             - restock_skipped_space
@@ -3730,6 +3880,7 @@ components:
             - credentials_needed
             - readiness_failed
         severity:
+          type: string
           enum: [info, warning, critical]
         title:
           type: string
@@ -3737,6 +3888,7 @@ components:
           type: string
         state:
           description: '`resolved` when the condition clears on its own (a drive comes back, a later restock succeeds).'
+          type: string
           enum: [open, acknowledged, resolved]
         created_at:
           $ref: '#/components/schemas/Timestamp'
@@ -3772,10 +3924,12 @@ components:
         capabilities:
           type: array
           items:
+            type: string
             enum: [completion, tools, thinking, vision, embedding]
         roles:
           type: array
           items:
+            type: string
             enum: [ask, embedding, vision]
         context_length:
           type: integer
@@ -3820,6 +3974,7 @@ components:
             - $ref: '#/components/schemas/StockId'
             - type: 'null'
         vision_model:
+          description: Accepted and stored for a later phase. Nothing uses it yet.
           oneOf:
             - $ref: '#/components/schemas/StockId'
             - type: 'null'
@@ -3830,6 +3985,7 @@ components:
             available:
               type: boolean
             reason:
+              type: [string, 'null']
               enum: [no_model, no_tools_model, ollama_down, null]
             queue_depth:
               type: integer
@@ -3860,6 +4016,7 @@ components:
             - $ref: '#/components/schemas/StockId'
             - type: 'null'
         vision_model:
+          description: Accepted and stored for a later phase. Nothing uses it yet.
           oneOf:
             - $ref: '#/components/schemas/StockId'
             - type: 'null'
@@ -3915,6 +4072,7 @@ components:
             - $ref: '#/components/schemas/StockId'
             - type: 'null'
         vision_model:
+          description: Accepted and stored for a later phase. Nothing uses it yet.
           oneOf:
             - $ref: '#/components/schemas/StockId'
             - type: 'null'
@@ -3969,6 +4127,7 @@ components:
               title:
                 type: string
               role:
+                type: string
                 enum: [ask, embedding, vision]
               ram_bytes:
                 $ref: '#/components/schemas/Bytes'
@@ -3990,6 +4149,7 @@ components:
         id:
           $ref: '#/components/schemas/DocumentId'
         scope:
+          type: string
           enum: [library, session]
         title:
           type: string
@@ -4003,6 +4163,7 @@ components:
         pages:
           type: [integer, 'null']
         state:
+          type: string
           enum: [processing, ready, failed]
         chunks:
           type: integer
@@ -4013,6 +4174,7 @@ components:
 
     # ---------- Events ----------
     EventType:
+      type: string
       enum:
         - job.progress
         - job.state
@@ -4081,6 +4243,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: job.progress
             data:
               type: object
@@ -4101,6 +4264,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: job.state
             data:
               $ref: '#/components/schemas/Job'
@@ -4111,6 +4275,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: stock.updated
             data:
               $ref: '#/components/schemas/StockEntry'
@@ -4121,6 +4286,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: stock.removed
             data:
               type: object
@@ -4135,6 +4301,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: plan.updated
             data:
               $ref: '#/components/schemas/Plan'
@@ -4145,6 +4312,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: plan.stale
             data:
               type: object
@@ -4153,6 +4321,7 @@ components:
                 plan_id:
                   $ref: '#/components/schemas/PlanId'
                 reason:
+                  type: string
                   enum: [stock_changed, free_space_changed, catalog_changed, volume_changed]
     QueueStateEvent:
       allOf:
@@ -4161,6 +4330,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: queue.state
             data:
               $ref: '#/components/schemas/Queue'
@@ -4171,6 +4341,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: service.state
             data:
               $ref: '#/components/schemas/Service'
@@ -4181,6 +4352,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: lan.state
             data:
               $ref: '#/components/schemas/LanState'
@@ -4192,6 +4364,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: connectivity
             data:
               $ref: '#/components/schemas/Connectivity'
@@ -4202,6 +4375,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: alert
             data:
               $ref: '#/components/schemas/Alert'
@@ -4212,6 +4386,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: catalog.updated
             data:
               $ref: '#/components/schemas/CatalogInfo'
@@ -4223,6 +4398,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: volume.changed
             data:
               $ref: '#/components/schemas/Volume'
@@ -4233,6 +4409,7 @@ components:
           required: [type, data]
           properties:
             type:
+              type: string
               const: readiness.updated
             data:
               $ref: '#/components/schemas/ReadinessRun'
@@ -4244,4 +4421,5 @@ components:
           required: [type]
           properties:
             type:
+              type: string
               const: resync

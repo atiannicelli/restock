@@ -38,6 +38,46 @@ def merge_patch(target, patch):
     return result
 
 
+def when(prop: str, value, then: dict) -> dict:
+    return {"if": {"properties": {prop: {"const": value}}, "required": [prop]}, "then": then}
+
+
+def with_rules(schema: dict) -> dict:
+    """Add the conditional rules that schema.json leaves out so code generators see plain object types."""
+    schema = copy.deepcopy(schema)
+    defs = schema["$defs"]
+    defs["source"]["allOf"] = [
+        when("adapter", adapter, {"properties": {"config": {"$ref": f"#/$defs/config-{adapter}"}}})
+        for adapter in defs["adapter"]["enum"]
+    ]
+    defs["checksum"]["allOf"] = [when("kind", "pinned", {"required": ["value"]})]
+    defs["config-http-index"]["allOf"] = [
+        when("format", "html", {"required": ["link_pattern"]}),
+        when("format", "json", {"required": ["items_path", "url_field"]}),
+    ]
+    defs["config-pmtiles-extract"]["oneOf"] = [
+        {"required": ["url"], "not": {"required": ["builds_url"]}},
+        {"required": ["builds_url", "download_base"], "not": {"required": ["url"]}},
+    ]
+    defs["catalogSchedule"]["allOf"] = [
+        when("kind", "on_release", {"required": ["check_every"]}),
+        when("kind", "interval", {"required": ["every"]}),
+    ]
+    region_param = {
+        "properties": {"name": {"const": "region"}, "type": {"const": "region"}, "required": {"const": True}},
+        "required": ["name", "type", "required"],
+    }
+    schema["allOf"] = [
+        {"if": {"properties": {"source": when("adapter", "ollama-registry", {})["if"]}},
+         "then": {"required": ["model"]}},
+        {"if": {"properties": {"source": when("adapter", "opds-books", {})["if"]}},
+         "then": {"required": ["credentials"]}},
+        {"if": {"properties": {"source": {"properties": {"config": when("extent", "region", {})["if"]}}}},
+         "then": {"required": ["params"], "properties": {"params": {"contains": region_param}}}},
+    ]
+    return schema
+
+
 def load_yaml_dir(path: Path) -> dict[str, tuple[Path, dict]]:
     docs = {}
     for f in sorted(path.glob("*.yaml")):
@@ -52,7 +92,7 @@ def main() -> int:
     def err(where: Path, msg: str) -> None:
         errors.append(f"{where.relative_to(ROOT)}: {msg}")
 
-    item_schema = json.loads((CATALOG / "schema.json").read_text())
+    item_schema = with_rules(json.loads((CATALOG / "schema.json").read_text()))
     kit_schema = json.loads((CATALOG / "kit.schema.json").read_text())
     for schema in (item_schema, kit_schema):
         Draft202012Validator.check_schema(schema)

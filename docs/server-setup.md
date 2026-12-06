@@ -124,7 +124,9 @@ settings.
 
 In your router's admin page, add a DHCP reservation for the Mac, which some routers call a static lease. The address in
 QR codes, bookmarks and printed signs then never changes. Restock shows the Mac's address and MAC address on its
-Sharing page so you can copy them.
+Sharing page so you can copy them. Then tick **I've reserved this address** in the checklist. `restockd` records the
+address you confirmed and warns if the Mac later gets a different one. Setting a manual address in System Settings →
+Network also passes, with no confirmation needed.
 
 ### 7. Allow the gateway through the firewall (auto)
 
@@ -148,7 +150,7 @@ Stealth mode can stay on. Restock only answers HTTP on its gateway port.
 | UPS | `pmset -g batt` and `pmset -g ups` | A UPS is reported, with a halt level set |
 | Background item | `SMAppService` status | Enabled |
 | Firewall | `socketfilterfw --getappblocked` | `restockd` not blocked |
-| Fixed address | The router's lease isn't visible to the Mac, so you confirm it yourself | Confirmed |
+| Fixed address | `ipconfig getsummary` on the default-route interface; the router's lease isn't visible, so you confirm a reservation | A manual address, or a confirmed reservation that still matches |
 | Stockpile drives | Each volume in the stock list is mounted with ownership on | All mounted |
 
 ## Stockpile drives

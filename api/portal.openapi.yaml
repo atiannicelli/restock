@@ -18,6 +18,10 @@ info:
       is on. The port is 80, or 8080 when 80 can't be bound. The portal calls the API on its own origin, so the full
       path of `GET /status` is `/api/v1/status` on whatever host the browser used (`restock.local`, the IP address or
       `127.0.0.1`).
+    - The gateway answers only to IP addresses, single-label names, `localhost` and names under LAN-only domains
+      (`.local`, `.lan`, `.home.arpa`, `.internal` and similar). A request whose `Host` is any other domain gets
+      `421 Misdirected Request` with the problem code `bad_request`, so a public web page can't reach the gateway
+      through DNS rebinding.
     - The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never
       collide with the content paths the gateway proxies. The routes and their query parameters are listed under
       [Portal deep links](README.md#portal-deep-links). URLs in responses are root-relative paths on the same
@@ -31,7 +35,7 @@ info:
       | `/library/catalog/v2/illustration/{uuid}` | kiwix-serve | Book icons |
       | `/maps/data/{stock_id}/{theme}.pmtiles` | Gateway | Map tiles, with HTTP Range support for pmtiles.js |
       | `/maps/assets/...` | Gateway | Map fonts (glyph PBFs) and sprites |
-      | `/files/{stock_id}/...` | Gateway | Stocked files such as OpenStax PDFs |
+      | `/files/{stock_id}/...` | Gateway | Stocked files such as OpenStax PDFs. HTML, SVG and XML files and directory listings are served with a `sandbox` `Content-Security-Policy`, so they can't run scripts on the portal's origin |
       | `/learn/`, `/media/`, `/tools/` | Kolibri, Jellyfin, static files | Phase 2 sections |
 
     ## Who can do what
@@ -48,8 +52,8 @@ info:
       request's `Host`, or `Sec-Fetch-Site: same-origin`. Otherwise they get `403 cross_origin`. The API sends no CORS
       headers.
     - **Rate limits** apply per client (the cookie, or the IP address without one). By default: 20 requests per
-      second for search, places and library endpoints; 10 Ask messages per minute; 20 uploads per hour. Over the
-      limit, requests get `429 rate_limited` with `Retry-After`.
+      second for search, places and library endpoints; 20 new Ask sessions and 10 Ask messages per minute; 20 uploads
+      per hour. Over the limit, requests get `429 rate_limited` with `Retry-After`.
 
     ## Conventions
 
@@ -77,10 +81,12 @@ info:
     | Code | Status | Meaning |
     |---|---|---|
     | `bad_request` | 400 | The request is malformed |
+    | `bad_request` | 421 | The `Host` header isn't one the gateway answers to |
     | `client_required` | 401 | Ask needs the `restock_client` cookie. This response sets it; retry once |
     | `cross_origin` | 403 | A state-changing request came from another origin |
     | `uploads_disabled` | 403 | The admin hasn't allowed LAN uploads, or no embedding model is stocked |
     | `not_found` | 404 | No such resource, or it belongs to another client |
+    | `method_not_allowed` | 405 | The method isn't allowed on this path from the LAN; see `Allow` |
     | `session_busy` | 409 | The session is already answering a message |
     | `document_limit` | 409 | The session already has the maximum number of documents |
     | `file_too_large` | 413 | The upload is over the size limit |
@@ -648,6 +654,7 @@ paths:
       tags: [Ask]
       operationId: createAskSession
       summary: Start an Ask session
+      description: Each client can start 20 sessions a minute. Over that, the response is `429 rate_limited`.
       security:
         - restockClient: []
       requestBody:
@@ -882,7 +889,8 @@ paths:
         Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
         is extracted and embedded in the background; the document is `processing` until then, and
         `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
-        and 5 files per session by default.
+        and 5 files per session by default. restockd reads PDF, HTML, Markdown and plain text itself and converts
+        DOCX and RTF to text with macOS `textutil`.
       security:
         - restockClient: []
       requestBody:
@@ -1431,11 +1439,11 @@ components:
       maxLength: 64
       examples: ['3c2b7e1a-8f4d-4b6e-9a5c-1d2e3f4a5b6c']
     Category:
-      $ref: '../catalog/schema.json#/$defs/category'
+      $ref: '../catalog/schema.json#/$defs/catalogCategory'
     Licence:
-      $ref: '../catalog/schema.json#/$defs/licence'
+      $ref: '../catalog/schema.json#/$defs/catalogLicence'
     OvertureTheme:
-      $ref: '../catalog/schema.json#/$defs/overtureTheme'
+      $ref: '../catalog/schema.json#/$defs/catalogOvertureTheme'
     Location:
       type: object
       required: [lat, lon]
@@ -1467,6 +1475,7 @@ components:
       minItems: 4
       maxItems: 4
     SectionId:
+      type: string
       enum: [library, maps, ask, files, learn, media, apps, tools, sources]
     UnavailableReason:
       description: |
@@ -1474,6 +1483,7 @@ components:
         running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
         index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
         `no_tools_model`: no stocked chat model supports tools.
+      type: [string, 'null']
       enum:
         - not_stocked
         - coming_later
@@ -1488,13 +1498,17 @@ components:
       description: |
         `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
         than twice the check interval. `unknown`: never checked, or the schedule is manual.
+      type: string
       enum: [fresh, due, overdue, unknown]
     ServingState:
       description: '`ready`: serving. `updating`: serving while a restock runs. `offline`: its volume is not mounted.'
+      type: string
       enum: [ready, updating, offline]
     ConnectivityState:
+      type: string
       enum: [online, degraded, captive, offline, no_network]
     EmergencyGroup:
+      type: string
       enum:
         - hospital
         - urgent_care
@@ -1512,6 +1526,7 @@ components:
         - community_centre
     DivisionSubtype:
       description: Overture division subtypes. The search index keeps the ones present in the region.
+      type: string
       enum:
         - country
         - dependency
@@ -1623,6 +1638,7 @@ components:
               type: boolean
             enabled_by:
               description: '`auto` when sharing turned on because the internet was down.'
+              type: [string, 'null']
               enum: [user, auto, null]
             enabled_at:
               $ref: '#/components/schemas/NullableTimestamp'
@@ -1632,8 +1648,10 @@ components:
           required: [result, level, finished_at]
           properties:
             result:
+              type: [string, 'null']
               enum: [passed, warned, failed, null]
             level:
+              type: [string, 'null']
               enum: [full, offline_drill, null]
             finished_at:
               $ref: '#/components/schemas/NullableTimestamp'
@@ -1686,6 +1704,7 @@ components:
           description: Stock entries shown in the section.
           type: integer
         phase:
+          type: string
           enum: [mvp, '2', '3']
 
     # ---------- Library ----------
@@ -1816,6 +1835,7 @@ components:
       properties:
         kind:
           description: '`article` opens the page. `full_text` runs a library search for the text.'
+          type: string
           enum: [article, full_text]
         book_id:
           $ref: '#/components/schemas/BookId'
@@ -1829,6 +1849,7 @@ components:
 
     # ---------- Unified search ----------
     SearchGroupId:
+      type: string
       enum: [library, places, addresses, divisions, documents]
     UnifiedSearchResults:
       type: object
@@ -1878,6 +1899,7 @@ components:
           required: [group, results]
           properties:
             group:
+              type: string
               const: library
             lang:
               type: string
@@ -1892,6 +1914,7 @@ components:
           required: [group, results]
           properties:
             group:
+              type: string
               const: places
             results:
               type: array
@@ -1904,6 +1927,7 @@ components:
           required: [group, results]
           properties:
             group:
+              type: string
               const: addresses
             results:
               type: array
@@ -1916,6 +1940,7 @@ components:
           required: [group, results]
           properties:
             group:
+              type: string
               const: divisions
             results:
               type: array
@@ -1928,6 +1953,7 @@ components:
           required: [group, results]
           properties:
             group:
+              type: string
               const: documents
             results:
               type: array
@@ -2031,6 +2057,7 @@ components:
             url:
               type: string
             encoding:
+              type: string
               enum: [terrarium, mapbox]
             max_zoom:
               type: integer
@@ -2058,6 +2085,7 @@ components:
         item_id:
           $ref: '#/components/schemas/ItemId'
         kind:
+          type: string
           enum: [overview, region]
         name:
           description: The region's name, or "World" for the overview.
@@ -2107,6 +2135,7 @@ components:
       required: [version, sources, layers]
       properties:
         version:
+          type: integer
           const: 8
         name:
           type: string
@@ -2417,6 +2446,7 @@ components:
 
     # ---------- Ask ----------
     ToolName:
+      type: string
       enum: [search_library, read_article, search_places, search_my_docs]
     AskInfo:
       type: object
@@ -2441,6 +2471,7 @@ components:
             capabilities:
               type: array
               items:
+                type: string
                 enum: [completion, tools, thinking, vision, embedding]
             context_length:
               type: [integer, 'null']
@@ -2467,6 +2498,7 @@ components:
               description: True when admin `AiSettings.allow_uploads` is on and an embedding model is stocked.
               type: boolean
             reason:
+              type: [string, 'null']
               enum: [disabled, no_embedding_model, null]
             max_bytes:
               description: Admin `AiSettings.upload_max_bytes`.
@@ -2503,6 +2535,7 @@ components:
           description: Sessions are deleted after this many days without use (admin `AiSettings.session_retention_days`).
           type: integer
     AskSessionState:
+      type: string
       enum: [idle, queued, generating]
     AskSessionSummary:
       type: object
@@ -2576,6 +2609,7 @@ components:
           default: false
     MessageState:
       description: User messages are always `complete`.
+      type: string
       enum: [queued, generating, complete, stopped, failed]
     Message:
       type: object
@@ -2584,6 +2618,7 @@ components:
         id:
           $ref: '#/components/schemas/MessageId'
         role:
+          type: string
           enum: [user, assistant]
         content:
           description: Markdown. Citations appear as `[n]`, matching `citations[].n`.
@@ -2633,6 +2668,7 @@ components:
           type: integer
           minimum: 1
         kind:
+          type: string
           enum: [library, place, address, document]
         title:
           type: string
@@ -2688,6 +2724,7 @@ components:
           type: integer
           minimum: 1
         state:
+          type: string
           enum: [running, ok, error]
         summary:
           description: A short description of the result, for example "5 articles".
@@ -2701,6 +2738,7 @@ components:
 
     # ---------- Ask stream events ----------
     AskEventType:
+      type: string
       enum: [queued, start, thinking, token, tool_call, tool_result, citation, done, error]
     AskEvent:
       description: The `data` of one server-sent event. `type` matches the event's `event:` line.
@@ -2743,6 +2781,7 @@ components:
           required: [type, position, depth]
           properties:
             type:
+              type: string
               const: queued
             position:
               description: 1 means next.
@@ -2758,6 +2797,7 @@ components:
           required: [type, user_message_id, model]
           properties:
             type:
+              type: string
               const: start
             user_message_id:
               $ref: '#/components/schemas/MessageId'
@@ -2771,6 +2811,7 @@ components:
           required: [type, text]
           properties:
             type:
+              type: string
               const: thinking
             text:
               type: string
@@ -2782,6 +2823,7 @@ components:
           required: [type, text]
           properties:
             type:
+              type: string
               const: token
             text:
               type: string
@@ -2793,6 +2835,7 @@ components:
           required: [type, call]
           properties:
             type:
+              type: string
               const: tool_call
             call:
               $ref: '#/components/schemas/ToolCall'
@@ -2804,6 +2847,7 @@ components:
           required: [type, call]
           properties:
             type:
+              type: string
               const: tool_result
             call:
               $ref: '#/components/schemas/ToolCall'
@@ -2815,6 +2859,7 @@ components:
           required: [type, citation]
           properties:
             type:
+              type: string
               const: citation
             citation:
               $ref: '#/components/schemas/Citation'
@@ -2826,6 +2871,7 @@ components:
           required: [type, message]
           properties:
             type:
+              type: string
               const: done
             message:
               $ref: '#/components/schemas/Message'
@@ -2837,6 +2883,7 @@ components:
           required: [type, problem]
           properties:
             type:
+              type: string
               const: error
             problem:
               $ref: '#/components/schemas/Problem'
@@ -2850,6 +2897,7 @@ components:
           $ref: '#/components/schemas/DocumentId'
         scope:
           description: '`library` documents come from the admin; `session` documents belong to one Ask session.'
+          type: string
           enum: [library, session]
         session_id:
           description: For session documents.
@@ -2868,6 +2916,7 @@ components:
         pages:
           type: [integer, 'null']
         state:
+          type: string
           enum: [processing, ready, failed]
         error:
           type: [string, 'null']
@@ -3049,6 +3098,7 @@ components:
         title:
           type: string
         kind:
+          type: string
           enum: [photos, videos, music, mixed]
         item_count:
           type: integer
@@ -3067,6 +3117,7 @@ components:
           type: string
           examples: [Organic Maps]
         platform:
+          type: string
           enum: [android, ios, macos, windows, linux, firmware]
         version:
           type: string

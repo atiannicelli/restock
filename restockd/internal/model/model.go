@@ -36,7 +36,7 @@ type TimeWindow struct {
 	End   string `json:"end"`
 }
 
-// Schedule is catalog/schema.json#/$defs/schedule.
+// Schedule is catalog/schema.json#/$defs/catalogSchedule.
 type Schedule struct {
 	Kind       string      `json:"kind"`
 	CheckEvery string      `json:"check_every,omitempty"`

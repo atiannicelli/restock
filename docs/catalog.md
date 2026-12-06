@@ -39,7 +39,11 @@ On every merge to `main`, CI builds and publishes three files to GitHub Pages un
 - `catalog.json`: every item and kit, converted from YAML, plus the build time and the commit it was built from. Its
   `version` is the UTC build time (for example `20261204T101500Z`).
 - `regions.json`: countries and first-level regions (states, provinces) with names and bounding boxes, built from
-  Overture divisions. The region picker uses it offline.
+  Overture divisions. The region picker uses it offline. The copy committed in `catalog/regions.json` has boxes only;
+  the app bundles it, and the catalog job publishes it until a polygon build exists. The `regions` workflow
+  (`.github/workflows/regions.yml`) checks the Overture STAC catalog twice a week, and for a new release builds
+  `regions.json` with simplified polygons, then signs and publishes the catalog with it. Later catalog publishes keep
+  that file unless the committed one is from a newer release. See [regions.json](#regionsjson) for the format.
 - `catalog.json.minisig` and `regions.json.minisig`: [minisign](https://jedisct1.github.io/minisign/) (Ed25519)
   signatures.
 
@@ -154,7 +158,8 @@ smaller tier (comprehensive → standard → essential).
 `string`, `integer`, `boolean` or `enum`), a `title`, `required`, and optionally `description`, `enum` and `default`.
 
 The only parameter type the seed catalog uses is `region`, for regional maps and the search index. An adapter with
-`extent: region` must declare `{name: region, type: region, required: true}`; the schema enforces this.
+`extent: region` must declare `{name: region, type: region, required: true}`; `scripts/validate_catalog.py` enforces
+this.
 
 A **Region** value looks like this:
 
@@ -176,10 +181,43 @@ A **Region** value looks like this:
 The same item can be stocked more than once with different parameters, for example a regional map of your state and
 another of the state next door. Each is a separate stock entry with its own schedule.
 
+### regions.json
+
+`restockd catalog regions` builds `regions.json` from an Overture release's `division_area` GeoParquet files:
+
+```json
+{
+  "schema_version": 1,
+  "version": "20261206T023932Z",
+  "built_at": "2026-12-06T02:39:32Z",
+  "release": "2026-11-18.0",
+  "regions": [
+    {"id": "c8ddabc7-...", "name": "Andorra", "subtype": "country", "country": "AD", "parent_name": null,
+     "bbox": [1.4077, 42.4288, 1.7867, 42.656], "admin_level": 0},
+    {"id": "6f76dcc3-...", "name": "Andorra la Vella", "subtype": "region", "country": "AD",
+     "parent_name": "Andorra", "parent_id": "c8ddabc7-...", "bbox": [1.4603, 42.4735, 1.5484, 42.5229],
+     "admin_level": 1}
+  ]
+}
+```
+
+- `release` (top level) is the Overture release the regions were built from. `version` is the build time.
+- `subtype` is `country` or `region`. Overture dependencies (Puerto Rico, Greenland and so on) are listed as
+  `country`. When a country and a dependency share a code, the country wins.
+- `country` is the ISO 3166-1 alpha-2 code. `parent_name` and `parent_id` point a region at its country.
+- `local_name` is the name in the region's own language, when it differs from `name`. `admin_level` is Overture's
+  level (0 for countries, 1 for regions).
+- `bbox` is `[west, south, east, north]`; west is greater than east across the antimeridian.
+- `geometry` is optional: a simplified GeoJSON Polygon or MultiPolygon that contains the region's land area. Only the
+  polygon build has it. restockd uses it to clip regional extracts, but the admin API's `GET /v1/regions` never
+  returns it. A region parameter that carries an `id` and no `geometry` gets the polygon filled in from `regions.json`.
+
 ## Adapters
 
 An adapter knows how to find the newest version of a source, how big it is, how to download and verify it, and how to
 turn it into what the service needs. Each adapter's `config` has its own schema (`$defs/config-<adapter>`).
+`source.config` in the schema accepts any of them; `scripts/validate_catalog.py` checks that it is the one for the
+item's adapter.
 
 | Adapter | Use it for | Key config | Version comes from |
 |---|---|---|---|
@@ -482,7 +520,10 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
    uv run scripts/validate_catalog.py
    ```
 
-   It checks every item and kit against its schema (with format checks), that ids match file names, that variant ids
+   It checks every item and kit against its schema (with format checks) plus the rules the schema leaves out so that
+   code generators can read it: each adapter's own config, `region` params for regional extents, a `value` for pinned
+   checksums, the `http-index` fields each format needs, `url` or `builds_url` for `pmtiles-extract`, `credentials`
+   for `opds-books`, and the fields each schedule kind needs. It also checks that ids match file names, that variant ids
    are unique and `default_variant` exists, that every variant's merged config is valid, that `requires` entries exist
    with no cycles or later-phase dependencies, that `model` appears only on Ollama items, that only runtimes are hidden,
    and that kits reference real items, variants and parameters and fit their drives.
