@@ -108,14 +108,13 @@ func catalogCmd(args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		// MarshalText gives the usual minisign layout: a comment line, then the key.
 		pt, _ := pub.MarshalText()
 		if err := os.WriteFile(*out+".key", enc, 0o600); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		// The usual minisign layout: a comment line, then the key on the last line.
-		pubFile := fmt.Sprintf("untrusted comment: minisign public key %X\n%s\n", pub.ID(), pt)
-		if err := os.WriteFile(*out+".pub", []byte(pubFile), 0o644); err != nil {
+		if err := os.WriteFile(*out+".pub", append(pt, '\n'), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

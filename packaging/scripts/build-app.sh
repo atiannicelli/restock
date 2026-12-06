@@ -15,6 +15,7 @@
 #   APP_BIN_DIR         SwiftPM release products (default: swift build --show-bin-path)
 #   RESTOCKD_BIN        restockd binary (default: restockd/bin/restockd)
 #   CATALOG_DIR         signed catalog to bundle (default: build/catalog)
+#   CATALOG_PUBKEY      the key restockd trusts, to check the bundled catalog against (default: see catalog-pubkey.sh)
 #   SPARKLE_PUBLIC_KEY  EdDSA public key; Sparkle is off without it
 #   VERSION, BUILD_NUMBER
 #   RESTOCK_RELEASE=1   fail when restockd or the signed catalog is missing
@@ -80,6 +81,11 @@ if [[ -f "$catalog_dir/catalog.json" ]]; then
         [[ -f "$catalog_dir/$f" ]] && cp "$catalog_dir/$f" "$contents/Resources/catalog/"
     done
     [[ -f "$catalog_dir/catalog.json.minisig" ]] || warn "the bundled catalog is unsigned; restockd will ignore it"
+    pub="$("$here/catalog-pubkey.sh")"
+    if [[ -x "$contents/MacOS/restockd" && -f "$catalog_dir/catalog.json.minisig" && -n "$pub" ]]; then
+        "$contents/MacOS/restockd" catalog verify --dir "$contents/Resources/catalog" --pubkey "$pub" >/dev/null ||
+            fail "the bundled catalog isn't signed by $pub, so restockd would ignore it"
+    fi
 elif [[ "$release" == 1 ]]; then
     fail "$catalog_dir/catalog.json not found"
 else

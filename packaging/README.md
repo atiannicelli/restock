@@ -19,9 +19,11 @@ You need Xcode 26 or later on an Apple silicon Mac, plus Go (for restockd), Node
 catalog public key built in, the signed catalog, the app, then the bundle, signing and the DMG. A part that isn't in
 the tree yet is skipped with a warning, so `make` works with only `app/`.
 
-A local build is ad-hoc signed, so it runs only on the Mac that built it. Without `CATALOG_KEY_FILE`, `make` creates a
-throwaway catalog key in `build/keys/`, signs the bundled catalog with it and builds its public key into restockd. Such
-a build has a working catalog but won't accept the published one, because that's signed with the real key.
+A local build is ad-hoc signed, so it runs only on the Mac that built it. Every build's restockd trusts the real catalog
+key in `catalog/restock-catalog.pub`. Without `CATALOG_KEY_FILE`, `make` can't sign the tree's `catalog/`, so it
+downloads the published catalog, checks its signature and bundles that; the app then also accepts catalog updates.
+`make DEV_CATALOG=1` builds offline instead, or tries catalog edits: it creates a throwaway key in `build/keys/`, signs
+the tree's catalog with it and builds that key into restockd, so the build won't accept the published catalog.
 
 Don't register a local build's LaunchDaemon on a Mac you care about. It runs system-wide as `_restock`, and macOS ties
 its approval to the app's signature, which changes with every ad-hoc build.
@@ -34,8 +36,10 @@ its approval to the app's signature, which changes with every ad-hoc build.
 | `BUILD_NUMBER` | `git rev-list --count HEAD` | `CFBundleVersion`; Sparkle compares this |
 | `CODESIGN_IDENTITY` | `-` (ad-hoc) | `codesign --sign`; a Developer ID adds the hardened runtime and a timestamp |
 | `CODESIGN_KEYCHAIN` | | the keychain holding the identity |
-| `CATALOG_KEY_FILE`, `MINISIGN_PASSWORD` | a dev key with an empty password | signing `catalog.json` |
-| `CATALOG_PUBKEY` | the `.pub` next to the key | the bare `RW…` key restockd trusts |
+| `CATALOG_KEY_FILE`, `MINISIGN_PASSWORD` | none: bundle the published catalog | signing the tree's `catalog/` |
+| `CATALOG_PUBKEY` | the `.pub` next to `CATALOG_KEY_FILE`, else `catalog/restock-catalog.pub` | the bare `RW…` key restockd trusts |
+| `CATALOG_URL` | `https://atiannicelli.github.io/restock/catalog/v1/` | where `make` downloads the published catalog |
+| `DEV_CATALOG=1` | | sign the tree's catalog with a throwaway key instead of downloading |
 | `CATALOG_REGIONS` | `catalog/regions.json` (the box-only fallback); empty for none | a `regions.json` to sign and ship with the catalog |
 | `SPARKLE_PUBLIC_KEY` | | `SUPublicEDKey`; without it the app doesn't check for updates |
 | `RESTOCKD_DIR`, `PORTAL_DIR` | `restockd/`, `portal/` | building against another checkout |
@@ -112,12 +116,17 @@ catalog/v1/catalog.json     and catalog.json.minisig, regions.json, regions.json
 3. **Sparkle key.** After `make` has fetched Sparkle, run `app/.build/artifacts/sparkle/Sparkle/bin/generate_keys` on
    your Mac. It stores the private key in your login keychain and prints the public key. Export the private key with
    `generate_keys -x sparkle-private.key`. Keep a backup: without it, installed copies can never be updated again.
-4. **Catalog key.** From `restockd/`, run
-   `MINISIGN_PASSWORD='<password>' go run -tags=sqlite_fts5 ./cmd/restockd catalog keygen --out restock-catalog`. It
-   writes `restock-catalog.key` (encrypted with the password) and `restock-catalog.pub`, whose second line is the
-   public key. Every released restockd trusts only this key, so keep a backup of it too.
-5. **GitHub Pages.** After the first release or catalog publish creates `gh-pages`, set Settings → Pages → Source to
-   *Deploy from a branch*, `gh-pages`, `/ (root)`.
+4. **Catalog key.** Done. The public key is committed as `catalog/restock-catalog.pub`, and every build trusts it. The
+   `CATALOG_MINISIGN_KEY` and `CATALOG_MINISIGN_PASSWORD` secrets and the `CATALOG_PUBKEY` variable are set. The backup
+   is in the maintainer's login keychain, account `restock`: `restock-catalog-minisign-key` holds the base64 of
+   `restock-catalog.key` and `restock-catalog-minisign-password` its password. To sign locally, restore it with
+   `security find-generic-password -a restock -s restock-catalog-minisign-key -w | base64 -D > restock-catalog.key`
+   and pass `CATALOG_KEY_FILE` and `MINISIGN_PASSWORD`. Every restockd trusts only this key, so don't lose it. To
+   replace it, run `restockd catalog keygen --out restock-catalog` with `MINISIGN_PASSWORD` set, then update the
+   committed `.pub`, the secrets and the variable together. Builds made before the change won't accept catalogs signed
+   with the new key.
+5. **GitHub Pages.** Done. Pages serves `gh-pages` from `/ (root)`, which already holds the signed catalog under
+   `catalog/v1/` and a `.nojekyll`.
 6. **Homebrew tap.** Create `atiannicelli/homebrew-restock` with a `Casks/` folder, and a fine-grained token with
    Contents read and write on that repository only. Then `brew install --cask atiannicelli/restock/restock` works.
    Getting into homebrew/cask itself, for a plain `brew install --cask restock`, is a separate submission once the app
@@ -145,7 +154,7 @@ catalog/v1/catalog.json     and catalog.json.minisig, regions.json, regions.json
 | Variable | Value |
 |---|---|
 | `SPARKLE_PUBLIC_KEY` | the public key `generate_keys` printed |
-| `CATALOG_PUBKEY` | the second line of `restock-catalog.pub` (`RW…`) |
+| `CATALOG_PUBKEY` | the second line of `catalog/restock-catalog.pub` (`RW…`) |
 | `CODESIGN_IDENTITY` | optional; defaults to `Developer ID Application`, which matches the one identity in the temporary keychain |
 | `HOMEBREW_TAP` | optional; defaults to `<owner>/homebrew-restock` |
 

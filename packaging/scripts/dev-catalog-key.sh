@@ -1,6 +1,7 @@
 #!/bin/bash
-# Makes a throwaway minisign key for local builds so the bundled catalog is signed and restockd trusts it.
-# Release builds use the real key from CATALOG_KEY_FILE instead; a dev build won't accept the published catalog.
+# Makes a throwaway minisign key for DEV_CATALOG=1 builds, so the tree's catalog/ is signed and restockd trusts it.
+# Other builds trust the real key in catalog/restock-catalog.pub; a DEV_CATALOG build won't accept the published
+# catalog.
 # Usage: dev-catalog-key.sh <dir>   (writes <dir>/dev-catalog.key and .pub, encrypted with an empty password)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"

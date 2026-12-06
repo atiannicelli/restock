@@ -1,7 +1,8 @@
 GO ?= go
 GOFLAGS := -tags=sqlite_fts5
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.1.0-dev)
-CATALOG_PUBKEY ?=
+# The key the published catalog is signed with; override it to trust another key, e.g. a throwaway one.
+CATALOG_PUBKEY ?= $(shell tail -n 1 $(CURDIR)/../catalog/restock-catalog.pub 2>/dev/null)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 LDFLAGS := -X github.com/atiannicelli/restock/restockd/internal/config.Version=$(VERSION) \
 	-X github.com/atiannicelli/restock/restockd/internal/config.Commit=$(COMMIT) \

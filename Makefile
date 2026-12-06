@@ -22,15 +22,22 @@ CODESIGN_IDENTITY ?= -
 APP := $(BUILD)/Restock.app
 DMG := $(BUILD)/Restock-$(VERSION).dmg
 
-# Without a real catalog key, sign the bundled catalog with a throwaway key and build its public key into restockd,
-# so a local build has a working catalog. Such a build won't accept the published catalog.
+# restockd trusts the real catalog key in catalog/restock-catalog.pub. Without the private key (CATALOG_KEY_FILE), a
+# build bundles the published catalog, which that key verifies. DEV_CATALOG=1 instead signs the tree's catalog/ with a
+# throwaway key and builds that key into restockd, for offline builds or trying catalog edits; such a build won't
+# accept the published catalog.
+CATALOG_URL ?= https://atiannicelli.github.io/restock/catalog/v1/
 ifeq ($(strip $(CATALOG_KEY_FILE)),)
+ifeq ($(DEV_CATALOG),1)
 CATALOG_KEY_FILE := $(BUILD)/keys/dev-catalog.key
 DEV_CATALOG_KEY := 1
 export MINISIGN_PASSWORD :=
+else
+FETCH_CATALOG := 1
+endif
 endif
 
-export VERSION BUILD_NUMBER CODESIGN_IDENTITY CATALOG_KEY_FILE RESTOCKD_DIR
+export VERSION BUILD_NUMBER CODESIGN_IDENTITY CATALOG_KEY_FILE CATALOG_URL RESTOCKD_DIR
 export PORTAL_DIST := $(PORTAL_DIR)/dist
 
 .PHONY: all portal restockd catalog-key catalog app bundle sign dmg check-release release notarize test snapshots \
@@ -57,7 +64,11 @@ restockd: portal catalog-key
 	packaging/scripts/build-restockd.sh
 
 catalog: catalog-key
+ifeq ($(FETCH_CATALOG),1)
+	packaging/scripts/fetch-catalog.sh $(BUILD)/catalog
+else
 	packaging/scripts/build-catalog.sh $(BUILD)/catalog
+endif
 
 app:
 	cd app && swift build -c release --arch arm64 --product Restock

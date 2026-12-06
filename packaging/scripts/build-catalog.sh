@@ -4,7 +4,8 @@
 #
 #   CATALOG_KEY_FILE   minisign secret key (unsigned if unset)
 #   MINISIGN_PASSWORD  password for the key (empty for the dev key)
-#   CATALOG_PUBKEY     public key to verify the result with (default: the .pub next to the key)
+#   CATALOG_PUBKEY     public key to verify the result with (default: the .pub next to the key, else
+#                      catalog/restock-catalog.pub)
 #   CATALOG_REGIONS    regions.json to sign and ship alongside (default: the committed catalog/regions.json)
 #   RESTOCK_RELEASE=1  fail instead of falling back to an unsigned catalog
 #
@@ -45,9 +46,9 @@ fi
 (cd "$restockd_dir" && CGO_ENABLED=1 go run -tags=sqlite_fts5 ./cmd/restockd "${args[@]}")
 
 if [[ -n "$key" ]]; then
-    pub="${CATALOG_PUBKEY:-}"
-    [[ -z "$pub" && -f "${key%.key}.pub" ]] && pub="$(tail -n 1 "${key%.key}.pub")"
+    pub="$("$root/packaging/scripts/catalog-pubkey.sh")"
     [[ -n "$pub" ]] || fail "set CATALOG_PUBKEY to verify the signature"
-    (cd "$restockd_dir" && CGO_ENABLED=1 go run -tags=sqlite_fts5 ./cmd/restockd catalog verify --dir "$out" --pubkey "$pub" >/dev/null)
+    (cd "$restockd_dir" && CGO_ENABLED=1 go run -tags=sqlite_fts5 ./cmd/restockd catalog verify --dir "$out" \
+        --pubkey "$pub" >/dev/null) || fail "$key doesn't match the public key $pub"
     echo "build-catalog: signature verified"
 fi

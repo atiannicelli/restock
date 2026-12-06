@@ -45,7 +45,8 @@ On every merge to `main`, CI builds and publishes three files to GitHub Pages un
   `regions.json` with simplified polygons, then signs and publishes the catalog with it. Later catalog publishes keep
   that file unless the committed one is from a newer release. See [regions.json](#regionsjson) for the format.
 - `catalog.json.minisig` and `regions.json.minisig`: [minisign](https://jedisct1.github.io/minisign/) (Ed25519)
-  signatures.
+  signatures. The public key is [`catalog/restock-catalog.pub`](../catalog/restock-catalog.pub), so anyone can check a
+  download with `minisign -Vm catalog.json -p restock-catalog.pub`.
 
 `restockd` checks for a new catalog once a day while online (and on demand through `POST /v1/catalog/sync`). It accepts
 a catalog only if the signature verifies against the public key built into the app and the version is newer than the

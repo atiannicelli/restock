@@ -3,7 +3,7 @@
 # Skips (or fails, with RESTOCK_RELEASE=1) when restockd/ isn't there yet.
 #
 #   CATALOG_PUBKEY  minisign public key (the bare RW... line) restockd trusts for catalog.json
-#                   (default: the .pub next to CATALOG_KEY_FILE)
+#                   (default: the .pub next to CATALOG_KEY_FILE, else catalog/restock-catalog.pub)
 #   VERSION         version string for restockd
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -16,9 +16,7 @@ if [[ ! -f "$restockd_dir/Makefile" ]]; then
     exit 0
 fi
 
-pub="${CATALOG_PUBKEY:-}"
-key="${CATALOG_KEY_FILE:-}"
-[[ -z "$pub" && -n "$key" && -f "${key%.key}.pub" ]] && pub="$(tail -n 1 "${key%.key}.pub")"
+pub="$("$root/packaging/scripts/catalog-pubkey.sh")"
 if [[ -z "$pub" ]]; then
     [[ "${RESTOCK_RELEASE:-}" == 1 ]] && { echo "build-restockd: CATALOG_PUBKEY is required for a release" >&2; exit 1; }
     echo "build-restockd: no CATALOG_PUBKEY; restockd will only use a local catalog" >&2
