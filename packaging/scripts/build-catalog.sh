@@ -5,7 +5,7 @@
 #   CATALOG_KEY_FILE   minisign secret key (unsigned if unset)
 #   MINISIGN_PASSWORD  password for the key (empty for the dev key)
 #   CATALOG_PUBKEY     public key to verify the result with (default: the .pub next to the key)
-#   CATALOG_REGIONS    regions.json to sign and ship alongside (optional)
+#   CATALOG_REGIONS    regions.json to sign and ship alongside (default: the committed catalog/regions.json)
 #   RESTOCK_RELEASE=1  fail instead of falling back to an unsigned catalog
 #
 # Usage: build-catalog.sh <out>
@@ -35,6 +35,9 @@ if [[ -n "$key" ]]; then
     args+=(--key "$(cd "$(dirname "$key")" && pwd)/$(basename "$key")")
 elif [[ "${RESTOCK_RELEASE:-}" == 1 ]]; then
     fail "CATALOG_KEY_FILE is required for a release"
+fi
+if [[ -z "${CATALOG_REGIONS+set}" && -f "$root/catalog/regions.json" ]]; then
+    CATALOG_REGIONS="$root/catalog/regions.json"
 fi
 if [[ -n "${CATALOG_REGIONS:-}" ]]; then
     args+=(--regions "$(cd "$(dirname "$CATALOG_REGIONS")" && pwd)/$(basename "$CATALOG_REGIONS")")

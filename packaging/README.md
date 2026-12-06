@@ -36,7 +36,7 @@ its approval to the app's signature, which changes with every ad-hoc build.
 | `CODESIGN_KEYCHAIN` | | the keychain holding the identity |
 | `CATALOG_KEY_FILE`, `MINISIGN_PASSWORD` | a dev key with an empty password | signing `catalog.json` |
 | `CATALOG_PUBKEY` | the `.pub` next to the key | the bare `RW…` key restockd trusts |
-| `CATALOG_REGIONS` | | a `regions.json` to sign and ship with the catalog |
+| `CATALOG_REGIONS` | `catalog/regions.json` (the box-only fallback); empty for none | a `regions.json` to sign and ship with the catalog |
 | `SPARKLE_PUBLIC_KEY` | | `SUPublicEDKey`; without it the app doesn't check for updates |
 | `RESTOCKD_DIR`, `PORTAL_DIR` | `restockd/`, `portal/` | building against another checkout |
 | `RESTOCK_RELEASE=1` | | turns every skip and fallback into an error |
