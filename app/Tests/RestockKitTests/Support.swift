@@ -45,6 +45,11 @@ func scratchDefaults(_ name: String = #function) -> UserDefaults {
     return defaults
 }
 
+@MainActor
+final class Flag {
+    var value = false
+}
+
 /// A helper whose `prepareService` waits until `open()` and then fails with `error`.
 final class GatedHelper: PrivilegedHelper, @unchecked Sendable {
     private let lock = NSLock()

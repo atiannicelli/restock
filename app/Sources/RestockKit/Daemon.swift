@@ -161,6 +161,9 @@ public final class DaemonController {
     public private(set) var progress: String?
     /// Set when this copy of the app can't install the daemons at all.
     public let bundleProblem: DaemonBundleProblem?
+    /// Set while restockd is installed but hasn't answered for a while, saying why where launchd can tell.
+    public private(set) var stall: DaemonStall?
+    @ObservationIgnored private let jobProbe: any DaemonJobProbe
     @ObservationIgnored private let defaults: UserDefaults
     static let registeredVersionKey = "daemon.registeredVersion"
     static let logger = Logger(subsystem: "io.github.atiannicelli.restock", category: "daemon")
@@ -170,12 +173,14 @@ public final class DaemonController {
         helperService: any DaemonService,
         helper: any PrivilegedHelper,
         bundleProblem: DaemonBundleProblem? = nil,
+        jobProbe: any DaemonJobProbe = LaunchctlProbe(),
         defaults: UserDefaults = .standard
     ) {
         self.service = service
         self.helperService = helperService
         self.helper = helper
         self.bundleProblem = bundleProblem
+        self.jobProbe = jobProbe
         self.defaults = defaults
         self.status = Self.combine(daemon: service.status, helper: helperService.status)
     }
@@ -275,6 +280,33 @@ public final class DaemonController {
 
     public func openLoginItemsSettings() {
         service.openLoginItemsSettings()
+    }
+
+    /// While restockd is installed but `answering` says it isn't, waits `grace`, then asks launchd why and sets `stall`,
+    /// asking again every `interval`. Clears `stall` once restockd answers. Runs until cancelled.
+    public func watchForAnswer(grace: Duration = .seconds(30), every interval: Duration = .seconds(5), answering: () -> Bool) async {
+        let clock = ContinuousClock()
+        var since: ContinuousClock.Instant?
+        while !Task.isCancelled {
+            if status == .enabled, !answering() {
+                let start = since ?? clock.now
+                since = start
+                if clock.now - start >= grace {
+                    let lookup = await jobProbe.lookup()
+                    let found = DaemonStall(lookup)
+                    // It may have answered during the lookup.
+                    if status == .enabled, !answering(), found != stall {
+                        Self.logger.error("restockd isn't answering: \(String(describing: found), privacy: .public) from \(String(describing: lookup), privacy: .public)")
+                        stall = found
+                    }
+                }
+            }
+            if status != .enabled || answering() {
+                since = nil
+                stall = nil
+            }
+            do { try await Task.sleep(for: interval) } catch { return }
+        }
     }
 
     /// After an app update, launchd still runs the old restockd until it restarts; ask it to restart so the

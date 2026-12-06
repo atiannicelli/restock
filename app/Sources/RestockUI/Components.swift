@@ -161,6 +161,23 @@ struct ErrorBanner: View {
     }
 }
 
+/// What to do about restockd being installed but not answering.
+struct DaemonStallNotice: View {
+    let stall: DaemonStall
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(stall.message).fixedSize(horizontal: false, vertical: true)
+                if let command = stall.command {
+                    Text(command).font(.callout.monospaced()).textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
 struct ConnectionBanner: View {
     var store: RestockStore
     var openSettings: () -> Void

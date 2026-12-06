@@ -294,6 +294,60 @@ import Testing
         #expect(controller.error == PrivilegedHelperError.noAnswer.errorDescription)
     }
 
+    @Test func readsLaunchdsStateForAJobThatCantStart() {
+        let output = """
+        system/io.github.atiannicelli.restock.daemon = {
+        \tactive count = 0
+        \tpath = (submitted by smd.512)
+        \ttype = LaunchDaemon
+        \tstate = spawn scheduled
+
+        \tprogram identifier = Contents/MacOS/restockd (mode: 1)
+        \tparent bundle version = 11
+        \truns = 22
+        \tlast exit code = 78: EX_CONFIG
+
+        \tendpoints = {
+        \t\t"io.github.atiannicelli.restock.daemon" = {
+        \t\t\tstate = active
+        \t\t}
+        \t}
+        }
+        """
+        let job = LaunchdJob(launchctlPrint: output)
+        #expect(job == LaunchdJob(state: "spawn scheduled", runs: 22, lastExitCode: 78))
+        #expect(DaemonStall(.loaded(job)) == .cantStart(attempts: 22))
+        #expect(DaemonStall(.loaded(job)).command == "sudo sfltool resetbtm")
+
+        let running = LaunchdJob(launchctlPrint: "x = {\n\tstate = running\n\truns = 1\n\tpid = 412\n\tlast exit code = (never exited)\n}")
+        #expect(running == LaunchdJob(state: "running", runs: 1, pid: 412))
+        #expect(DaemonStall(.loaded(running)) == .running)
+        #expect(DaemonStall(.loaded(LaunchdJob(state: "spawn scheduled", runs: 4, lastExitCode: 1))) == .keepsExiting(code: 1))
+        #expect(DaemonStall(.notLoaded) == .notLoaded)
+        #expect(DaemonStall(.unreadable) == .unknown)
+    }
+
+    @Test func aDaemonThatNeverAnswersIsDiagnosedAndClearedOnceItDoes() async {
+        let probe = FakeDaemonJobProbe(.loaded(LaunchdJob(state: "spawn scheduled", runs: 22, lastExitCode: 78)))
+        let controller = DaemonController(
+            service: FakeDaemonService(status: .enabled), helperService: FakeDaemonService(status: .enabled),
+            helper: FakePrivilegedHelper(), jobProbe: probe, defaults: scratchDefaults())
+        let answering = Flag()
+        let watching = Task { await controller.watchForAnswer(grace: .milliseconds(50), every: .milliseconds(5)) { answering.value } }
+        defer { watching.cancel() }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(controller.stall == nil)
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while controller.stall == nil, clock.now < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(controller.stall == .cantStart(attempts: 22))
+
+        answering.value = true
+        while controller.stall != nil, clock.now < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(controller.stall == nil)
+    }
+
     @Test func installRefusesWhenTheBundleCantInstall() async {
         let service = FakeDaemonService(status: .notFound)
         let helperService = FakeDaemonService(status: .notFound)

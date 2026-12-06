@@ -45,7 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             helperService: real ? LaunchDaemonService(plistName: LaunchDaemonService.helperPlistName) : FakeDaemonService(status: .enabled),
             helper: real ? XPCPrivilegedHelper() : FakePrivilegedHelper(),
             updater: SparkleUpdater.make() ?? NoUpdater(),
-            bundleProblem: real ? DaemonBundle(url: Bundle.main.bundleURL).problem : nil
+            bundleProblem: real ? DaemonBundle(url: Bundle.main.bundleURL).problem : nil,
+            jobProbe: real ? LaunchctlProbe() : FakeDaemonJobProbe()
         )
         super.init()
         env.openSettings = { [weak self] in self?.showSettings() }

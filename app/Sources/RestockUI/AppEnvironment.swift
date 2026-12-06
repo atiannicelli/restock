@@ -64,6 +64,7 @@ public final class AppEnvironment {
     public var showOnboarding = false
     /// Opens the Settings window. The app sets it; previews and snapshots leave it a no-op.
     @ObservationIgnored public var openSettings: () -> Void = {}
+    @ObservationIgnored private var daemonWatch: Task<Void, Never>?
 
     public init(
         api: any APIProtocol,
@@ -72,13 +73,15 @@ public final class AppEnvironment {
         helper: any PrivilegedHelper,
         updater: any AppUpdater = NoUpdater(),
         bundleProblem: DaemonBundleProblem? = nil,
+        jobProbe: any DaemonJobProbe = LaunchctlProbe(),
         defaults: UserDefaults = .standard,
         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
     ) {
         let store = RestockStore(api: api, helper: helper)
         let catalog = CatalogModel(store: store)
         let daemon = DaemonController(
-            service: daemonService, helperService: helperService, helper: helper, bundleProblem: bundleProblem, defaults: defaults)
+            service: daemonService, helperService: helperService, helper: helper, bundleProblem: bundleProblem,
+            jobProbe: jobProbe, defaults: defaults)
         self.store = store
         self.catalog = catalog
         self.daemon = daemon
@@ -109,6 +112,9 @@ public final class AppEnvironment {
     /// Starts following restockd, restarting it first if the app was updated.
     public func start() async {
         store.start()
+        if daemonWatch == nil {
+            daemonWatch = Task { [daemon, store] in await daemon.watchForAnswer { store.connection == .connected } }
+        }
         await store.refresh()
         await daemon.reconcile(appVersion: appVersion, store: store)
         if store.needsSetup || daemon.status != .enabled {

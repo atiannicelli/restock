@@ -165,8 +165,8 @@ public struct OnboardingView: View {
             Text("restockd does the downloading and serving. It runs at boot, before anyone logs in, so your stock stays available after a power cut.")
             GroupBox {
                 HStack {
-                    Image(systemName: model.daemon.status == .enabled ? "checkmark.circle.fill" : "exclamationmark.circle")
-                        .foregroundStyle(model.daemon.status == .enabled ? .green : .orange)
+                    Image(systemName: daemonHealthy ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .foregroundStyle(daemonHealthy ? .green : .orange)
                     Text(daemonText)
                     Spacer()
                     if let progress = model.daemon.progress {
@@ -180,7 +180,11 @@ public struct OnboardingView: View {
             }
             if let error = model.daemon.error { Text(error).foregroundStyle(.red) }
             if model.daemon.status == .enabled, model.store.connection != .connected {
-                HStack { ProgressView().controlSize(.small); Text("Waiting for restockd to answer…") }
+                if let stall = model.daemon.stall {
+                    DaemonStallNotice(stall: stall)
+                } else {
+                    HStack { ProgressView().controlSize(.small); Text("Waiting for restockd to answer…") }
+                }
             }
         }
         .task(id: model.daemon.status) {
@@ -202,9 +206,14 @@ public struct OnboardingView: View {
         }
     }
 
+    private var daemonHealthy: Bool { model.daemon.status == .enabled && model.daemon.stall == nil }
+
     private var daemonText: String {
         switch model.daemon.status {
-        case .enabled: "restockd is installed and running."
+        case .enabled:
+            if model.store.connection == .connected { "restockd is installed and running." }
+            else if model.daemon.stall == nil { "restockd is installed and starting." }
+            else { "restockd is installed but isn't answering." }
         case .requiresApproval: "Allow Restock in System Settings › General › Login Items & Extensions."
         case .notRegistered, .notFound: model.daemon.bundleProblem?.message ?? "restockd isn't installed yet."
         }
@@ -410,6 +419,9 @@ public struct SettingsView: View {
                 }
                 if env.daemon.status != .enabled, let problem = env.daemon.bundleProblem {
                     Text(problem.message).foregroundStyle(.secondary)
+                }
+                if env.daemon.status == .enabled, env.store.connection != .connected, let stall = env.daemon.stall {
+                    DaemonStallNotice(stall: stall)
                 }
                 if let error = env.daemon.error { Text(error).foregroundStyle(.red) }
             }
