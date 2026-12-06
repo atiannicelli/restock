@@ -6,8 +6,9 @@ import RestockMock
 import RestockUI
 import SwiftUI
 
-// Renders the main screens against the frozen mock admin server to PNG files.
-// Usage: restock-snapshots [output-dir]
+// Renders the main screens against the frozen mock admin server to PNG files, or with --socket against a running
+// restockd (read-only apart from a storage plan it discards).
+// Usage: restock-snapshots [--socket PATH] [output-dir]
 
 @MainActor
 struct Snapshotter {
@@ -91,10 +92,49 @@ let internalVolume = "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10"
 let stockpileVolume = "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f"
 
 @MainActor
+func runLive(socket: String, output: URL) async throws {
+    var snap = Snapshotter(output: output)
+    let env = makeEnvironment(socket: socket)
+    env.store.start()
+    await env.store.refresh()
+    await env.catalog.load()
+    guard env.store.connection == .connected else { throw SnapshotError.setup("restockd not reachable at \(socket)") }
+    try await Task.sleep(for: .seconds(1))
+
+    for screen in [Screen.status, .stock, .catalog, .storage, .readiness, .sharing] {
+        env.screen = screen
+        try await snap.capture("live-\(screen.rawValue)", width: 1180, height: 800, settle: .seconds(2)) { SnapshotWindow(env: env) }
+    }
+    try await snap.capture("live-menu-bar", width: 340) { MenuBarContent(env: env) { _ in } }
+
+    guard let kit = env.catalog.kits.first(where: { $0.id == "pocket-128gb" }) ?? env.catalog.kits.first else {
+        throw SnapshotError.setup("no kits in the catalog")
+    }
+    let region = Schemas.Region(id: "nantucket", name: "Nantucket town", bbox: [-70.115, 41.270, -70.085, 41.295])
+    let volume = env.store.volumes.first { $0.primary }?.id
+    let plan = PlanModel(store: env.store)
+    await plan.create(CatalogModel.kitRequest(kit, region: region, volumeId: volume))
+    guard let made = plan.plan else { throw SnapshotError.setup("plan not created: \(String(describing: plan.phase))") }
+    print("plan \(made.id) \(made.status.rawValue) fit \(made.fit.rawValue)")
+    try await snap.capture("live-plan", width: 860, height: 1400) { PlanSheet(model: plan) {} }
+    await plan.discard()
+    env.store.stop()
+}
+
+@MainActor
 func run() async throws {
-    let args = CommandLine.arguments.dropFirst()
+    var args = Array(CommandLine.arguments.dropFirst())
+    var liveSocket: String?
+    if let i = args.firstIndex(of: "--socket"), i + 1 < args.count {
+        liveSocket = args[i + 1]
+        args.removeSubrange(i...(i + 1))
+    }
     let output = URL(fileURLWithPath: args.first ?? "snapshots", isDirectory: true)
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    if let liveSocket {
+        try await runLive(socket: liveSocket, output: output)
+        return
+    }
     var snap = Snapshotter(output: output)
 
     let pid = ProcessInfo.processInfo.processIdentifier

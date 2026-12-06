@@ -15,7 +15,7 @@ app bundle and DMG.
 | `RestockHelperShared` | The helper's XPC protocol and the code signing requirements the app and the helper hold each other to |
 | `RestockHelperCore`, `restock-helper` | The root helper: creating `_restock`, adopting volumes and applying readiness settings, with every system command behind a runner, plus `--dry-run` (see [packaging](../packaging/README.md#restock-helper)) |
 | `RestockMock`, `restock-mock` | A mock admin API on a Unix socket, with fixtures, a storage planner and simulated jobs |
-| `restock-snapshots` | Renders the main screens against the mock to PNGs |
+| `restock-snapshots` | Renders the main screens to PNGs against the mock, or with `--socket PATH` against a running restockd |
 
 ## Running against the mock
 
@@ -38,6 +38,10 @@ and XPC, so nothing is installed.
 swift test
 make snapshots      # from the repository root; writes build/snapshots/*.png
 ```
+
+To render against a real daemon instead, such as `restockd --dev`, pass its admin socket:
+`"$(swift build --show-bin-path)/restock-snapshots" --socket <state-dir>/run/admin.sock out/`. Apart from the screens, it
+creates a kit storage plan, captures it and discards it.
 
 The API tests run the generated client through the real socket transport against the mock. The view-model tests do the
 same through `RestockStore`, `PlanModel` and `OnboardingModel`. The helper tests check every command each action runs
