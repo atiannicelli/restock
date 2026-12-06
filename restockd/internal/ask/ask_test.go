@@ -926,7 +926,7 @@ func TestAnswerWithTools(t *testing.T) {
 		t.Errorf("start: %s", evs[0].raw)
 	}
 	if c := evs[3].data["citation"].(map[string]any); c["n"] != float64(1) || c["kind"] != "library" ||
-		c["url"] != "/#/library/read?url=%2Flibrary%2Fcontent%2Fwikipedia_en_medicine_maxi%2FA%2FBurn&title=Burn" ||
+		c["url"] != "/library/content/wikipedia_en_medicine_maxi/A/Burn" ||
 		c["book_id"] != "wikipedia_en_medicine_maxi" {
 		t.Errorf("citation: %s", evs[3].raw)
 	}
@@ -1495,7 +1495,7 @@ func TestPlaceCitations(t *testing.T) {
 func TestCitations(t *testing.T) {
 	var cs citations
 	lib := func(u, title string) Citation {
-		return Citation{Kind: "library", Title: title, URL: readerURL(u, title), BookID: strPtr("book")}
+		return Citation{Kind: "library", Title: title, URL: u, BookID: strPtr("book")}
 	}
 	a, isNew := cs.add(lib("/library/content/book/A/X", "X"))
 	if a.N != 1 || !isNew {
@@ -1515,13 +1515,9 @@ func TestCitations(t *testing.T) {
 	if b, p, ok := articleFromURL("/library/content/wikipedia_en/A/Water_purification?x=1"); !ok || b != "wikipedia_en" || p != "A/Water_purification" {
 		t.Errorf("articleFromURL: %s %s %v", b, p, ok)
 	}
-	if b, p, ok := articleFromURL(readerURL("/library/content/wikipedia_en/A/Water_purification", "Water")); !ok ||
+	if b, p, ok := articleFromURL("/#/library/read?url=%2Flibrary%2Fcontent%2Fwikipedia_en%2FA%2FWater_purification&title=Water"); !ok ||
 		b != "wikipedia_en" || p != "A/Water_purification" {
 		t.Errorf("articleFromURL(reader route): %s %s %v", b, p, ok)
-	}
-	if got := readerURL(libraryURL("book", "A/Café au lait"), "Café & lait"); got !=
-		"/#/library/read?url=%2Flibrary%2Fcontent%2Fbook%2FA%2FCaf%25C3%25A9%2520au%2520lait&title=Caf%C3%A9%20%26%20lait" {
-		t.Errorf("readerURL: %s", got)
 	}
 	if got := libraryURL("book", "A/Café au lait"); got != "/library/content/book/A/Caf%C3%A9%20au%20lait" {
 		t.Errorf("libraryURL: %s", got)

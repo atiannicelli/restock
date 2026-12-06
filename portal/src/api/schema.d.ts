@@ -178,9 +178,10 @@ export type paths = {
          * Get a generated MapLibre style
          * @description A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stocked map: the world overview at low
          *     zooms and each region at higher zooms, one source per theme file. Sources use `pmtiles://` URLs to
-         *     `/maps/data/...`, and `glyphs` and `sprite` point at `/maps/assets/...`. URLs are absolute, built from the
-         *     request's `Host`. The style references nothing outside the Mac. It changes whenever a map is stocked,
-         *     restocked or removed; use the `ETag`.
+         *     `/maps/data/...`. When the map fonts and icons (`runtime-map-assets`) are stocked, `glyphs` and `sprite`
+         *     point at `/maps/assets/...`; otherwise the style omits them and the portal fills in (see
+         *     `MapStyleDocument`). URLs are absolute, built from the request's `Host`. The style references nothing
+         *     outside the Mac. It changes whenever a map is stocked, restocked or removed; use the `ETag`.
          */
         get: operations["getMapStyle"];
         put?: never;
@@ -376,7 +377,10 @@ export type paths = {
             };
             cookie?: never;
         };
-        /** Get a session with its messages and documents */
+        /**
+         * Get a session with its messages and documents
+         * @description A session owned by another browser's `restock_client` cookie returns `404 not_found`, the same as an unknown id.
+         */
         get: operations["getAskSession"];
         put?: never;
         post?: never;
@@ -1113,7 +1117,16 @@ export type components = {
             state: components["schemas"]["ServingState"];
             last_restocked_at: components["schemas"]["NullableTimestamp"];
         };
-        /** @description A MapLibre style document. Only the top-level keys are described here. */
+        /**
+         * @description A MapLibre style document. Only the top-level keys are described here.
+         *
+         *     `glyphs` and `sprite` are optional, so a client must draw the map without them:
+         *
+         *     - Without `glyphs`, the portal renders labels with the Noto Sans fonts bundled in it.
+         *     - Symbol layers name their icons `restock-<group>` for places in an emergency group (the group ids from
+         *       `GET /places/categories`, for example `restock-hospital`) and `restock-pin` for a dropped pin. When there
+         *       is no `sprite`, or it lacks one of these icons, the portal draws the icon itself.
+         */
         MapStyleDocument: {
             /** @constant */
             version: 8;
@@ -1124,7 +1137,15 @@ export type components = {
             layers: {
                 [key: string]: unknown;
             }[];
+            /**
+             * @description Present only when the map fonts are stocked. Absent means the portal's bundled Noto Sans.
+             * @example http://restock.local/maps/assets/fonts/{fontstack}/{range}.pbf
+             */
             glyphs?: string;
+            /**
+             * @description Present only when the map icons are stocked. The portal draws any `restock-*` icon it lacks.
+             * @example http://restock.local/maps/assets/sprites/v4/light
+             */
             sprite?: string;
         } & {
             [key: string]: unknown;
@@ -1400,8 +1421,16 @@ export type components = {
             kind: "library" | "place" | "address" | "document";
             title: string;
             /**
-             * @description A local link: a library page, a portal map route for a place or address, or a document's content URL
-             *     (with `#page=N` for PDFs).
+             * @description A local link, by `kind`:
+             *
+             *     - `library`: the kiwix-serve page, `/library/content/{book_id}/...`. To open it inside the portal's
+             *       reader, link to `/#/library/read?url=<url>&title=<title>`.
+             *     - `place`: the portal map route `/#/maps?place=<place_id>`.
+             *     - `address`: the portal map route `/#/maps?lat=<lat>&lon=<lon>&zoom=<zoom>&label=<address>`.
+             *     - `document`: the document's content URL, with `#page=N` for PDFs.
+             *
+             *     Route values are URL-encoded. See [Portal deep links](README.md#portal-deep-links).
+             * @example /#/maps?place=3c2b7e1a-8f4d-4b6e-9a5c-1d2e3f4a5b6c
              */
             url: string;
             snippet?: string | null;

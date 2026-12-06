@@ -252,18 +252,6 @@ func libraryURL(book, path string) string {
 // addressZoom is the map zoom for address citations.
 const addressZoom = 18
 
-// readerURL links a kiwix-serve page to the portal's library reader.
-func readerURL(content, title string) string {
-	if strings.HasPrefix(content, "/#/") {
-		return content
-	}
-	u := "/#/library/read?url=" + queryEscape(content)
-	if title != "" {
-		u += "&title=" + queryEscape(title)
-	}
-	return u
-}
-
 func placeURL(p Place, label string) string {
 	if strings.HasPrefix(p.URL, "/#/") {
 		return p.URL
@@ -419,7 +407,7 @@ func (s *Service) searchLibrary(ctx context.Context, args map[string]any) (toolR
 		if u == "" {
 			u = libraryURL(h.BookID, h.Path)
 		}
-		c := Citation{Kind: "library", Title: h.Title, URL: readerURL(u, h.Title), Snippet: strPtr(trimText(h.Snippet, 300)),
+		c := Citation{Kind: "library", Title: h.Title, URL: u, Snippet: strPtr(trimText(h.Snippet, 300)),
 			SourceTitle: strPtr(h.BookTitle)}
 		if reBookID.MatchString(h.BookID) {
 			c.BookID = strPtr(h.BookID)
@@ -464,7 +452,7 @@ func (s *Service) readArticle(ctx context.Context, args map[string]any, maxChars
 	if text == "" {
 		text = "(The article has no text.)"
 	}
-	c := Citation{Kind: "library", Title: a.Title, URL: readerURL(u, a.Title), Snippet: strPtr(trimText(a.Text, 200)),
+	c := Citation{Kind: "library", Title: a.Title, URL: u, Snippet: strPtr(trimText(a.Text, 200)),
 		SourceTitle: strPtr(a.BookTitle)}
 	if reBookID.MatchString(a.BookID) {
 		c.BookID = strPtr(a.BookID)
