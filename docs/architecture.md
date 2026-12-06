@@ -364,8 +364,11 @@ The size resolver is `go-pmtiles extract --dry-run`, so pre-flight knows the exa
 
 **Style.** `restockd` generates a MapLibre style for the stocked maps: the overview at low zooms, each region at
 higher zooms, and one source per theme file. Fonts (glyph PBFs) and sprites come from the `runtime-map-assets` item, so
-the style references nothing outside the Mac. The portal fetches `/api/v1/maps/styles/{id}.json` and reads tiles with
-pmtiles.js directly from `/maps/data/{stock_id}/{theme}.pmtiles`, which the gateway serves with Range support.
+the style references nothing outside the Mac. When that item isn't stocked, the style leaves out `glyphs` and `sprite`
+and the portal fills in: it renders labels with the Noto Sans fonts bundled in it, and draws the icons the style names
+(`restock-<group>` for each emergency group, such as `restock-hospital`, and `restock-pin`) whenever the sprite lacks
+them. The portal fetches `/api/v1/maps/styles/{id}.json` and reads tiles with pmtiles.js directly from
+`/maps/data/{stock_id}/{theme}.pmtiles`, which the gateway serves with Range support.
 
 **Search index.** The `overture-geoparquet` adapter builds an offline search database at stock time, while the Mac is
 online:
@@ -496,7 +499,9 @@ Routes:
 | `/learn/*`, `/media/*`, `/tools/*` | Kolibri, Jellyfin and static tools (Phase 2) |
 
 The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never collide with
-proxied paths. Services that can't run under a path prefix get their own proxied port.
+proxied paths. The Mac app and Ask citations link straight to portal views with these routes; they are listed under
+[Portal deep links](../api/README.md#portal-deep-links). Services that can't run under a path prefix get their own
+proxied port.
 
 The LAN side is read-only. The gateway allows only `GET`, `HEAD` and `OPTIONS`, apart from the portal API's Ask and
 upload endpoints and the Phase 2 services that need `POST` for their own sessions. The admin API is never reachable over
@@ -506,6 +511,11 @@ TCP.
 It also registers address records for `restock.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
 device already uses the name, it takes `restock-2.local` and shows that. The portal and the menu bar show the IP
 address and a QR code for devices that can't resolve `.local` names (some Android versions).
+
+**Plain HTTP.** The gateway serves plain `http://`, because there is no certificate a LAN device would trust for
+`restock.local` or a bare IP address. Browsers share location only with pages served over HTTPS (or from `localhost`),
+so phones and laptops on the LAN won't share theirs with the portal. The map's **Find me** button therefore falls back
+to long-pressing the map to mark where you are, and nearest-place searches start from that point.
 
 **Connectivity monitor.** Every 60 seconds it checks:
 
@@ -566,8 +576,16 @@ completely. The internet is untrusted: everything downloaded is verified, and th
 - **Admin socket.** `/Library/Application Support/Restock/run/admin.sock` is owned by `_restock` with group `admin`
   and mode `0660`. `restockd` also checks the caller's user with `getpeereid` and accepts only members of `admin`.
 - **LAN hardening.** The LAN side is read-only. Every helper listens on loopback. Upload size limits and per-client
-  rate limits apply to Ask. The portal sends `Content-Security-Policy: default-src 'self'` (with the few exceptions
-  MapLibre's workers need), so a page can't load anything from the internet.
+  rate limits apply to Ask. The portal sends this Content Security Policy, so a page can't load anything from the
+  internet:
+
+  ```text
+  default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  ```
+
+  `blob:` workers and images are what MapLibre and pmtiles.js need. Responses also carry `X-Frame-Options: DENY`,
+  except `/library/content/*`, which sends neither header: the portal's reader shows kiwix-serve pages in a
+  same-origin iframe. Those pages come from ZIM files, and kiwix-serve's `--blockexternal` stops them linking out.
 - **Vault (Phase 2).** Files are encrypted with `age` to a public key kept on the Mac, so scheduled syncs can encrypt
   without being able to decrypt. The private key is itself encrypted with a passphrase. Unlocking needs the passphrase
   on the Mac, and LAN access to the vault is off by default.

@@ -19,14 +19,15 @@ info:
       path of `GET /status` is `/api/v1/status` on whatever host the browser used (`restock.local`, the IP address or
       `127.0.0.1`).
     - The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never
-      collide with the content paths the gateway proxies. URLs in responses are root-relative paths on the same
+      collide with the content paths the gateway proxies. The routes and their query parameters are listed under
+      [Portal deep links](README.md#portal-deep-links). URLs in responses are root-relative paths on the same
       origin, except inside map styles, which use absolute URLs built from the request's `Host` because pmtiles.js
       and MapLibre need them.
     - Content is served outside this API. Responses link to it:
 
       | Path | Served by | Used for |
       |---|---|---|
-      | `/library/content/{book_id}/...` | kiwix-serve | Book pages. `book_id` is the date-free alias (kiwix-serve runs with `--nodatealiases`), so links survive restocks |
+      | `/library/content/{book_id}/...` | kiwix-serve | Book pages. `book_id` is the date-free alias (kiwix-serve runs with `--nodatealiases`), so links survive restocks. Served without the portal's `Content-Security-Policy` and `X-Frame-Options` so the reader can show them in a same-origin iframe |
       | `/library/catalog/v2/illustration/{uuid}` | kiwix-serve | Book icons |
       | `/maps/data/{stock_id}/{theme}.pmtiles` | Gateway | Map tiles, with HTTP Range support for pmtiles.js |
       | `/maps/assets/...` | Gateway | Map fonts (glyph PBFs) and sprites |
@@ -375,9 +376,10 @@ paths:
       description: |
         A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stocked map: the world overview at low
         zooms and each region at higher zooms, one source per theme file. Sources use `pmtiles://` URLs to
-        `/maps/data/...`, and `glyphs` and `sprite` point at `/maps/assets/...`. URLs are absolute, built from the
-        request's `Host`. The style references nothing outside the Mac. It changes whenever a map is stocked,
-        restocked or removed; use the `ETag`.
+        `/maps/data/...`. When the map fonts and icons (`runtime-map-assets`) are stocked, `glyphs` and `sprite`
+        point at `/maps/assets/...`; otherwise the style omits them and the portal fills in (see
+        `MapStyleDocument`). URLs are absolute, built from the request's `Host`. The style references nothing
+        outside the Mac. It changes whenever a map is stocked, restocked or removed; use the `ETag`.
       responses:
         '200':
           description: The style
@@ -680,6 +682,7 @@ paths:
       tags: [Ask]
       operationId: getAskSession
       summary: Get a session with its messages and documents
+      description: A session owned by another browser's `restock_client` cookie returns `404 not_found`, the same as an unknown id.
       security:
         - restockClient: []
       responses:
@@ -2091,7 +2094,15 @@ components:
         last_restocked_at:
           $ref: '#/components/schemas/NullableTimestamp'
     MapStyleDocument:
-      description: A MapLibre style document. Only the top-level keys are described here.
+      description: |
+        A MapLibre style document. Only the top-level keys are described here.
+
+        `glyphs` and `sprite` are optional, so a client must draw the map without them:
+
+        - Without `glyphs`, the portal renders labels with the Noto Sans fonts bundled in it.
+        - Symbol layers name their icons `restock-<group>` for places in an emergency group (the group ids from
+          `GET /places/categories`, for example `restock-hospital`) and `restock-pin` for a dropped pin. When there
+          is no `sprite`, or it lacks one of these icons, the portal draws the icon itself.
       type: object
       required: [version, sources, layers]
       properties:
@@ -2108,9 +2119,13 @@ components:
             type: object
             additionalProperties: true
         glyphs:
+          description: Present only when the map fonts are stocked. Absent means the portal's bundled Noto Sans.
           type: string
+          examples: ['http://restock.local/maps/assets/fonts/{fontstack}/{range}.pbf']
         sprite:
+          description: Present only when the map icons are stocked. The portal draws any `restock-*` icon it lacks.
           type: string
+          examples: [http://restock.local/maps/assets/sprites/v4/light]
       additionalProperties: true
 
     # ---------- Places ----------
@@ -2623,9 +2638,17 @@ components:
           type: string
         url:
           description: |
-            A local link: a library page, a portal map route for a place or address, or a document's content URL
-            (with `#page=N` for PDFs).
+            A local link, by `kind`:
+
+            - `library`: the kiwix-serve page, `/library/content/{book_id}/...`. To open it inside the portal's
+              reader, link to `/#/library/read?url=<url>&title=<title>`.
+            - `place`: the portal map route `/#/maps?place=<place_id>`.
+            - `address`: the portal map route `/#/maps?lat=<lat>&lon=<lon>&zoom=<zoom>&label=<address>`.
+            - `document`: the document's content URL, with `#page=N` for PDFs.
+
+            Route values are URL-encoded. See [Portal deep links](README.md#portal-deep-links).
           type: string
+          examples: ['/#/maps?place=3c2b7e1a-8f4d-4b6e-9a5c-1d2e3f4a5b6c']
         snippet:
           type: [string, 'null']
         source_title:

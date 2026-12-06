@@ -28,6 +28,33 @@ They differ in paging. Admin lists use cursors (`cursor` and `next_cursor`) beca
 Portal searches are ranked result lists, so they use `limit` and `offset` with `next_offset`, which matches
 kiwix-serve's own paging.
 
+## Portal deep links
+
+The portal is a single-page app with hash routes, so other parts of Restock can link straight to a view. The Mac app
+appends a route to a portal address (for example `http://restock.local/` or one of the admin API's `LanState.urls`),
+and Ask citations use the map routes for places and addresses. Query values are URL-encoded and use the same formats
+as the portal API.
+
+| Route | Opens | Parameters |
+|---|---|---|
+| `#/library?q=&lang=&books=&offset=` | Library search results | `q`: search text. `lang`: BCP 47 language. `books`: comma-separated book ids that share a language. `offset`: the page offset. All as in `GET /library/search` |
+| `#/library/read?url=&title=` | A page in the library reader | `url`: a kiwix-serve path under same-origin `/library/content/`, which may include a query and a `#fragment`; the reader refuses anything else. `title`: the heading to show (default "Library") |
+| `#/maps?q=` | Maps, searching for places and addresses | `q`: search text |
+| `#/maps?place=` | Maps, centred on a place with its details | `place`: the place's GERS id |
+| `#/maps?lat=&lon=&zoom=&label=` | Maps, with a pin at a point | `lat`, `lon`: WGS 84 degrees. `zoom`: 0 to 22. `label`: the pin's label |
+| `#/maps?bbox=&label=` | Maps, fitted to a box | `bbox`: `west,south,east,north`. `label`: a caption |
+| `#/maps?group=&lat=&lon=&near=` | Maps, listing the nearest places in an emergency group | `group`: a group id from `GET /places/categories`. `lat`, `lon`: the starting point (optional; without them the portal starts from the selected place or pin, the person's location, or the middle of the map). `near`: the starting point's name, display only (default `here`) |
+| `#/ask?session=&q=` | Ask | `session`: an Ask session id (`ses_…`). A session owned by another browser shows a not-here message (the API returns 404). `q`: a question to fill in; it isn't sent until the person taps Ask |
+| `#/search?q=` | Search across the library, places, addresses, divisions and documents | `q`: search text |
+| `#/files?q=&stock=&offset=` | Files | `q`: filter text. `stock`: a stock id (`stk_…`), as `stock_id` in `GET /files`. `offset`: the page offset |
+
+Use one map form per link; if several are present, `place` wins, then `group`, `q`, `lat`/`lon` and `bbox`. Any
+`#/maps` route also takes `style`, a style id from `GET /maps` (`styles[].id`). It overrides the browser's saved
+style and is ignored if unknown.
+
+For example, `http://restock.local/#/maps?group=pharmacy&lat=42.3601&lon=-71.0589&near=Boston%20City%20Hall` lists
+the nearest pharmacies to Boston City Hall.
+
 ## Validating
 
 Lint both contracts with the repository's [`redocly.yaml`](../redocly.yaml):
