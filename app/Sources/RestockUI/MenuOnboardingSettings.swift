@@ -16,7 +16,7 @@ public struct MenuBarContent: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: store.healthSymbol).font(.title2).foregroundStyle(.tint)
+                RestockMarkView(health: store.health, height: 24).foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Restock").font(.headline)
                     Text(store.healthSummary).font(.callout).foregroundStyle(.secondary)
@@ -144,7 +144,12 @@ public struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "shippingbox.fill").font(.system(size: 48)).foregroundStyle(.tint)
+            // The icon image has a transparent margin around its tile; trim it so the tile lines up with the text.
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .frame(width: 80, height: 80)
+                .padding(-8)
+                .accessibilityHidden(true)
             Text("Welcome to Restock").font(.largeTitle.bold())
             Text("Restock keeps local copies of open resources (encyclopedias, medical references, maps, books, courses and an AI model) and refreshes them on a schedule, so they keep working when the internet doesn't.")
             Text("This Mac becomes a small server. Over the next few steps you'll let Restock run in the background, choose a drive, get the Mac ready to run unattended, and pick what to stock. You'll see exactly how much space it needs before anything downloads.")

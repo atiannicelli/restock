@@ -27,7 +27,7 @@ private struct MenuBarLabel: View {
     var store: RestockStore
 
     var body: some View {
-        Image(systemName: store.healthSymbol)
+        Image(nsImage: RestockMark.image(badge: store.health.markBadge))
             .accessibilityLabel("Restock: \(store.healthSummary)")
     }
 }

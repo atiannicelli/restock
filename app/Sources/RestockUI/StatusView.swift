@@ -23,7 +23,7 @@ struct StatusView: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            Image(systemName: store.healthSymbol).font(.system(size: 34)).foregroundStyle(.tint)
+            RestockMarkView(health: store.health, height: 38).foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.healthSummary).font(.title2.bold())
                 if let connectivity = store.connectivity {

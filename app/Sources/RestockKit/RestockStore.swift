@@ -291,16 +291,6 @@ public final class RestockStore {
         }
     }
 
-    public var healthSymbol: String {
-        switch health {
-        case .unreachable: "shippingbox.and.arrow.backward"
-        case .ok: "shippingbox"
-        case .busy: "arrow.down.circle"
-        case .attention: "exclamationmark.triangle"
-        case .offlineSharing: "wifi.router"
-        }
-    }
-
     // MARK: Actions
 
     /// Runs an action, keeping its error in `lastError` for the banner. Returns whether it succeeded.

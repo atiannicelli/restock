@@ -71,6 +71,34 @@ struct SnapshotWindow: View {
     }
 }
 
+/// The menu bar mark in every health state, on light and dark bars.
+struct MarkStates: View {
+    let states: [(String, RestockStore.Health)] = [
+        ("OK", .ok), ("Busy", .busy), ("Attention", .attention), ("Unreachable", .unreachable), ("Offline sharing", .offlineSharing),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach([false, true], id: \.self) { dark in
+                HStack(spacing: 0) {
+                    ForEach(states, id: \.0) { name, health in
+                        HStack(spacing: 6) {
+                            RestockMarkView(health: health)
+                            Text(name).font(.system(size: 13))
+                        }
+                        .frame(width: 150, height: 24, alignment: .leading)
+                        .padding(.leading, 10)
+                    }
+                }
+                .foregroundStyle(dark ? Color.white : Color.black.opacity(0.85))
+                .background(dark ? Color(white: 0.16) : Color(white: 0.965))
+            }
+        }
+        .padding(12)
+        .background(.white)
+    }
+}
+
 enum SnapshotError: Error { case render(String), setup(String) }
 
 @MainActor
@@ -175,6 +203,7 @@ func run() async throws {
     try await snap.capture("main-sharing", width: 1180, height: 800) { SnapshotWindow(env: env) }
 
     try await snap.capture("menu-bar", width: 340) { MenuBarContent(env: env) { _ in } }
+    try await snap.capture("menu-bar-marks", width: 824, settle: .milliseconds(200)) { MarkStates() }
 
     // The storage plan sheet: a kit that fits, and the same size kit forced onto the boot drive.
     guard let archive = env.catalog.kits.first(where: { $0.id == "archive-8tb" }),
@@ -214,6 +243,10 @@ func run() async throws {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+// Outside a bundle the app has the generic icon; use the real one so onboarding looks as it does in Restock.app.
+let iconURL = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().appendingPathComponent("../../../packaging/macos/AppIcon.iconset/icon_256x256@2x.png")
+if let icon = NSImage(contentsOf: iconURL.standardizedFileURL) { app.applicationIconImage = icon }
 Task { @MainActor in
     do {
         try await run()
