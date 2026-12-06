@@ -2,7 +2,8 @@ name: release
 
 # Publishes the signed catalog to GitHub Pages on every merge to main that touches it, and on a vX.Y.Z tag builds,
 # signs and notarizes Restock, attaches the DMG to a GitHub release, adds it to the Sparkle appcast and updates the
-# Homebrew cask. packaging/README.md lists the secrets and variables this needs.
+# Homebrew cask. packaging/README.md lists the secrets and variables this needs. Jobs that use secrets run in the
+# release environment, so the secrets can live there instead of at repository level.
 
 on:
   push:
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # gh-pages is shared by both jobs; publish-pages.sh also retries if they race.
 concurrency:
@@ -29,9 +30,12 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - name: Validate items and kits
         run: uv run scripts/validate_catalog.py
       - name: Check for restockd
@@ -42,7 +46,7 @@ jobs:
           else
             echo "::warning::restockd/ isn't in the tree yet, so the catalog can't be signed; skipping publishing"
           fi
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         if: steps.restockd.outputs.present == 'true'
         with:
           go-version-file: restockd/go.mod
@@ -75,7 +79,7 @@ jobs:
       - name: Publish to gh-pages
         if: steps.restockd.outputs.present == 'true'
         run: packaging/scripts/publish-pages.sh build/catalog catalog/v1 "Publish catalog from ${GITHUB_SHA::7}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.restockd.outputs.present == 'true'
         with:
           name: catalog
@@ -87,6 +91,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-26
     timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
@@ -96,22 +103,22 @@ jobs:
       SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
       CATALOG_PUBKEY: ${{ vars.CATALOG_PUBKEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: restockd/go.mod
           cache-dependency-path: restockd/go.sum
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: portal/package-lock.json
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
 
       - name: Version
         id: version
@@ -177,7 +184,7 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose "build/Restock-$VERSION.dmg"
           xcrun stapler validate build/Restock.app
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Restock-dmg
           path: build/Restock-${{ steps.version.outputs.version }}.dmg
@@ -225,6 +232,7 @@ jobs:
     if: needs.app.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: release
     env:
       TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       TAP_REPO: ${{ vars.HOMEBREW_TAP || format('{0}/homebrew-restock', github.repository_owner) }}
@@ -238,9 +246,11 @@ jobs:
           else
             echo "::warning::HOMEBREW_TAP_TOKEN isn't set; skipping the cask update"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.token.outputs.present == 'true'
-      - uses: actions/download-artifact@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.token.outputs.present == 'true'
         with:
           name: Restock-dmg

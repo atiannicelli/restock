@@ -179,6 +179,12 @@ catalog/v1/catalog.json     and catalog.json.minisig, regions.json, regions.json
 Workflows can't read secrets from forks' pull requests, and `release.yml` only runs on `main` and on tags, so pull
 requests build ad-hoc DMGs with `app.yml` and never touch the signing keys.
 
+Every job that uses these secrets (in `release.yml` and `regions.yml`) runs in the `release` environment, which GitHub
+creates on the first run. Repository-level secrets work there as they are. To protect them further, move the secrets
+into the environment (Settings → Environments → release) and limit its deployment branches and tags to `main` and
+`v*`; required reviewers there would also gate every catalog publish. Only the jobs that push to this repository get
+`contents: write`; every other job reads it with `contents: read`, and checkouts that don't push keep no credentials.
+
 ## Installing on a Mac
 
 The DMG holds `Restock.app` and a link to Applications. On first launch the app walks through the server-readiness
