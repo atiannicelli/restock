@@ -12,8 +12,8 @@ it on when it detects an outage. Every phone, tablet and laptop on your Wi-Fi ca
 search the library, read maps, find the nearest pharmacy or shelter, or ask the AI. None of it needs the internet once
 stocking has finished.
 
-> **Status: pre-alpha, design phase.** This repository holds the product description, architecture, content catalog
-> and API contracts. There is no app to install yet.
+> **Status: pre-alpha.** There's no signed or notarized release yet, but you can [build Restock from
+> source](#build-from-source).
 
 ## How it works
 
@@ -52,16 +52,36 @@ DailyMed, USDA FoodData Central, Standard Ebooks, Meshtastic firmware, Argos Tra
 
 ## Repository layout
 
-```
-docs/       product, architecture, catalog and server-setup documents
-api/        OpenAPI contracts for the admin and portal APIs
-catalog/    schema.json, kit.schema.json, items/*.yaml and kits/*.yaml
-scripts/    validate_catalog.py
+| Path | What it is |
+|---|---|
+| [`restockd/`](restockd/README.md) | The Go daemon: pre-flight, the restock pipeline, the services and the LAN gateway |
+| [`portal/`](portal/README.md) | The Preact web portal people on the network open, embedded in restockd |
+| [`app/`](app/README.md) | The SwiftUI menu-bar app, the root helper and a mock admin API |
+| [`packaging/`](packaging/README.md) | Bundling, signing, the DMG, Sparkle, Homebrew and the signed catalog on GitHub Pages |
+| [`api/`](api/README.md) | OpenAPI contracts for the admin and portal APIs |
+| [`catalog/`](docs/catalog.md) | The content catalog: schemas, `items/*.yaml`, `kits/*.yaml`, `regions.json` and the catalog public key |
+| [`docs/`](#documentation) | Product, architecture, catalog and server-setup documents |
+| `scripts/` | `validate_catalog.py` and `generate_notices.py` |
+| [`Makefile`](Makefile) | Builds everything into a DMG; see [packaging/README.md](packaging/README.md) |
+| [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) | Licences of the software Restock ships |
+| `.github/workflows/` | CI for each part, the release, the regions build and the notices check |
+
+## Build from source
+
+You need an Apple-silicon Mac with macOS 26 and Xcode 26 or later, plus [Go](https://go.dev/) (the version in
+`restockd/go.mod`), Node 24 and [uv](https://docs.astral.sh/uv/). Then run:
+
+```sh
+make
 ```
 
-`restockd/` (Go), `portal/` (TypeScript), `app/` (SwiftUI) and `packaging/` will follow as the MVP is built.
+It builds the portal, restockd, the app and the helper, and writes an ad-hoc signed `build/Restock-<version>.dmg` that
+runs only on the Mac that built it. The build downloads the published signed catalog to bundle in the app. To skip
+that download, for example when you're offline, run `make DEV_CATALOG=1`. It signs the tree's `catalog/` with a
+throwaway key instead, so that build won't accept catalog updates. [packaging/README.md](packaging/README.md) covers the other targets, the build
+variables and releasing.
 
-## Requirements (planned)
+## Requirements
 
 - A Mac with Apple silicon running macOS 26 or later, ideally one that can stay on all the time
 - Enough storage for what you choose: from about 60 GB for the smallest starter kit to several terabytes
