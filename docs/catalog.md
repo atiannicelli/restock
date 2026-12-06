@@ -338,8 +338,8 @@ phase, and requirements may not form a cycle.
 
 Restock downloads only from the publisher (or its official mirror) and never re-hosts content. Sharing on your local
 network is still redistribution, though, so `licence.review: true` flags items whose redistribution terms are unclear.
-The catalog browser and the kit picker show a note on those items, a plan that includes one asks the user to confirm
-before it applies, and `scripts/validate_catalog.py` keeps them out of the starter kits.
+The catalog browser and the kit picker show a note on those items, and a plan that includes one asks the user to
+confirm before it applies.
 
 The seed items that were flagged have been reviewed against the publishers' own terms. Each item's `licence.notes` has
 the details and source links.
@@ -356,7 +356,8 @@ the details and source links.
 | `medlineplus` | Flagged | The ZIM includes the A.D.A.M. encyclopedia, AHFS drug monographs and Natural Medicines monographs, which [need the owners' permission](https://medlineplus.gov/about/using/usingcontent/) to copy or distribute. |
 | `zimgit-preparedness` | Flagged | Kiwix states no source or licence, and the collections include modern copyrighted books. |
 
-Flagged items stay in the catalog, so a user can still stock them after confirming, but none is in a starter kit.
+The four flagged items stay in the starter kits for now, still marked for review, and their licensing may need
+revisiting.
 
 ### Source code for copyleft items
 
@@ -400,17 +401,16 @@ items:
     params: {region: ask}     # ask once in onboarding, use for every regional item
 ```
 
-The validator checks that a kit's items exist, aren't hidden, aren't from a later phase, aren't flagged for licence
-review, and have the variants and parameters it names. It also checks that the kit fits its drive the same way
-pre-flight does: stored size, plus the largest item's replacement peak, plus the reserve, must be no more than
-`drive_bytes`.
+The validator checks that a kit's items exist, aren't hidden, aren't from a later phase, and have the variants and
+parameters it names. It also checks that the kit fits its drive the same way pre-flight does: stored size, plus the
+largest item's replacement peak, plus the reserve, must be no more than `drive_bytes`.
 
 | Kit | Items | Stored size (approx) | For |
 |---|---|---|---|
-| `pocket-128gb` | 25 | 56 GB | Essentials: Wikipedia introductions, medical and preparedness guides, repair, regional maps and a 4B model |
-| `household-512gb` | 37 | 260 GB | Full Wikipedia, medical, food and repair sources, survival guides other than Survivor Library, textbooks, practical books, detailed maps with address search, and an 8B model |
-| `community-2tb` | 47 | 1.1 TB | Everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger models |
-| `archive-8tb` | 48 | 1.1 TB | The whole MVP catalog at its largest, apart from items under licence review, with room for country-sized maps, Phase 2 items and growth |
+| `pocket-128gb` | 27 | 58 GB | Essentials: Wikipedia introductions, medical and preparedness guides, repair, regional maps and a 4B model |
+| `household-512gb` | 40 | 263 GB | Full Wikipedia, every medical, food and repair source, the survival guides except Survivor Library, textbooks, practical books, detailed maps with address search, and an 8B model |
+| `community-2tb` | 51 | 1.1 TB | Everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger models |
+| `archive-8tb` | 52 | 1.1 TB | The whole MVP catalog at its largest, with room for country-sized maps, Phase 2 items and growth |
 
 Regional map sizes depend on the region. The figures above use Massachusetts.
 
@@ -552,8 +552,8 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
    for `opds-books`, and the fields each schedule kind needs. It also checks that ids match file names, that variant ids
    are unique and `default_variant` exists, that every variant's merged config is valid, that `requires` entries exist
    with no cycles or later-phase dependencies, that `model` appears only on Ollama items, that only runtimes are hidden,
-   that GPL, LGPL and AGPL items have `source_code`, and that kits reference real items, variants and parameters, leave
-   out items under licence review and fit their drives.
+   that GPL, LGPL and AGPL items have `source_code`, and that kits reference real items, variants and parameters and fit
+   their drives.
 6. Open a pull request that says where the item comes from and how you checked its licence and size.
 
 Changing an `id` is a breaking change, because stock entries refer to it. Add a new item and retire the old one

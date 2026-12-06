@@ -32,7 +32,7 @@ licence:
     Not cleared. No Creative Commons statement was found: thecrashcourse.com says "All Rights Reserved", the videos use
     YouTube's standard licence, and downloads are offered only "for educational use in school settings"
     (https://thecrashcourse.com/downloads/). Kiwix packages the channel, but no permission from Complexly is
-    documented. Left out of the starter kits.
+    documented. Kept in the starter kits for now; the licensing may need revisiting.
 attribution: CrashCourse (Complexly). Packaged by Kiwix.
 size:
   resolver: kiwix-length

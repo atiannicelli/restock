@@ -120,10 +120,10 @@ actual drives before anything downloads.
 
 | Kit | Drive | Stored size (approx) | What's in it |
 |---|---|---|---|
-| **Pocket** | 128 GB | 56 GB | Wikipedia introductions and top articles with images, Simple English Wikipedia, Wikivoyage, medical references, Army manuals, Ready.gov, Appropedia, canning, gardening, cooking, iFixit, PhET, OpenStax essentials, regional maps with place search, and a 4B AI model |
-| **Household** | 512 GB | 260 GB | Full Wikipedia with images, medical, food and repair sources, survival guides other than Survivor Library, LibreTexts and OpenStax, Wikibooks, practical and science books from Project Gutenberg, programming references, detailed regional maps with address search, and 8B and 3B AI models |
-| **Community** | 2 TB | 1.1 TB | Everything in Household at full size, plus Survivor Library, Khan Academy, TED-Ed, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia, Wikisource, Wikiversity, and 30B and gpt-oss models |
-| **Archive** | 8 TB | 1.1 TB | The whole MVP catalog at its largest, apart from items still under licence review, leaving room for country-sized maps, Phase 2 sources and years of growth |
+| **Pocket** | 128 GB | 58 GB | Wikipedia introductions and top articles with images, Simple English Wikipedia, Wikivoyage, medical references, Army manuals, Ready.gov and preparedness guides, Appropedia, canning, gardening, cooking, iFixit, PhET, OpenStax essentials, regional maps with place search, and a 4B AI model |
+| **Household** | 512 GB | 263 GB | Full Wikipedia with images, every medical, food and repair source, the survival guides except Survivor Library, LibreTexts and OpenStax, Wikibooks, practical and science books from Project Gutenberg, programming references, detailed regional maps with address search, and 8B and 3B AI models |
+| **Community** | 2 TB | 1.1 TB | Everything in Household at full size, plus Survivor Library, Khan Academy, TED-Ed, CrashCourse, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia, Wikisource, Wikiversity, and 30B and gpt-oss models |
+| **Archive** | 8 TB | 1.1 TB | The whole MVP catalog at its largest, leaving room for country-sized maps, Phase 2 sources and years of growth |
 
 Regional maps scale with the region; the sizes above use Massachusetts.
 

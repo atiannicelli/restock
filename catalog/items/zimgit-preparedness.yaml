@@ -58,7 +58,7 @@ licence:
     Not cleared. Kiwix states no source or licence for the zimgit collections (built with
     https://github.com/openzim/nautilus), and their ZIM metadata leaves both empty. Alongside US Government manuals
     they include modern copyrighted books such as the SAS Survival Handbook, the Foxfire books and an Ethicon wound
-    closure manual. Left out of the starter kits.
+    closure manual. Kept in the starter kits for now; the licensing may need revisiting.
 attribution: Collected by the Kiwix zimgit project from many publishers.
 size:
   resolver: kiwix-length

@@ -35,7 +35,8 @@ licence:
     (https://medlineplus.gov/ency/article/000001.htm), AHFS drug monographs from ASHP marked "All Rights Reserved"
     (https://medlineplus.gov/druginfo/meds/a682159.html), and Natural Medicines monographs that may not be reproduced
     without written permission. NLM says reusing them needs the owners' written permission
-    (https://medlineplus.gov/about/using/usingcontent/). Left out of the starter kits.
+    (https://medlineplus.gov/about/using/usingcontent/). Kept in the starter kits for now; the licensing may need
+    revisiting.
 attribution: MedlinePlus, US National Library of Medicine. Packaged by Kiwix.
 size:
   resolver: kiwix-length

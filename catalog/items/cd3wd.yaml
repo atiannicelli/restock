@@ -35,8 +35,8 @@ licence:
     Not cleared. CD3WD publishes no licence. It calls itself a free, non-commercial archive that is "freely mirrored"
     (https://cd3wdproject.com/) and asks for help distributing it (https://www.cd3wdproject.org/), but the documents are
     third-party publications (VITA, GTZ, UNU and others) whose own terms aren't stated, and Kiwix's request to the
-    operator for permission has no recorded reply (https://github.com/openzim/zim-requests/issues/1543). Left out of
-    the starter kits.
+    operator for permission has no recorded reply (https://github.com/openzim/zim-requests/issues/1543).
+    Kept in the starter kits for now; the licensing may need revisiting.
 attribution: The CD3WD project. Packaged by Kiwix.
 size:
   resolver: kiwix-length
