@@ -109,6 +109,10 @@ public final class AppEnvironment {
         store.start()
         await store.refresh()
         await daemon.reconcile(appVersion: appVersion, store: store)
-        if store.needsSetup || daemon.status != .enabled { showOnboarding = true }
+        if store.needsSetup || daemon.status != .enabled {
+            showOnboarding = true
+        } else if await store.needsSetupOnceConnected() {
+            showOnboarding = true
+        }
     }
 }

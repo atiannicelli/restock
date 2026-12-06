@@ -27,6 +27,16 @@ import Testing
         #expect(!store.needsSetup)
     }
 
+    @Test func setupIsOfferedOnceALateDaemonAnswers() async throws {
+        let store = RestockStore(api: try MockAdminAPI.fixture(fresh: true, options: .frozen), helper: FakePrivilegedHelper())
+        #expect(!store.needsSetup)
+        let waiting = Task { await store.needsSetupOnceConnected(poll: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(50))
+        await store.refresh()
+        #expect(await waiting.value)
+        #expect(await (try connectedStore()).needsSetupOnceConnected() == false)
+    }
+
     @Test func unreachableDaemonIsReported() async {
         let store = RestockStore(api: AdminAPI.client(socketPath: "/tmp/restock-missing-\(UUID().uuidString).sock"), helper: FakePrivilegedHelper())
         await store.refresh()
