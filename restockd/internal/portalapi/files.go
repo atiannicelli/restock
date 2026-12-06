@@ -152,6 +152,9 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) error {
 		col := collection{StockID: e.ID, ItemID: e.ItemID, Title: e.Title, Category: it.Category}
 		var list []fileEntry
 		for _, name := range e.Internal.Files {
+			if isSourceFile(it, name) {
+				continue
+			}
 			fi, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)))
 			if err != nil || fi.IsDir() {
 				continue

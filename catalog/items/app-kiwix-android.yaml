@@ -33,6 +33,9 @@ licence:
   spdx: GPL-3.0-or-later
   name: GNU General Public License v3.0 or later
   url: https://github.com/kiwix/kiwix-android/blob/main/LICENSE
+source_code:
+  url: https://github.com/kiwix/kiwix-android/archive/refs/tags/{version}.tar.gz
+  approx_bytes: 15000000
 attribution: Kiwix, GPL 3.0.
 size:
   resolver: http-head

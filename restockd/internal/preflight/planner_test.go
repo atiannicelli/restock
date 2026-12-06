@@ -622,6 +622,16 @@ func TestRecheck(t *testing.T) {
 	if r.OK || r.ShortBytes != 10*GB || r.Reason != "needs 10.0 GB more on RestockA" {
 		t.Errorf("%+v", r)
 	}
+	withSource := *it
+	withSource.SourceCode = &catalog.SourceCode{URL: "https://example.org/{version}.tar.gz", ApproxBytes: 30_000_000}
+	r, _ = h.p.Recheck(ctx, e, core.Request{Item: &withSource, Variant: "nopic"}, ver, 0)
+	if r.DownloadBytes != 40*GB+30_000_000 {
+		t.Errorf("stocked source not counted: %+v", r)
+	}
+	withSource.SourceCode.ApproxBytes = 60_000_000
+	if r, _ = h.p.Recheck(ctx, e, core.Request{Item: &withSource, Variant: "nopic"}, ver, 0); r.DownloadBytes != 40*GB {
+		t.Errorf("linked-only source counted: %+v", r)
+	}
 	h.vols.set("v1", func(v *model.Volume) { v.State = "offline" })
 	if r, _ = h.p.Recheck(ctx, e, req, ver, 0); r.OK {
 		t.Error("offline volume must not pass")

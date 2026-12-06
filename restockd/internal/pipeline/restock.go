@@ -407,7 +407,13 @@ func (p *Pipeline) runRestock(h *handle) error {
 		if err := os.MkdirAll(env.WorkDir, 0o755); err != nil {
 			return err
 		}
-		return p.download(h, adapter, env, req, v, staging)
+		if err := p.download(h, adapter, env, req, v, staging); err != nil {
+			return err
+		}
+		if external {
+			return nil
+		}
+		return p.fetchSource(h, env, it, v)
 	})
 	p.releaseDownloadSlot(h)
 	if err != nil {
@@ -436,6 +442,11 @@ func (p *Pipeline) runRestock(h *handle) error {
 		}
 		if err := adapter.Build(ctx, env, req, v, staging, p.progress(h, model.PhaseBuild)); err != nil {
 			return err
+		}
+		if !external {
+			if err := placeSource(env.WorkDir, staging); err != nil {
+				p.logf(h.doc.ID, "warn", "Couldn't keep the source code with the item (%v).", err)
+			}
 		}
 		return p.seal(h, e, v, staging, external)
 	})

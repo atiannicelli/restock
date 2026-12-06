@@ -5807,6 +5807,24 @@ components:
           default: false
         notes:
           type: string
+    sourceCode:
+      description: Where to get the source code for the exact stocked version. Required for GPL, LGPL and AGPL items. The
+        portal links to it wherever it offers the item, and Restock stocks the archive alongside the item when it is at most
+        50 MB.
+      type: object
+      required:
+      - url
+      - approx_bytes
+      additionalProperties: false
+      properties:
+        url:
+          description: Source archive URL. {version} is replaced with the stocked version id.
+          type: string
+          pattern: ^https://[^\s]*\{version\}
+        approx_bytes:
+          description: Approximate archive size, used to decide whether to stock it and in pre-flight sizing.
+          type: integer
+          minimum: 1
     size:
       description: How pre-flight learns the item's size before downloading. See docs/catalog.md for each resolver.
       type: object
@@ -6105,6 +6123,8 @@ components:
             $ref: '#/components/schemas/param'
         licence:
           $ref: '#/components/schemas/catalogLicence'
+        source_code:
+          $ref: '#/components/schemas/sourceCode'
         attribution:
           description: Attribution text shown on the portal's Sources page (and on the map for map items).
           type: string
@@ -6733,6 +6753,24 @@ components:
               default: false
             notes:
               type: string
+        sourceCode:
+          description: Where to get the source code for the exact stocked version. Required for GPL, LGPL and AGPL items.
+            The portal links to it wherever it offers the item, and Restock stocks the archive alongside the item when it
+            is at most 50 MB.
+          type: object
+          required:
+          - url
+          - approx_bytes
+          additionalProperties: false
+          properties:
+            url:
+              description: Source archive URL. {version} is replaced with the stocked version id.
+              type: string
+              pattern: ^https://[^\s]*\{version\}
+            approx_bytes:
+              description: Approximate archive size, used to decide whether to stock it and in pre-flight sizing.
+              type: integer
+              minimum: 1
         size:
           description: How pre-flight learns the item's size before downloading. See docs/catalog.md for each resolver.
           type: object

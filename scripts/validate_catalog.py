@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -23,6 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "catalog"
 PHASE_ORDER = {"mvp": 0, "2": 1, "3": 2}
 RESERVE_FLOOR = 20_000_000_000
+MAX_STOCKED_SOURCE_BYTES = 50_000_000
+COPYLEFT = re.compile(r"\b(A|L)?GPL-")
 
 
 def merge_patch(target, patch):
@@ -86,6 +89,12 @@ def load_yaml_dir(path: Path) -> dict[str, tuple[Path, dict]]:
     return docs
 
 
+def stocked_source_bytes(item: dict) -> int:
+    """Bytes of the source archive stocked with the item, as the pre-flight counts them."""
+    size = item.get("source_code", {}).get("approx_bytes", 0)
+    return size if size <= MAX_STOCKED_SOURCE_BYTES else 0
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -131,6 +140,8 @@ def main() -> int:
             err(path, "only runtime items may be hidden")
         if item["category"] == "runtime" and not item.get("hidden"):
             err(path, "runtime items must be hidden")
+        if COPYLEFT.search(item["licence"]["spdx"]) and "source_code" not in item:
+            err(path, "GPL, LGPL and AGPL items need source_code")
 
     for stem, item in valid.items():
         path = items[stem][0]
@@ -175,8 +186,9 @@ def main() -> int:
             if variant is None:
                 err(path, f"item '{ref}' has no variant '{variant_id}'")
                 continue
-            total += variant["approx_bytes"]
-            largest = max(largest, variant["approx_bytes"])
+            size = variant["approx_bytes"] + stocked_source_bytes(item)
+            total += size
+            largest = max(largest, size)
             needed = {p["name"] for p in item.get("params", []) if p["required"]}
             missing = needed - set(entry.get("params", {}))
             if missing:

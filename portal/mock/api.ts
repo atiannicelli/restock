@@ -652,6 +652,11 @@ export function createMockApi(): MockApi {
     }
 
     if (path.startsWith('/files/')) {
+      const code = SOURCES.find((s) => s.source_code?.archive_url === path)?.source_code;
+      if (code) {
+        serveRange(req, res, new Uint8Array(code.archive_bytes ?? 0), 'application/x-xz');
+        return true;
+      }
       const file = FILES.find((f) => f.url === path);
       if (!file) return notFoundPlain(res);
       serveRange(req, res, minimalPdf(file.title), 'application/pdf');

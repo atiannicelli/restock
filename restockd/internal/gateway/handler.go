@@ -40,6 +40,7 @@ func (g *Gateway) handler() http.Handler {
 	mux.Handle("/maps/assets/", readOnly(http.HandlerFunc(g.mapAssets)))
 	mux.HandleFunc("/maps/", notFound)
 	mux.Handle("/files/{stock_id}/", readOnly(http.HandlerFunc(g.files)))
+	mux.Handle("/files/{stock_id}/source/", readOnly(http.HandlerFunc(g.sourceFiles)))
 	mux.Handle("/files/{$}", readOnly(http.RedirectHandler("/#/files", http.StatusFound)))
 	mux.Handle("/files", readOnly(http.RedirectHandler("/#/files", http.StatusFound)))
 	for prefix, h := range g.o.Extra {

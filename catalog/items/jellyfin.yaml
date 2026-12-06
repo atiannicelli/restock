@@ -34,6 +34,9 @@ licence:
   spdx: GPL-2.0-only
   name: GNU General Public License v2.0
   url: https://github.com/jellyfin/jellyfin/blob/master/LICENSE
+source_code:
+  url: https://github.com/jellyfin/jellyfin/archive/refs/tags/v{version}.tar.gz
+  approx_bytes: 2600000
 attribution: Jellyfin contributors, GPL 2.0.
 size:
   resolver: http-head

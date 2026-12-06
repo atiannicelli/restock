@@ -120,7 +120,26 @@ func (g *Gateway) files(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r)
 		return
 	}
-	rel := strings.TrimPrefix(r.URL.Path, "/files/"+stockID+"/")
+	serveTree(w, r, dir, strings.TrimPrefix(r.URL.Path, "/files/"+stockID+"/"))
+}
+
+// sourceFiles serves /files/{stock_id}/source/..., the source code stocked with a copyleft item of any kind. Items
+// without source code fall through to files.
+func (g *Gateway) sourceFiles(w http.ResponseWriter, r *http.Request) {
+	stockID := r.PathValue("stock_id")
+	if !ids.Valid(ids.Stock, stockID) || g.o.SourceDir == nil {
+		g.files(w, r)
+		return
+	}
+	dir, ok := g.o.SourceDir(stockID)
+	if !ok {
+		g.files(w, r)
+		return
+	}
+	serveTree(w, r, dir, strings.TrimPrefix(r.URL.Path, "/files/"+stockID+"/source/"))
+}
+
+func serveTree(w http.ResponseWriter, r *http.Request, dir, rel string) {
 	wantDir := rel == "" || strings.HasSuffix(rel, "/")
 	name := strings.TrimSuffix(rel, "/")
 	if name != "" && hidden(name) {

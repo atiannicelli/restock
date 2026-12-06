@@ -3062,9 +3062,33 @@ components:
           $ref: '#/components/schemas/Licence'
         attribution:
           type: string
+        source_code:
+          $ref: '#/components/schemas/SourceCode'
         url:
           description: Where to see the item in the portal, if anywhere.
           type: [string, 'null']
+    SourceCode:
+      description: >-
+        Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the
+        upstream archive is at most 50 MB, Restock stocks it with the item and `archive_url` serves it from this
+        server; larger archives are linked only.
+      type: object
+      required: [url, archive_url, archive_bytes]
+      properties:
+        url:
+          description: The upstream source archive for this version.
+          type: string
+          format: uri
+          examples: ['https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.2.tar.xz']
+        archive_url:
+          description: The stocked copy of the archive, or `null` when it isn't stocked.
+          type: [string, 'null']
+          examples: [/files/stk_01JDX0000000000000000000000/source/runtime-kiwix-tools-3.8.2-source.tar.xz]
+        archive_bytes:
+          description: Size of the stocked copy, or `null` when it isn't stocked.
+          oneOf:
+            - $ref: '#/components/schemas/Bytes'
+            - type: 'null'
 
     # ---------- Phase 2 ----------
     LearnChannel:
@@ -3107,7 +3131,7 @@ components:
           examples: ['/media/web/#/list.html?parentId=0123456789abcdef']
     AppDownload:
       type: object
-      required: [stock_id, item_id, title, platform, version, filename, bytes, url, sha256]
+      required: [stock_id, item_id, title, platform, version, filename, bytes, url, sha256, licence]
       properties:
         stock_id:
           $ref: '#/components/schemas/StockId'
@@ -3134,6 +3158,10 @@ components:
         instructions:
           description: Markdown install notes, for example allowing installs from unknown sources on Android.
           type: [string, 'null']
+        licence:
+          $ref: '#/components/schemas/Licence'
+        source_code:
+          $ref: '#/components/schemas/SourceCode'
     WebTool:
       type: object
       required: [stock_id, item_id, title, description, url]

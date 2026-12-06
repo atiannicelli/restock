@@ -266,6 +266,27 @@ func (d *Daemon) mapFile(stockID, theme string) (string, bool) { return d.maps.M
 // mapAssetsDir holds the stocked glyphs and sprites, or "" when runtime-map-assets isn't stocked.
 func (d *Daemon) mapAssetsDir() string { return d.maps.AssetsDir() }
 
+// sourceDir is the directory behind /files/{stock_id}/source/, for items that stock their source code.
+func (d *Daemon) sourceDir(stockID string) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var e model.StockEntry
+	if err := d.db.Get(ctx, store.KindStock, stockID, &e); err != nil {
+		return "", false
+	}
+	if e.State != model.StockReady && e.State != model.StockUpdating {
+		return "", false
+	}
+	if it, ok := snapItem(d.cat.Snapshot(), e.ItemID); !ok || it.SourceCode == nil {
+		return "", false
+	}
+	dir, ok := d.entryDir(&e)
+	if !ok {
+		return "", false
+	}
+	return filepath.Join(dir, catalog.SourceDir), true
+}
+
 // filesDir is the directory behind /files/{stock_id}/.
 func (d *Daemon) filesDir(stockID string) (string, bool) {
 	e, ok := d.servedEntry(stockID, "files")

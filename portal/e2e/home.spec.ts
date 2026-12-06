@@ -48,6 +48,20 @@ test('sources links the notices of the software Restock is built on', async ({ p
   for (const name of ['maplibre-gl', 'preact', 'Sparkle', 'github.com/mattn/go-sqlite3']) expect(text).toContain(name);
 });
 
+test('sources offers the source code of copyleft software', async ({ page, request }) => {
+  await page.goto('/#/sources');
+  const card = page.getByRole('article', { name: 'kiwix-serve' });
+  await expect(card.getByText('GNU General Public License v3.0 or later')).toBeVisible();
+  const local = card.getByRole('link', { name: /^Download \(/ });
+  const href = await local.getAttribute('href');
+  expect(href).toMatch(/^\/files\/stk_[0-9A-Z]+\/source\/runtime-kiwix-tools-3\.8\.1-source\.tar\.xz$/);
+  expect((await request.get(href!)).ok()).toBe(true);
+  await expect(card.getByRole('link', { name: /from the publisher/ })).toHaveAttribute(
+    'href',
+    'https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz',
+  );
+});
+
 test('files lists downloads', async ({ page }) => {
   await page.goto('/#/files');
   await expect(page.getByRole('heading', { level: 1, name: 'Files' })).toBeVisible();

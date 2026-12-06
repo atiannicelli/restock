@@ -96,6 +96,7 @@ requires: [runtime-kiwix-tools]
 | `source` | yes | `adapter` plus its `config`. |
 | `variants`, `default_variant` | yes | At least one variant. See [Variants](#variants). |
 | `licence`, `attribution` | yes | See [Licences and attribution](#licences-and-attribution). |
+| `source_code` | GPL, LGPL and AGPL items | `url` (with `{version}`) and `approx_bytes` of the matching source archive. See [Source code for copyleft items](#source-code-for-copyleft-items). |
 | `size` | yes | How pre-flight finds the size. See [Size resolvers](#size-resolvers-and-pre-flight). |
 | `schedule` | yes | The default restock schedule. Users can change it per stocked item. |
 | `serve`, `storage` | yes | Which service serves it, which portal section lists it, and where it is stored. |
@@ -357,6 +358,27 @@ the details and source links.
 
 Flagged items stay in the catalog, so a user can still stock them after confirming, but none is in a starter kit.
 
+### Source code for copyleft items
+
+GPL, LGPL and AGPL items must have a `source_code` entry, which the validator checks. `url` is the source archive for
+one release, with `{version}` standing for the version id the adapter reports (the release tag for `github-release`,
+the matched version for `http-index`, the configured `version` for `http-file`). `approx_bytes` is the archive's size.
+
+```yaml
+source_code:
+  url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools-{version}.tar.xz
+  approx_bytes: 540000
+```
+
+The portal's Sources page shows the licence and links to the source archive for the exact stocked version wherever it
+lists the item, and the Phase 2 Apps page will do the same next to each download. When `approx_bytes` is at most 50 MB,
+Restock also downloads the archive during the restock, keeps it in a `source/` folder next to the item and serves it
+from `/files/{stock_id}/source/`, so the source is on the LAN as well. Pre-flight and kit sizes count it. The 50 MB
+limit covers a single project's tagged source tree, which is all the seed items need (Meshtastic Android is the
+largest at about 49 MB), while leaving out multi-gigabyte trees such as a whole OS image's sources. If the download
+fails or the archive turns out to be larger than 50 MB, the item still stocks and the portal links to the publisher's
+copy instead.
+
 ## Starter kits
 
 A kit is a named list of items and variants sized for a drive. Choosing one in onboarding creates a pre-flight plan, so
@@ -530,7 +552,8 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
    for `opds-books`, and the fields each schedule kind needs. It also checks that ids match file names, that variant ids
    are unique and `default_variant` exists, that every variant's merged config is valid, that `requires` entries exist
    with no cycles or later-phase dependencies, that `model` appears only on Ollama items, that only runtimes are hidden,
-   and that kits reference real items, variants and parameters and fit their drives.
+   that GPL, LGPL and AGPL items have `source_code`, and that kits reference real items, variants and parameters, leave
+   out items under licence review and fit their drives.
 6. Open a pull request that says where the item comes from and how you checked its licence and size.
 
 Changing an `id` is a breaking change, because stock entries refer to it. Add a new item and retire the old one

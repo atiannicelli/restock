@@ -83,13 +83,14 @@ type fixture struct {
 	maps   string
 	assets string
 	files  string
+	source string
 }
 
 func newFixture(t *testing.T, kiwix string) *fixture {
 	t.Helper()
 	dir := testDir(t)
 	f := &fixture{portal: &portalSpy{}, maps: filepath.Join(dir, "maps"), assets: filepath.Join(dir, "assets"),
-		files: filepath.Join(dir, "files")}
+		files: filepath.Join(dir, "files"), source: filepath.Join(dir, "runtime", "source")}
 	tiles := make([]byte, 4096)
 	for i := range tiles {
 		tiles[i] = byte(i % 251)
@@ -100,6 +101,9 @@ func newFixture(t *testing.T, kiwix string) *fixture {
 	write(t, filepath.Join(f.files, "sub", "notes.txt"), "notes")
 	write(t, filepath.Join(f.files, "page.html"), "<script>alert(1)</script>")
 	write(t, filepath.Join(f.files, ".secret"), "hidden")
+	write(t, filepath.Join(f.files, "source", "book-src.tar.gz"), "book source")
+	write(t, filepath.Join(f.source, "tools-1.0-source.tar.xz"), "tools source")
+	write(t, filepath.Join(dir, "runtime", "kiwix-serve"), "binary")
 	write(t, filepath.Join(dir, "outside.txt"), "outside")
 	if err := os.Symlink(filepath.Join(dir, "outside.txt"), filepath.Join(f.files, "escape.txt")); err != nil {
 		t.Fatal(err)
@@ -128,6 +132,9 @@ func newFixture(t *testing.T, kiwix string) *fixture {
 		MapAssetsDir: func() string { return f.assets },
 		FilesDir: func(id string) (string, bool) {
 			return f.files, id == stockID
+		},
+		SourceDir: func(id string) (string, bool) {
+			return f.source, id == otherID
 		},
 		MaxBodyBytes: 1024, MaxUploadBytes: 8192,
 		Log: slog.New(slog.DiscardHandler),
@@ -531,6 +538,21 @@ func TestFiles(t *testing.T) {
 		if resp.StatusCode == 200 {
 			t.Errorf("%s: served %q", p, bodyOf(t, resp))
 		}
+	}
+	// Source code stocked with a non-files item is served from its source folder only.
+	resp = f.do(req{path: "/files/" + otherID + "/source/tools-1.0-source.tar.xz"})
+	if b := bodyOf(t, resp); resp.StatusCode != 200 || b != "tools source" {
+		t.Errorf("stocked source: %d %q", resp.StatusCode, b)
+	}
+	for _, p := range []string{"/files/" + otherID + "/kiwix-serve", "/files/" + otherID + "/source/../kiwix-serve",
+		"/files/" + otherID + "/source/%2e%2e/kiwix-serve"} {
+		if resp := f.do(req{path: p}); resp.StatusCode == 200 {
+			t.Errorf("%s: served %q", p, bodyOf(t, resp))
+		}
+	}
+	resp = f.do(req{path: base + "source/book-src.tar.gz"})
+	if b := bodyOf(t, resp); resp.StatusCode != 200 || b != "book source" {
+		t.Errorf("files item source folder: %d %q", resp.StatusCode, b)
 	}
 	if resp := f.do(req{path: "/files"}); resp.StatusCode != 302 || resp.Header.Get("Location") != "/#/files" {
 		t.Errorf("/files: %d", resp.StatusCode)

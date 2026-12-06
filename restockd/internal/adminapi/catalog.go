@@ -276,7 +276,7 @@ func kitOf(snap interface {
 	for _, e := range k.Items {
 		if it, ok := snap.Item(e.Item); ok {
 			if vr, err := it.Variant(e.Variant); err == nil {
-				v.ApproxBytes += vr.ApproxBytes
+				v.ApproxBytes += vr.ApproxBytes + it.SourceCode.StockedBytes()
 			}
 		}
 		for name, val := range e.Params {

@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1057,6 +1059,83 @@ func TestExternalStore(t *testing.T) {
 	}
 	if v, _ := h.llm.get(id); v != "" {
 		t.Errorf("still served: %q", v)
+	}
+}
+
+func TestStocksSmallSourceCode(t *testing.T) {
+	h := newHarness(t)
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/src/1.2.3.tar.gz":
+			fmt.Fprint(w, "source for 1.2.3")
+		case "/huge/1.2.3.tar.gz":
+			w.Header().Set("Content-Length", fmt.Sprint(catalog.MaxStockedSourceBytes+1))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	gpl := func(id, path string, approx int64) catalog.Item {
+		it := item(id, "fake", "kiwix", "runtimes", 1000)
+		it.Licence = catalog.Licence{SPDX: "GPL-3.0-or-later", Name: "GPL 3.0"}
+		it.SourceCode = &catalog.SourceCode{URL: srv.URL + path + "/{version}.tar.gz", ApproxBytes: approx}
+		return it
+	}
+	snap := catalog.NewSnapshot(catalog.File{Version: "2026.03.1", Items: []catalog.Item{
+		gpl("gpl", "/src", 100), gpl("gone", "/missing", 100), gpl("huge", "/huge", 100), gpl("linked", "/src", 60e6),
+	}}, nil, "bundled")
+	h.cfg.Catalog = func() *catalog.Snapshot { return snap }
+	h.cfg.Env = func() *core.Env { return &core.Env{HTTP: srv.Client()} }
+	h.p = New(h.cfg)
+	h.start()
+
+	stock := func(itemID string) *model.StockEntry {
+		t.Helper()
+		h.ad.setVersion(itemID, "1.2.3", int64(len(content(itemID, "1.2.3"))))
+		id := h.addEntry(itemID, "vol1")
+		if j := h.restock(id, false); j.State != model.JobSucceeded {
+			t.Fatalf("%s: %s %+v", itemID, j.State, j.Error)
+		}
+		return h.entry(id)
+	}
+
+	e := stock("gpl")
+	name := "source/gpl-1.2.3-source.tar.gz"
+	if strings.Join(e.Internal.Files, ",") != "data.bin,"+name {
+		t.Fatalf("files = %v", e.Internal.Files)
+	}
+	if b, err := os.ReadFile(filepath.Join(h.root, e.Internal.Path, filepath.FromSlash(name))); err != nil ||
+		string(b) != "source for 1.2.3" {
+		t.Fatalf("source archive: %q %v", b, err)
+	}
+	if want := int64(len(content("gpl", "1.2.3")) + len("source for 1.2.3")); e.Bytes == nil || *e.Bytes != want {
+		t.Errorf("bytes = %v, want %d", e.Bytes, want)
+	}
+
+	// A missing or oversized archive is only linked, and the item still stocks.
+	for _, itemID := range []string{"gone", "huge"} {
+		if e := stock(itemID); strings.Join(e.Internal.Files, ",") != "data.bin" {
+			t.Errorf("%s files = %v", itemID, e.Internal.Files)
+		}
+	}
+	matches, _ := filepath.Glob(filepath.Join(h.root, "runtimes", "*", "*", "source", "*.part"))
+	if len(matches) > 0 {
+		t.Errorf("left partial downloads: %v", matches)
+	}
+
+	// Archives over the threshold aren't fetched at all.
+	if e := stock("linked"); len(e.Internal.Files) != 1 {
+		t.Errorf("linked files = %v", e.Internal.Files)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hits["/src/1.2.3.tar.gz"] != 1 || hits["/missing/1.2.3.tar.gz"] != 1 || hits["/huge/1.2.3.tar.gz"] != 1 {
+		t.Errorf("source requests: %v", hits)
 	}
 }
 

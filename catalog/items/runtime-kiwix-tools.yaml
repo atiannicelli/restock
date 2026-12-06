@@ -31,6 +31,9 @@ licence:
   spdx: GPL-3.0-or-later
   name: GNU General Public License v3.0 or later
   url: https://github.com/kiwix/kiwix-tools/blob/main/COPYING
+source_code:
+  url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools-{version}.tar.xz
+  approx_bytes: 540000
 attribution: Kiwix
 size:
   resolver: pinned

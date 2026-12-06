@@ -42,6 +42,9 @@ licence:
   spdx: GPL-3.0-only
   name: GNU General Public License v3.0
   url: https://www.gnu.org/licenses/gpl-3.0.html
+source_code:
+  url: https://github.com/meshtastic/firmware/archive/refs/tags/{version}.tar.gz
+  approx_bytes: 4400000
 attribution: Meshtastic contributors, GPL 3.0.
 size:
   resolver: github-asset

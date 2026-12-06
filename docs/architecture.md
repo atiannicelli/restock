@@ -229,7 +229,7 @@ flowchart TD
 |---|---|
 | `check` | The adapter asks the source for its latest version (OPDS entry, ETag, release tag, manifest digest, Overture release). If it matches the active version, the job ends `succeeded` with nothing to do. |
 | `preflight` | The resolver measures the new version. The planner re-checks that the entry's volume can hold the new download and its work space next to the old version, plus the reserve. If not, the job ends `skipped` and raises an alert. |
-| `download` | Files download to `staging/<job_id>/` with HTTP Range resumption, up to 5 retries with backoff, the optional bandwidth cap, and Metalink mirrors for Kiwix. Large items run one at a time. |
+| `download` | Files download to `staging/<job_id>/` with HTTP Range resumption, up to 5 retries with backoff, the optional bandwidth cap, and Metalink mirrors for Kiwix. Large items run one at a time. A GPL, LGPL or AGPL item whose source archive is at most 50 MB also downloads that archive into `source/`; if that fails, the job carries on and the portal links to the upstream copy. |
 | `verify` | The publisher's checksum (Metalink, sidecar, index or pinned), the expected size and a format check: a ZIM opens and its checksum verifies, a PMTiles header reads, a SQLite file passes `PRAGMA integrity_check`, an archive lists cleanly. |
 | `build` | Adapter-specific work: unpacking archives, building the search index with DuckDB, writing a Kolibri channel import. Most adapters skip it. |
 | `activate` | Move the new version into place, update `stockpile.json` and the state DB, then reload the service (rewrite `library.xml`, regenerate map styles, swap the search database handle). |
@@ -517,6 +517,7 @@ Routes:
 | `/maps/data/{stock_id}/{file}.pmtiles` | Map tiles from the stockpile, with Range support |
 | `/maps/assets/*` | Fonts and sprites |
 | `/files/*` | Stocked files such as OpenStax PDFs, firmware and installers |
+| `/files/{stock_id}/source/*` | Source code stocked with a GPL, LGPL or AGPL item of any kind, such as `kiwix-serve` (see [Source code for copyleft items](catalog.md#source-code-for-copyleft-items)) |
 | `/learn/*`, `/media/*`, `/tools/*` | Kolibri, Jellyfin and static tools (Phase 2) |
 
 The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never collide with

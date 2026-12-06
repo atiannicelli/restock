@@ -1665,8 +1665,25 @@ export type components = {
             last_restocked_at: components["schemas"]["NullableTimestamp"];
             licence: components["schemas"]["catalogLicence"];
             attribution: string;
+            source_code?: components["schemas"]["SourceCode"];
             /** @description Where to see the item in the portal, if anywhere. */
             url?: string | null;
+        };
+        /** @description Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the upstream archive is at most 50 MB, Restock stocks it with the item and `archive_url` serves it from this server; larger archives are linked only. */
+        SourceCode: {
+            /**
+             * Format: uri
+             * @description The upstream source archive for this version.
+             * @example https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.2.tar.xz
+             */
+            url: string;
+            /**
+             * @description The stocked copy of the archive, or `null` when it isn't stocked.
+             * @example /files/stk_01JDX0000000000000000000000/source/runtime-kiwix-tools-3.8.2-source.tar.xz
+             */
+            archive_url: string | null;
+            /** @description Size of the stocked copy, or `null` when it isn't stocked. */
+            archive_bytes: components["schemas"]["Bytes"] | null;
         };
         LearnChannel: {
             /** @description Kolibri channel id. */
@@ -1704,6 +1721,8 @@ export type components = {
             sha256: string;
             /** @description Markdown install notes, for example allowing installs from unknown sources on Android. */
             instructions?: string | null;
+            licence: components["schemas"]["catalogLicence"];
+            source_code?: components["schemas"]["SourceCode"];
         };
         WebTool: {
             stock_id: components["schemas"]["StockId"];

@@ -24,6 +24,19 @@ function External({ url, children }: { url: string; children: preact.ComponentCh
   );
 }
 
+function SourceCodeLinks({ code }: { code: NonNullable<Source['source_code']> }) {
+  if (!code.archive_url) return <External url={code.url}>Download from the publisher</External>;
+  return (
+    <>
+      <a href={code.archive_url} download>
+        Download ({formatBytes(code.archive_bytes ?? 0)})
+      </a>
+      <span class="muted"> or </span>
+      <External url={code.url}>from the publisher</External>
+    </>
+  );
+}
+
 function SourceCard({ source }: { source: Source }) {
   return (
     <article class="card source" aria-labelledby={`src-${source.stock_id}`}>
@@ -58,6 +71,14 @@ function SourceCard({ source }: { source: Source }) {
           <>
             <dt>Version</dt>
             <dd>{source.version}</dd>
+          </>
+        )}
+        {source.source_code && (
+          <>
+            <dt>Source code</dt>
+            <dd>
+              <SourceCodeLinks code={source.source_code} />
+            </dd>
           </>
         )}
         <dt>Size</dt>

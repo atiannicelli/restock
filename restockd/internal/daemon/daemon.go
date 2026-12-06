@@ -263,6 +263,7 @@ func (d *Daemon) openGateway(ctx context.Context) error {
 		MapFile:      d.mapFile,
 		MapAssetsDir: d.mapAssetsDir,
 		FilesDir:     d.filesDir,
+		SourceDir:    d.sourceDir,
 		SPA:          web.FS(),
 		Log:          d.log,
 	})

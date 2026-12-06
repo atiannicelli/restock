@@ -2,10 +2,14 @@ package portalapi
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
+	"github.com/atiannicelli/restock/restockd/internal/model"
 )
 
 type source struct {
@@ -29,6 +33,43 @@ type source struct {
 	Licence         catalog.Licence `json:"licence"`
 	Attribution     string          `json:"attribution"`
 	URL             *string         `json:"url"`
+	SourceCode      *sourceCode     `json:"source_code,omitempty"`
+}
+
+type sourceCode struct {
+	URL          string  `json:"url"`
+	ArchiveURL   *string `json:"archive_url"`
+	ArchiveBytes *int64  `json:"archive_bytes"`
+}
+
+func isSourceFile(it *catalog.Item, name string) bool {
+	return it.SourceCode != nil && strings.HasPrefix(name, catalog.SourceDir+"/")
+}
+
+// sourceCodeOf links a copyleft item's source code for the stocked version, and the local copy when one was stocked.
+func (s *Server) sourceCodeOf(e *model.StockEntry, it *catalog.Item) *sourceCode {
+	if it.SourceCode == nil || e.Version == nil {
+		return nil
+	}
+	out := &sourceCode{URL: it.SourceCode.URLFor(*e.Version)}
+	dir, ok := s.entryDir(e)
+	if !ok || e.State == model.StockOffline {
+		return out
+	}
+	for _, name := range e.Internal.Files {
+		if !isSourceFile(it, name) {
+			continue
+		}
+		fi, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		u := "/files/" + e.ID + "/" + escapePath(name)
+		n := fi.Size()
+		out.ArchiveURL, out.ArchiveBytes = &u, &n
+		break
+	}
+	return out
 }
 
 func nonEmpty(s string) *string {
@@ -72,6 +113,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) error {
 			Licence:         it.Licence,
 			Attribution:     it.Attribution,
 			URL:             e.PortalPath,
+			SourceCode:      s.sourceCodeOf(e, it),
 		}
 		if src.Freshness == "" {
 			src.Freshness = "unknown"

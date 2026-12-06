@@ -309,6 +309,54 @@ func TestSourcesAndPhase2(t *testing.T) {
 	}
 }
 
+func TestSourceCodeLinks(t *testing.T) {
+	kt := entry("runtime-kiwix-tools", "macos-arm64", model.StockReady, 600)
+	v := "3.8.2"
+	kt.Version = &v
+	kt.Internal.Path = "runtimes/" + kt.ID + "/v1"
+	name := "source/runtime-kiwix-tools-3.8.2-source.tar.xz"
+	kt.Internal.Files = []string{"kiwix-tools.tar.gz", name}
+	var root string
+	f := newFixture(t, func(d *Deps) {
+		prev := d.Stock
+		d.Stock = func(ctx context.Context) ([]model.StockEntry, error) {
+			es, err := prev(ctx)
+			return append(es, kt), err
+		}
+		root, _ = d.VolumeRoot("vol_internal")
+	})
+	sources := func() map[string]source {
+		var out struct {
+			Sources []source `json:"sources"`
+		}
+		f.get(t, "/sources", 200, &out)
+		m := map[string]source{}
+		for _, s := range out.Sources {
+			m[s.ItemID] = s
+		}
+		return m
+	}
+	upstream := "https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.2.tar.xz"
+	sc := sources()["runtime-kiwix-tools"].SourceCode
+	if sc == nil || sc.URL != upstream || sc.ArchiveURL != nil || sc.ArchiveBytes != nil {
+		t.Fatalf("source code before stocking = %+v", sc)
+	}
+	p := filepath.Join(root, kt.Internal.Path, filepath.FromSlash(name))
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, make([]byte, 42), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all := sources()
+	sc = all["runtime-kiwix-tools"].SourceCode
+	if sc == nil || sc.URL != upstream || sc.ArchiveURL == nil || *sc.ArchiveURL != "/files/"+kt.ID+"/"+name ||
+		sc.ArchiveBytes == nil || *sc.ArchiveBytes != 42 {
+		t.Fatalf("source code = %+v", sc)
+	}
+	if all["openstax-textbooks"].SourceCode != nil {
+		t.Error("permissive item got source_code")
+	}
+}
+
 func TestETag(t *testing.T) {
 	f := newFixture(t, nil)
 	resp, err := http.Get(f.http.URL + Prefix + "/sources")

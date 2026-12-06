@@ -91,7 +91,7 @@ func (w *world) entryStored(e *model.StockEntry) int64 {
 	}
 	if it := w.item(e.ItemID); it != nil {
 		if v, err := it.Variant(e.Variant); err == nil {
-			return v.ApproxBytes
+			return v.ApproxBytes + it.SourceCode.StockedBytes()
 		}
 	}
 	return 0
@@ -431,7 +431,7 @@ func newPlacer(w *world) *placer { return &placer{w: w, taken: map[string]int64{
 func (pl *placer) place(it *catalog.Item, variant string) string {
 	var size int64
 	if v, err := it.Variant(variant); err == nil {
-		size = v.ApproxBytes
+		size = v.ApproxBytes + it.SourceCode.StockedBytes()
 	}
 	if it.Model != nil && pl.w.modelsVol != "" {
 		pl.taken[pl.w.modelsVol] += size

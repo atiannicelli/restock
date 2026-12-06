@@ -47,6 +47,8 @@ type Options struct {
 	MapAssetsDir func() string
 	// FilesDir resolves /files/{stock_id}/ to the stock entry's files directory.
 	FilesDir func(stockID string) (dir string, ok bool)
+	// SourceDir resolves /files/{stock_id}/source/ to the source code stocked with a copyleft item.
+	SourceDir func(stockID string) (dir string, ok bool)
 	// Extra mounts more handlers by path prefix, such as "/learn/" for Phase 2 services.
 	Extra map[string]http.Handler
 	// SPA is the portal's static files. By default, web.FS().

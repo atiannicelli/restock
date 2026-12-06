@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/atiannicelli/restock/restockd/internal/model"
@@ -29,6 +30,7 @@ type Item struct {
 	DefaultVariant string          `json:"default_variant"`
 	Params         []Param         `json:"params,omitempty"`
 	Licence        Licence         `json:"licence"`
+	SourceCode     *SourceCode     `json:"source_code,omitempty"`
 	Attribution    string          `json:"attribution"`
 	Size           Size            `json:"size"`
 	Schedule       model.Schedule  `json:"schedule"`
@@ -73,6 +75,37 @@ type Licence struct {
 	Varies bool   `json:"varies,omitempty"`
 	Review bool   `json:"review,omitempty"`
 	Notes  string `json:"notes,omitempty"`
+}
+
+// MaxStockedSourceBytes is the largest source archive Restock stocks next to an item; larger ones are only linked.
+const MaxStockedSourceBytes = 50_000_000
+
+// SourceDir holds a stocked source archive, inside the version's directory.
+const SourceDir = "source"
+
+// SourceCode is where a copyleft item's source code is published. URL contains {version}, which becomes the stocked
+// version.
+type SourceCode struct {
+	URL         string `json:"url"`
+	ApproxBytes int64  `json:"approx_bytes"`
+}
+
+// URLFor is the source archive for one version.
+func (s *SourceCode) URLFor(version string) string {
+	return strings.ReplaceAll(s.URL, "{version}", version)
+}
+
+// Stocked reports whether the source archive is small enough to stock with the item.
+func (s *SourceCode) Stocked() bool {
+	return s != nil && s.ApproxBytes > 0 && s.ApproxBytes <= MaxStockedSourceBytes
+}
+
+// StockedBytes is what stocking the source archive adds to the download.
+func (s *SourceCode) StockedBytes() int64 {
+	if !s.Stocked() {
+		return 0
+	}
+	return s.ApproxBytes
 }
 
 type Size struct {

@@ -48,7 +48,7 @@ func fallback(it *catalog.Item, variant string, err error) *sized {
 	}
 	s := &sized{Accuracy: "estimate", Fallback: true, Err: model.ProblemFrom(err)}
 	if v, verr := it.Variant(variant); verr == nil {
-		s.Download = DownloadFromStored(it.Size, v.ApproxBytes)
+		s.Download = DownloadFromStored(it.Size, v.ApproxBytes) + it.SourceCode.StockedBytes()
 	}
 	return s
 }
@@ -121,7 +121,7 @@ func (p *Planner) measure(ctx context.Context, it *catalog.Item, variant string,
 			f.Version = s.Version
 			return f
 		}
-		s.Download, s.Accuracy, s.Files = sz.DownloadBytes, accuracy(sz.Accuracy), sz.Files
+		s.Download, s.Accuracy, s.Files = sz.DownloadBytes+it.SourceCode.StockedBytes(), accuracy(sz.Accuracy), sz.Files
 		return s
 	}
 	for _, f := range v.Files {
@@ -133,6 +133,7 @@ func (p *Planner) measure(ctx context.Context, it *catalog.Item, variant string,
 		s.Download += f.Bytes
 		s.Files = append(s.Files, model.SizeFile{Name: f.Name, Bytes: f.Bytes, URL: f.URL})
 	}
+	s.Download += it.SourceCode.StockedBytes()
 	s.Accuracy = accuracy(it.Size.Accuracy)
 	return s
 }
@@ -219,6 +220,9 @@ func (p *Planner) Recheck(ctx context.Context, e *model.StockEntry, req core.Req
 				sum += f.Bytes
 			}
 			download = sum
+		}
+		if download >= 0 {
+			download += it.SourceCode.StockedBytes()
 		}
 	}
 	if download < 0 {
