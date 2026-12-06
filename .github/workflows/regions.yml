@@ -1,0 +1,117 @@
+name: regions
+
+# When Overture publishes a new release, rebuilds regions.json with simplified polygons (reads about 4.6 GB of
+# division_area GeoParquet), then re-signs and publishes the catalog with it. The catalog gets a new version so restockd
+# fetches the new regions.json at its next sync. The committed box-only catalog/regions.json stays the fallback the
+# app bundles. packaging/README.md lists the secrets and variables this needs.
+
+on:
+  schedule:
+    - cron: '23 7 * * 1,4'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Overture release id, or latest
+        required: false
+        default: latest
+      force:
+        description: Rebuild even if the published regions.json already has polygons for this release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regions
+  cancel-in-progress: false
+
+jobs:
+  regions:
+    name: Build and publish regions.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: release
+    permissions:
+      contents: write
+    env:
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: restockd/go.mod
+          cache-dependency-path: restockd/go.sum
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+
+      - name: Build restockd
+        working-directory: restockd
+        run: go build -tags=sqlite_fts5 -o "$RUNNER_TEMP/restockd" ./cmd/restockd
+
+      - name: Check for a new Overture release
+        id: check
+        env:
+          RELEASE: ${{ inputs.release || 'latest' }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          release="$("$RUNNER_TEMP/restockd" catalog regions --print-release --release "$RELEASE")"
+          published="$RUNNER_TEMP/published-regions.json"
+          packaging/scripts/fetch-pages-file.sh catalog/v1/regions.json > "$published"
+          current=""
+          if [[ -s "$published" ]] && jq -e 'any(.regions[]; has("geometry"))' "$published" >/dev/null; then
+            current="$(jq -r '.release // ""' "$published")"
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          if [[ "$release" == "$current" && "$FORCE" != true ]]; then
+            echo "Published regions.json already has polygons for Overture $release"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Building polygons for Overture $release (published: ${current:-none})"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build regions.json with polygons
+        if: steps.check.outputs.build == 'true'
+        env:
+          RELEASE: ${{ steps.check.outputs.release }}
+        run: |
+          out="$RUNNER_TEMP/regions/regions.json"
+          mkdir -p "$(dirname "$out")"
+          "$RUNNER_TEMP/restockd" catalog regions --geometry --release "$RELEASE" --out "$out"
+          bytes="$(wc -c < "$out")"
+          echo "regions.json is $((bytes / 1048576)) MB"
+          # GitHub Pages rejects files over 100 MB.
+          if (( bytes > 95 * 1048576 )); then
+            echo "::error::regions.json is too large for GitHub Pages; raise --tolerance"
+            exit 1
+          fi
+          echo "REGIONS_FILE=$out" >> "$GITHUB_ENV"
+
+      - name: Build and sign the catalog with it
+        if: steps.check.outputs.build == 'true'
+        env:
+          RESTOCK_RELEASE: '1'
+          CATALOG_KEY: ${{ secrets.CATALOG_MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.CATALOG_MINISIGN_PASSWORD }}
+          CATALOG_PUBKEY: ${{ vars.CATALOG_PUBKEY }}
+        run: |
+          [[ -n "$CATALOG_KEY" ]] || { echo "::error::Set the CATALOG_MINISIGN_KEY secret"; exit 1; }
+          [[ -n "$CATALOG_PUBKEY" ]] || { echo "::error::Set the CATALOG_PUBKEY variable"; exit 1; }
+          uv run scripts/validate_catalog.py
+          export CATALOG_KEY_FILE="$RUNNER_TEMP/catalog.key"
+          printf '%s\n' "$CATALOG_KEY" > "$CATALOG_KEY_FILE"
+          CATALOG_REGIONS="$REGIONS_FILE" packaging/scripts/build-catalog.sh build/catalog
+          rm -f "$CATALOG_KEY_FILE"
+
+      - name: Publish to gh-pages
+        if: steps.check.outputs.build == 'true'
+        env:
+          RELEASE: ${{ steps.check.outputs.release }}
+        run: packaging/scripts/publish-pages.sh build/catalog catalog/v1 "Publish regions for Overture $RELEASE"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.check.outputs.build == 'true'
+        with:
+          name: regions
+          path: build/catalog
+          retention-days: 30

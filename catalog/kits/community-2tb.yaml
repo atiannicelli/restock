@@ -1,0 +1,84 @@
+# yaml-language-server: $schema=../kit.schema.json
+schema_version: 1
+id: community-2tb
+title: Community (2 TB)
+summary: "A library for a neighbourhood, school or clinic: everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger AI models."
+phase: mvp
+drive_bytes: 2000000000000
+target_bytes: 1500000000000
+items:
+  - item: wikipedia-en
+    variant: maxi
+  - item: wikipedia-es
+    variant: maxi
+  - item: wikipedia-en-simple
+    variant: maxi
+  - item: wiktionary-en
+  - item: wikivoyage-en
+    variant: maxi
+  - item: wikisource-en
+    variant: maxi
+  - item: wikibooks-en
+    variant: maxi
+  - item: wikiversity-en
+    variant: maxi
+  - item: mdwiki-en
+    variant: videos
+  - item: wikipedia-en-medicine
+    variant: maxi
+  - item: medlineplus
+  - item: nhs-medicines
+  - item: cdc-travelers-health
+  - item: military-medicine
+  - item: borden-institute
+  - item: librepathology
+  - item: survivor-library
+  - item: army-publications
+  - item: ready-gov
+    variant: en-es
+  - item: zimgit-preparedness
+    variant: standard
+  - item: appropedia
+  - item: cd3wd
+  - item: outdoors-qa
+  - item: usda-home-canning
+  - item: gardening-qa
+  - item: cooking-qa
+  - item: ifixit
+  - item: diy-qa
+  - item: mechanics-qa
+  - item: woodworking-qa
+  - item: electronics-qa
+  - item: ham-radio-qa
+  - item: khan-academy
+  - item: phet
+  - item: libretexts
+    variant: all
+  - item: openstax-textbooks
+    variant: all
+  - item: ted-ed
+  - item: crashcourse
+  - item: gutenberg
+    variant: all
+  - item: devdocs
+    variant: all
+  - item: stackexchange-computing
+    variant: standard
+  - item: stackoverflow
+  - item: freecodecamp
+  - item: openstreetmap-wiki
+    variant: maxi
+  - item: overture-overview
+    variant: z8
+  - item: overture-region
+    variant: comprehensive
+    params: {region: ask}
+  - item: overture-search
+    variant: places-addresses
+    params: {region: ask}
+  - item: ollama-qwen3
+    variant: 30b
+  - item: ollama-gpt-oss
+  - item: ollama-llama3-2
+    variant: 3b
+  - item: ollama-nomic-embed-text

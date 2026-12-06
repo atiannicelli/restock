@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wikivoyage-en
+title: Wikivoyage (English)
+summary: Travel guides for every country and many towns, with practical information on getting around.
+category: reference
+tags:
+- travel
+phase: mvp
+languages:
+- en
+homepage: https://en.wikivoyage.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wikivoyage_en_all
+      flavour: maxi
+variants:
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 272495616
+  source:
+    books:
+    - name: wikivoyage_en_all
+      flavour: nopic
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 1071169536
+default_variant: maxi
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Wikivoyage contributors, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: fcc-uls-amateur
+title: FCC amateur radio licence database
+summary: The full FCC Universal Licensing System database of US amateur radio licences, for offline callsign lookups.
+category: communications
+tags:
+- radio
+- callsigns
+phase: '2'
+languages:
+- en
+homepage: https://www.fcc.gov/uls/transactions/daily-weekly
+publisher: US Federal Communications Commission
+source:
+  adapter: http-file
+  config:
+    url: https://data.fcc.gov/download/pub/uls/complete/l_amat.zip
+    checksum:
+      kind: none
+    unpack: zip
+variants:
+- id: all
+  title: Complete weekly file
+  tier: standard
+  approx_bytes: 193120607
+default_variant: all
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://www.usa.gov/government-copyright
+attribution: US Federal Communications Commission, Universal Licensing System.
+size:
+  resolver: http-head
+  accuracy: exact
+  stored_ratio: 4
+schedule:
+  kind: interval
+  every: P1W
+serve:
+  service: files
+  section: files
+storage:
+  dir: files

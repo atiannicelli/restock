@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: gutenberg
+title: Project Gutenberg (English)
+summary: Public-domain books from Project Gutenberg, from practical subject shelves to the whole English collection.
+category: books
+tags:
+- ebooks
+- public-domain
+phase: mvp
+languages:
+- en
+homepage: https://www.gutenberg.org/
+publisher: Project Gutenberg
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: gutenberg_en_lcc-s
+      flavour: ''
+    - name: gutenberg_en_lcc-t
+      flavour: ''
+    - name: gutenberg_en_lcc-r
+      flavour: ''
+variants:
+- id: practical
+  title: Agriculture, technology and medicine shelves
+  tier: essential
+  summary: Library of Congress classes S (agriculture), T (technology) and R (medicine).
+  approx_bytes: 14521314304
+- id: practical-science
+  title: Adds the science shelf
+  tier: standard
+  summary: Adds Library of Congress class Q (science).
+  approx_bytes: 27404032000
+  source:
+    books:
+    - name: gutenberg_en_lcc-s
+      flavour: ''
+    - name: gutenberg_en_lcc-t
+      flavour: ''
+    - name: gutenberg_en_lcc-r
+      flavour: ''
+    - name: gutenberg_en_lcc-q
+      flavour: ''
+- id: all
+  title: Every English book
+  tier: comprehensive
+  approx_bytes: 221251591168
+  source:
+    books:
+    - name: gutenberg_en_all
+      flavour: ''
+default_variant: practical
+licence:
+  spdx: LicenseRef-Project-Gutenberg
+  name: Public domain in the US; Project Gutenberg licence for the trademark
+  url: https://www.gutenberg.org/policy/license.html
+attribution: Project Gutenberg volunteers. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

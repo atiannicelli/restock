@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: cd3wd
+title: CD3WD development library
+summary: 'A library of practical documents for developing communities: agriculture, water, health, construction and crafts.'
+category: survival
+tags:
+- appropriate-technology
+- agriculture
+- water
+phase: mvp
+languages:
+- en
+homepage: https://www.cd3wdproject.org/
+publisher: CD3WD project
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: cd3wdproject.org_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 572638208
+default_variant: all
+licence:
+  spdx: LicenseRef-CD3WD
+  name: No stated licence; the project invites free, non-commercial distribution
+  url: https://www.cd3wdproject.org/
+  varies: true
+  review: true
+  notes: >-
+    Not cleared. CD3WD publishes no licence. It calls itself a free, non-commercial archive that is "freely mirrored"
+    (https://cd3wdproject.com/) and asks for help distributing it (https://www.cd3wdproject.org/), but the documents are
+    third-party publications (VITA, GTZ, UNU and others) whose own terms aren't stated, and Kiwix's request to the
+    operator for permission has no recorded reply (https://github.com/openzim/zim-requests/issues/1543).
+    Kept in the starter kits for now; the licensing may need revisiting.
+attribution: The CD3WD project. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

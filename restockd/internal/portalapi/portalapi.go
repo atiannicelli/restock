@@ -1,0 +1,309 @@
+// Package portalapi serves the portal API's own operations (status, sections, unified search, files, sources and the
+// Phase 2 placeholders) and is the mux the other packages mount their portal handlers on.
+package portalapi
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/atiannicelli/restock/restockd/internal/api"
+	"github.com/atiannicelli/restock/restockd/internal/catalog"
+	"github.com/atiannicelli/restock/restockd/internal/config"
+	"github.com/atiannicelli/restock/restockd/internal/model"
+	"github.com/atiannicelli/restock/restockd/internal/problem"
+)
+
+// Prefix is where the gateway mounts the portal API.
+const Prefix = "/api/v1"
+
+// Lan is the sharing state the Home page shows.
+type Lan struct {
+	Sharing   bool
+	EnabledBy *string
+	EnabledAt *time.Time
+	URLs      []string
+}
+
+// Connectivity is the internet state the Home page shows.
+type Connectivity struct {
+	State string
+	Since time.Time
+}
+
+// Readiness is the latest full or offline_drill readiness run.
+type Readiness struct {
+	Result     *string
+	Level      *string
+	FinishedAt *time.Time
+}
+
+// SectionState reports whether a section can serve, overriding the stock-based default. It is only called when the
+// section has stocked entries that are online.
+type SectionState func(ctx context.Context, entries []model.StockEntry) (available bool, reason string)
+
+// Deps wires the portal API to the rest of the daemon. Every hook is optional.
+type Deps struct {
+	Config  *config.Config
+	Log     *slog.Logger
+	Catalog func() *catalog.Snapshot
+	// Stock returns every stock entry, including daemon-only fields.
+	Stock func(ctx context.Context) ([]model.StockEntry, error)
+	// VolumeRoot returns the mounted root of a volume (the folder that holds Restock/).
+	VolumeRoot   func(volumeID string) (string, bool)
+	Lan          func() Lan
+	Connectivity func() Connectivity
+	Readiness    func(ctx context.Context) Readiness
+	// Sections overrides the availability of a section (library: kiwix-serve health, ask: model state).
+	Sections map[string]SectionState
+	// Searchers run one unified-search group each, keyed by SearchGroupId.
+	Searchers map[string]Searcher
+	Now       func() time.Time
+}
+
+// Server is the portal API.
+type Server struct {
+	d   Deps
+	mux *http.ServeMux
+}
+
+// New returns a portal API server; other packages mount their handlers on Mux.
+func New(d Deps) *Server {
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Catalog == nil {
+		d.Catalog = func() *catalog.Snapshot { return nil }
+	}
+	if d.Stock == nil {
+		d.Stock = func(context.Context) ([]model.StockEntry, error) { return nil, nil }
+	}
+	s := &Server{d: d, mux: http.NewServeMux()}
+	s.routes()
+	return s
+}
+
+// Mux is the router other packages mount their handlers on, with full /api/v1/... patterns.
+func (s *Server) Mux() *http.ServeMux { return s.mux }
+
+// Deps returns the server's dependencies so the daemon can set hooks after construction.
+func (s *Server) Deps() *Deps { return &s.d }
+
+// ServeHTTP serves requests under Prefix.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+
+// Handle registers fn for a "METHOD /path" pattern relative to Prefix.
+func (s *Server) Handle(pattern string, fn func(http.ResponseWriter, *http.Request) error) {
+	method, path, _ := strings.Cut(pattern, " ")
+	s.mux.HandleFunc(method+" "+Prefix+path, func(w http.ResponseWriter, r *http.Request) {
+		if err := fn(w, r); err != nil {
+			api.Error(w, r, err)
+		}
+	})
+}
+
+func (s *Server) routes() {
+	s.Handle("GET /status", s.status)
+	s.Handle("GET /sections", s.sections)
+	s.Handle("GET /search", s.search)
+	s.Handle("GET /files", s.files)
+	s.Handle("GET /sources", s.sources)
+	for _, p := range []string{"/learn", "/media", "/apps", "/tools"} {
+		s.Handle("GET "+p, func(http.ResponseWriter, *http.Request) error { return problem.NotImplemented() })
+	}
+	s.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, r *http.Request) {
+		api.Error(w, r, problem.NotFound("no such endpoint"))
+	})
+}
+
+// SectionUnavailable is the 503 a section's endpoints return when it can't serve.
+func SectionUnavailable(section, reason string) *problem.Error {
+	return problem.New(http.StatusServiceUnavailable, "section_unavailable", section+" is unavailable: "+reason).
+		With("section", section).With("reason", reason)
+}
+
+// serving reports whether an entry has a version to serve (or would, were its volume mounted).
+func serving(e *model.StockEntry) bool {
+	switch e.State {
+	case model.StockReady, model.StockUpdating, model.StockOffline:
+		return true
+	}
+	return false
+}
+
+func servingState(e *model.StockEntry) string {
+	switch e.State {
+	case model.StockUpdating:
+		return "updating"
+	case model.StockOffline:
+		return "offline"
+	}
+	return "ready"
+}
+
+func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	entries, err := s.d.Stock(ctx)
+	if err != nil {
+		return err
+	}
+	now := s.d.Now().UTC().Truncate(time.Second)
+	host, _ := os.Hostname()
+	host = strings.TrimSuffix(host, ".local")
+
+	lan := Lan{}
+	if s.d.Lan != nil {
+		lan = s.d.Lan()
+	}
+	urls := lan.URLs
+	if len(urls) == 0 {
+		urls = []string{s.loopbackURL()}
+	}
+	conn := Connectivity{State: "online", Since: now}
+	if s.d.Connectivity != nil {
+		conn = s.d.Connectivity()
+	}
+	rd := Readiness{}
+	if s.d.Readiness != nil {
+		rd = s.d.Readiness(ctx)
+	}
+
+	type stockSummary struct {
+		Entries  int   `json:"entries"`
+		Ready    int   `json:"ready"`
+		Updating int   `json:"updating"`
+		Offline  int   `json:"offline"`
+		Fresh    int   `json:"fresh"`
+		Due      int   `json:"due"`
+		Overdue  int   `json:"overdue"`
+		Bytes    int64 `json:"bytes"`
+	}
+	var st stockSummary
+	var last, next *time.Time
+	for i := range entries {
+		e := &entries[i]
+		if e.NextCheckAt != nil && !e.Schedule.Paused && e.Schedule.Kind != "manual" &&
+			(next == nil || e.NextCheckAt.Before(*next)) {
+			next = e.NextCheckAt
+		}
+		if !serving(e) {
+			continue
+		}
+		st.Entries++
+		switch servingState(e) {
+		case "ready":
+			st.Ready++
+		case "updating":
+			st.Updating++
+		case "offline":
+			st.Offline++
+		}
+		switch e.Freshness {
+		case "fresh":
+			st.Fresh++
+		case "due":
+			st.Due++
+		case "overdue":
+			st.Overdue++
+		}
+		if e.Bytes != nil {
+			st.Bytes += *e.Bytes
+		}
+		if e.LastRestockedAt != nil && (last == nil || e.LastRestockedAt.After(*last)) {
+			last = e.LastRestockedAt
+		}
+	}
+	var catVersion *string
+	if snap := s.d.Catalog(); snap != nil && snap.Version() != "" {
+		v := snap.Version()
+		catVersion = &v
+	}
+	return jsonOK(w, r, map[string]any{
+		"name":     "Restock",
+		"hostname": host,
+		"version":  config.Version,
+		"time":     now,
+		"timezone": localZone(),
+		"urls":     urls,
+		"connectivity": map[string]any{
+			"state": conn.State,
+			"since": conn.Since.UTC().Truncate(time.Second),
+		},
+		"sharing": map[string]any{
+			"enabled":    lan.Sharing,
+			"enabled_by": lan.EnabledBy,
+			"enabled_at": utcPtr(lan.EnabledAt),
+		},
+		"readiness": map[string]any{
+			"result":      rd.Result,
+			"level":       rd.Level,
+			"finished_at": utcPtr(rd.FinishedAt),
+		},
+		"stock":           st,
+		"last_restock_at": utcPtr(last),
+		"next_restock_at": utcPtr(next),
+		"catalog_version": catVersion,
+	})
+}
+
+func (s *Server) loopbackURL() string {
+	port := 80
+	if s.d.Config != nil && s.d.Config.GatewayPort != 0 {
+		port = s.d.Config.GatewayPort
+	}
+	if port == 80 {
+		return "http://127.0.0.1/"
+	}
+	return "http://127.0.0.1:" + strconv.Itoa(port) + "/"
+}
+
+// localZone returns the Mac's IANA time zone name.
+func localZone() string {
+	if tz := os.Getenv("TZ"); tz != "" && !strings.HasPrefix(tz, ":") {
+		return tz
+	}
+	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
+		if _, name, ok := strings.Cut(p, "zoneinfo/"); ok {
+			return name
+		}
+	}
+	if name := time.Local.String(); name != "Local" {
+		return name
+	}
+	return "UTC"
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC().Truncate(time.Second)
+	return &u
+}
+
+// jsonOK writes v with an ETag, answering 304 when the client already has it.
+func jsonOK(w http.ResponseWriter, r *http.Request, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	tag := etag(b)
+	w.Header().Set("ETag", tag)
+	if match := r.Header.Get("If-None-Match"); match != "" && etagMatch(match, tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, err = w.Write(append(b, '\n'))
+	return err
+}

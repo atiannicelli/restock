@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: usda-home-canning
+title: USDA Complete Guide to Home Canning
+summary: The USDA's tested guide to safely canning fruit, vegetables, meat and pickles at home.
+category: food-agriculture
+tags:
+- food-preservation
+- canning
+phase: mvp
+languages:
+- en
+homepage: https://nchfp.uga.edu/how/can/usda-complete-guide-to-home-canning
+publisher: US Department of Agriculture
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: usda-2015_en
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 19787776
+default_variant: all
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://www.usa.gov/government-copyright
+attribution: US Department of Agriculture. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

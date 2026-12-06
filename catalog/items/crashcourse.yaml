@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: crashcourse
+title: CrashCourse
+summary: CrashCourse video series on science, history, economics and more.
+category: education
+tags:
+- video
+phase: mvp
+languages:
+- en
+homepage: https://thecrashcourse.com/
+publisher: Complexly
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: crashcourse_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 24749870080
+default_variant: all
+licence:
+  spdx: LicenseRef-CrashCourse
+  name: All rights reserved (no Creative Commons licence found)
+  url: https://thecrashcourse.com/downloads/
+  review: true
+  notes: >-
+    Not cleared. No Creative Commons statement was found: thecrashcourse.com says "All Rights Reserved", the videos use
+    YouTube's standard licence, and downloads are offered only "for educational use in school settings"
+    (https://thecrashcourse.com/downloads/). Kiwix packages the channel, but no permission from Complexly is
+    documented. Kept in the starter kits for now; the licensing may need revisiting.
+attribution: CrashCourse (Complexly). Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

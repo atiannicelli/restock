@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: raspberry-pi-os-lite
+title: Raspberry Pi OS Lite (64-bit)
+summary: The current Raspberry Pi OS Lite image, so you can set up or rebuild a Raspberry Pi without internet access.
+category: computing
+tags:
+- raspberry-pi
+- os-image
+phase: '2'
+languages:
+- en
+homepage: https://www.raspberrypi.com/software/operating-systems/
+publisher: Raspberry Pi Ltd
+source:
+  adapter: http-index
+  config:
+    index_url: https://downloads.raspberrypi.com/os_list_imagingutility_v4.json
+    format: json
+    items_path: $..subitems[?@.name == 'Raspberry Pi OS Lite (64-bit)']
+    url_field: url
+    version_field: release_date
+    size_field: image_download_size
+    select: newest
+    checksum:
+      kind: none
+variants:
+- id: arm64
+  title: 64-bit image (.img.xz)
+  tier: standard
+  approx_bytes: 562261348
+default_variant: arm64
+licence:
+  spdx: LicenseRef-Raspberry-Pi-OS
+  name: Debian free software licences plus Raspberry Pi firmware terms
+  url: https://www.raspberrypi.com/software/
+  varies: true
+attribution: Raspberry Pi Ltd and the Debian project.
+size:
+  resolver: index-field
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: files
+  section: files
+storage:
+  dir: files
+notes: The index gives extract_sha256 for the decompressed image only; the compressed download is checked by size and xz integrity.

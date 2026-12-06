@@ -1,0 +1,41 @@
+cask "restock" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/atiannicelli/restock/releases/download/v#{version}/Restock-#{version}.dmg"
+  name "Restock"
+  desc "Keeps offline copies of open internet services and shares them on the local network"
+  homepage "https://github.com/atiannicelli/restock"
+
+  livecheck do
+    url "https://atiannicelli.github.io/restock/appcast.xml"
+    strategy :sparkle, &:short_version
+  end
+
+  # Sparkle updates the app in place; Homebrew only installs it.
+  auto_updates true
+  depends_on arch: :arm64
+  depends_on macos: ">= :tahoe"
+
+  app "Restock.app"
+
+  uninstall launchctl: [
+              "io.github.atiannicelli.restock.daemon",
+              "io.github.atiannicelli.restock.helper",
+            ],
+            quit:      "io.github.atiannicelli.restock"
+
+  # The stockpile on the user's drives is never removed; delete it from the drive if you want the space back.
+  zap trash: [
+    "/Library/Application Support/Restock",
+    "/Library/Logs/Restock",
+    "~/Library/Caches/io.github.atiannicelli.restock",
+    "~/Library/HTTPStorages/io.github.atiannicelli.restock",
+    "~/Library/Preferences/io.github.atiannicelli.restock.plist",
+  ]
+
+  caveats <<~EOS
+    Open Restock from the menu bar to set up the background service, choose what to stock and see how much
+    storage it needs before anything downloads.
+  EOS
+end

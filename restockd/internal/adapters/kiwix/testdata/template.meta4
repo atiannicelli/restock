@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metalink xmlns="urn:ietf:params:xml:ns:metalink">
+  <generator>MirrorBrain/2.19.0</generator>
+  <origin dynamic="true">{{base}}{{path}}.meta4</origin>
+  <file name="{{name}}">
+    <size>{{size}}</size>
+    <!-- <mtime>1790958853</mtime> -->
+    <hash type="md5">{{md5}}</hash>
+    <hash type="sha-256">{{sha256}}</hash>
+    <pieces length="4194304" type="sha-1">
+      <hash>e397e18cbedc07423a22a4a82ef732fca2dfb9f8</hash>
+    </pieces>
+    <url location="xx" priority="2">{{base}}/mirror-b{{path}}</url>
+    <url location="us" priority="1">{{base}}/mirror-a{{path}}</url>
+  </file>
+</metalink>

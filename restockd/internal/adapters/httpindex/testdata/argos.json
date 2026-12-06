@@ -1,0 +1,8 @@
+[
+  {"package_type": "translate", "code": "translate-en_es", "package_version": "1.0", "from_code": "en", "to_code": "es",
+   "links": ["{{base}}/argos/translate-en_es-1_0.argosmodel"]},
+  {"package_type": "translate", "code": "translate-es_en", "package_version": "1.9", "from_code": "es", "to_code": "en",
+   "links": ["{{base}}/argos/translate-es_en-1_9.argosmodel", "https://mirror.example/x"]},
+  {"package_type": "translate", "code": "translate-en_fr", "package_version": "1.9", "from_code": "en", "to_code": "fr",
+   "links": ["{{base}}/argos/translate-en_fr-1_9.argosmodel"]}
+]

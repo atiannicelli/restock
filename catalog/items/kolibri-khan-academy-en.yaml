@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: kolibri-khan-academy-en
+title: Khan Academy (Kolibri, English)
+summary: Khan Academy videos and exercises in Kolibri, with progress tracking for learners and classes.
+category: education
+tags:
+- video
+- maths
+- science
+- exercises
+phase: '2'
+languages:
+- en
+homepage: https://studio.learningequality.org/en/channels/c9d7f950ab6b5a1199e3d6c10d7f0103
+publisher: Learning Equality
+source:
+  adapter: kolibri-channel
+  config:
+    channel_id: c9d7f950ab6b5a1199e3d6c10d7f0103
+variants:
+- id: all
+  title: Whole channel
+  tier: standard
+  approx_bytes: 67810000000
+default_variant: all
+licence:
+  spdx: CC-BY-NC-SA-3.0
+  name: Creative Commons Attribution-NonCommercial-ShareAlike 3.0
+  url: https://creativecommons.org/licenses/by-nc-sa/3.0/
+attribution: Khan Academy, CC BY-NC-SA 3.0. Packaged by Learning Equality.
+size:
+  resolver: kolibri-studio
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kolibri
+  section: learn
+storage:
+  dir: learn
+requires:
+- runtime-kolibri

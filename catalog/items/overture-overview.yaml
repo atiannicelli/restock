@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: overture-overview
+title: World overview map (Overture)
+summary: 'A low-zoom map of the whole world from Overture Maps: land, water, roads and borders, for context around your regional
+  maps.'
+category: maps
+tags:
+- basemap
+- overture
+phase: mvp
+languages:
+- mul
+homepage: https://overturemaps.org/
+publisher: Overture Maps Foundation
+source:
+  adapter: overture-pmtiles
+  config:
+    release: latest
+    themes:
+    - base
+    - transportation
+    - divisions
+    extent: global
+    max_zoom: 6
+variants:
+- id: z6
+  title: Countries and major cities (zoom 0 to 6)
+  tier: essential
+  approx_bytes: 1800000000
+- id: z8
+  title: Adds regional roads and towns (zoom 0 to 8)
+  tier: standard
+  approx_bytes: 9700000000
+  source:
+    max_zoom: 8
+default_variant: z6
+licence:
+  spdx: ODbL-1.0
+  name: Open Database License 1.0
+  url: https://opendatacommons.org/licenses/odbl/1-0/
+  notes: Base, transportation, divisions and buildings are ODbL (they include OpenStreetMap). Places are CDLA Permissive 2.0.
+    Addresses carry per-source licences listed at https://docs.overturemaps.org/attribution/.
+attribution: © OpenStreetMap contributors, Overture Maps Foundation
+size:
+  resolver: pmtiles-dry-run
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: maps
+  section: maps
+storage:
+  dir: maps
+requires:
+- runtime-map-assets
+notes: Overture publishes monthly. Each theme is a separate PMTiles archive at https://tiles.overturemaps.org/<release>/<theme>.pmtiles.

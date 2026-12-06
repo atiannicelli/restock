@@ -1,0 +1,15 @@
+{
+  "meta": {"total_count": 4},
+  "items": [
+    {"id": 1, "meta": {"type": "books.Book", "slug": "biology-2e"}, "title": "Biology 2e", "book_state": "live",
+     "high_resolution_pdf_url": "{{base}}/media/documents/Biology2e-WEB.pdf", "license_name": "CC BY"},
+    {"id": 2, "meta": {"type": "books.Book", "slug": "chemistry-2e"}, "title": "Chemistry 2e", "book_state": "live",
+     "high_resolution_pdf_url": "{{base}}/media/documents/Chemistry2e-WEB.pdf", "license_name": "CC BY"},
+    {"id": 3, "meta": {"type": "books.Book", "slug": "us-history"}, "title": "U.S. History", "book_state": "retired",
+     "high_resolution_pdf_url": "{{base}}/media/documents/USHistory-WEB.pdf", "license_name": "CC BY"},
+    {"id": 4, "meta": {"type": "books.Book", "slug": "nutrition"}, "title": "Nutrition", "book_state": "live",
+     "high_resolution_pdf_url": null, "license_name": "CC BY"},
+    {"id": 5, "meta": {"type": "books.Book", "slug": "physics"}, "title": "Physics", "book_state": "live",
+     "high_resolution_pdf_url": "{{base}}/media/documents/Physics-WEB.pdf", "license_name": "CC BY"}
+  ]
+}

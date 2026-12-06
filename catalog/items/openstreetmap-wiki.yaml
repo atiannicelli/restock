@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: openstreetmap-wiki
+title: OpenStreetMap wiki
+summary: 'The OpenStreetMap wiki: mapping guides, tagging conventions and tools.'
+category: maps
+tags:
+- mapping
+phase: mvp
+languages:
+- en
+homepage: https://wiki.openstreetmap.org/
+publisher: OpenStreetMap Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: openstreetmap-wiki_en_all
+      flavour: nopic
+variants:
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 534241280
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 1243502592
+  source:
+    books:
+    - name: openstreetmap-wiki_en_all
+      flavour: maxi
+default_variant: nopic
+licence:
+  spdx: CC-BY-SA-2.0
+  name: Creative Commons Attribution-ShareAlike 2.0
+  url: https://creativecommons.org/licenses/by-sa/2.0/
+attribution: OpenStreetMap wiki contributors, CC BY-SA 2.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: army-publications
+title: US Army publications
+summary: Public US Army field manuals and technical publications, including survival, first aid, water supply and navigation.
+category: survival
+tags:
+- preparedness
+- field-manuals
+- first-aid
+phase: mvp
+languages:
+- en
+homepage: https://armypubs.army.mil/
+publisher: US Army Publishing Directorate
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: armypubs_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 8232397824
+default_variant: all
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://armypubs.army.mil/Footer/PrivacyNotice.aspx
+  notes: >-
+    Cleared. US Government works have no US copyright (17 U.S.C. 105,
+    https://www.copyright.gov/title17/92chap1.html#105), and the Army Publishing Directorate says content not marked as
+    copyrighted "may be distributed or copied", with credit requested
+    (https://armypubs.army.mil/Footer/PrivacyNotice.aspx). Restricted publications sampled in the crawl are login
+    redirects, not documents. Individual items may still carry third-party copyright.
+attribution: US Army Publishing Directorate (armypubs.army.mil). Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

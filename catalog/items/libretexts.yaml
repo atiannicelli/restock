@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: libretexts
+title: LibreTexts open textbooks
+summary: Open textbooks and course material from LibreTexts, from K-12 to university level.
+category: education
+tags:
+- textbooks
+phase: mvp
+languages:
+- en
+homepage: https://libretexts.org/
+publisher: LibreTexts
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: libretexts.org_en_math
+      flavour: ''
+    - name: libretexts.org_en_phys
+      flavour: ''
+    - name: libretexts.org_en_chem
+      flavour: ''
+    - name: libretexts.org_en_bio
+      flavour: ''
+    - name: libretexts.org_en_med
+      flavour: ''
+variants:
+- id: essential
+  title: Maths, physics, chemistry, biology and medicine
+  tier: essential
+  approx_bytes: 7006632960
+- id: standard
+  title: Adds engineering, statistics, K-12 and workforce
+  tier: standard
+  approx_bytes: 8784280576
+  source:
+    books:
+    - name: libretexts.org_en_math
+      flavour: ''
+    - name: libretexts.org_en_phys
+      flavour: ''
+    - name: libretexts.org_en_chem
+      flavour: ''
+    - name: libretexts.org_en_bio
+      flavour: ''
+    - name: libretexts.org_en_med
+      flavour: ''
+    - name: libretexts.org_en_eng
+      flavour: ''
+    - name: libretexts.org_en_stats
+      flavour: ''
+    - name: libretexts.org_en_k12
+      flavour: ''
+    - name: libretexts.org_en_workforce
+      flavour: ''
+- id: all
+  title: All LibreTexts libraries
+  tier: comprehensive
+  approx_bytes: 17292015616
+  source:
+    books:
+    - name: libretexts.org_en_math
+      flavour: ''
+    - name: libretexts.org_en_phys
+      flavour: ''
+    - name: libretexts.org_en_chem
+      flavour: ''
+    - name: libretexts.org_en_bio
+      flavour: ''
+    - name: libretexts.org_en_med
+      flavour: ''
+    - name: libretexts.org_en_eng
+      flavour: ''
+    - name: libretexts.org_en_stats
+      flavour: ''
+    - name: libretexts.org_en_k12
+      flavour: ''
+    - name: libretexts.org_en_workforce
+      flavour: ''
+    - name: libretexts.org_en_biz
+      flavour: ''
+    - name: libretexts.org_en_geo
+      flavour: ''
+    - name: libretexts.org_en_human
+      flavour: ''
+    - name: libretexts.org_en_socialsci
+      flavour: ''
+default_variant: essential
+licence:
+  spdx: LicenseRef-LibreTexts
+  name: Varies by book (mostly Creative Commons)
+  url: https://libretexts.org/
+  varies: true
+attribution: LibreTexts and the authors of each book. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

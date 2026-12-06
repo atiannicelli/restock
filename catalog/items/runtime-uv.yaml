@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: runtime-uv
+title: uv
+summary: Astral's Python package manager, used to build add-on environments from cached wheels.
+category: runtime
+phase: '2'
+hidden: true
+languages:
+- zxx
+homepage: https://docs.astral.sh/uv/
+publisher: Astral
+source:
+  adapter: github-release
+  config:
+    repo: astral-sh/uv
+    assets:
+    - ^uv-aarch64-apple-darwin\.tar\.gz$
+    checksum:
+      kind: sidecar
+      algorithm: sha256
+      url_suffix: .sha256
+      pattern: ^(?P<hash>[0-9a-f]{64})
+    unpack: tar.gz
+variants:
+- id: macos-arm64
+  title: macOS on Apple silicon
+  tier: standard
+  approx_bytes: 14775736
+default_variant: macos-arm64
+licence:
+  spdx: MIT OR Apache-2.0
+  name: MIT or Apache License 2.0
+  url: https://github.com/astral-sh/uv#license
+attribution: Astral
+size:
+  resolver: github-asset
+  accuracy: exact
+  stored_ratio: 2.5
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: runtime
+  section: none
+storage:
+  dir: runtimes

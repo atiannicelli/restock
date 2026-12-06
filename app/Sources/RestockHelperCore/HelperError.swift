@@ -1,0 +1,49 @@
+import Foundation
+
+public enum HelperError: Error, Equatable, LocalizedError {
+    case commandFailed(String, CommandOutput)
+    case invalidMountPoint(String)
+    case notMounted(String)
+    case notLocal(String)
+    case readOnly(String)
+    case unsupportedFileSystem(String, String)
+    case symlink(String)
+    case notDirectory(String)
+    case serviceUserMissing
+    case noFreeID
+    case restockdMissing(String)
+    case unsupportedSetting(String)
+    case notRoot
+
+    public var errorDescription: String? {
+        switch self {
+        case .commandFailed(let command, let output):
+            let detail = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "\(command) failed with status \(output.status)" + (detail.isEmpty ? "." : ": \(detail)")
+        case .invalidMountPoint(let path):
+            return "\(path) isn't a drive Restock can use. Pick / or a drive under /Volumes."
+        case .notMounted(let path):
+            return "No drive is mounted at \(path). Connect it and try again."
+        case .notLocal(let path):
+            return "\(path) is a network drive. Restock needs a drive connected to this Mac."
+        case .readOnly(let path):
+            return "\(path) is read-only."
+        case .unsupportedFileSystem(let path, let fs):
+            return "\(path) is formatted as \(fs). Erase it as APFS to use it for Restock."
+        case .symlink(let path):
+            return "\(path) is a symbolic link; Restock won't change ownership through it."
+        case .notDirectory(let path):
+            return "\(path) exists but isn't a folder."
+        case .serviceUserMissing:
+            return "The _restock service account doesn't exist yet. Install the background service first."
+        case .noFreeID:
+            return "No free user and group ID between 400 and 499 for the _restock service account."
+        case .restockdMissing(let path):
+            return "restockd isn't at \(path)."
+        case .unsupportedSetting(let setting):
+            return "restock-helper can't apply \(setting)."
+        case .notRoot:
+            return "Run this as root (with sudo), or add --dry-run to see the commands."
+        }
+    }
+}

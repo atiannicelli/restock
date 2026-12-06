@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: standard-ebooks
+title: Standard Ebooks
+summary: Carefully produced, public-domain classics as EPUBs, with clean typography and covers.
+category: books
+tags:
+- ebooks
+- public-domain
+phase: '2'
+languages:
+- en
+homepage: https://standardebooks.org/
+publisher: Standard Ebooks
+source:
+  adapter: opds-books
+  config:
+    feed_url: https://standardebooks.org/feeds/opds
+    formats:
+    - epub
+    requests_per_minute: 30
+variants:
+- id: all
+  title: Every book (EPUB)
+  tier: standard
+  approx_bytes: 2000000000
+  approx_note: Rough estimate; the feed gives the exact total once credentials are set.
+default_variant: all
+licence:
+  spdx: CC0-1.0
+  name: Creative Commons Zero 1.0 (public domain dedication)
+  url: https://creativecommons.org/publicdomain/zero/1.0/
+attribution: Standard Ebooks (CC0).
+size:
+  resolver: opds-estimate
+  accuracy: estimate
+schedule:
+  kind: interval
+  every: P1M
+serve:
+  service: books
+  section: library
+storage:
+  dir: books
+credentials:
+  kind: basic
+  title: Standard Ebooks Patrons Circle
+  help_url: https://standardebooks.org/donate#patrons-circle
+  username_label: Email address
+  password_label: Password (leave blank)
+notes: The bulk OPDS feed returns 401 without Patrons Circle credentials.

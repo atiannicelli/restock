@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=../kit.schema.json
+schema_version: 1
+id: archive-8tb
+title: Archive (8 TB)
+summary: "Everything in the catalog at its largest size, with room for country-sized maps, several AI models and years of growth."
+description: |
+  The archive kit stocks every MVP item at its comprehensive variant. It uses about a fifth of the drive at first, which
+  leaves room to pick a whole country (or several regions) for the maps, to add Phase 2 items such as Kolibri channels and
+  DailyMed, and for collections to grow between restocks.
+phase: mvp
+drive_bytes: 8000000000000
+target_bytes: 6000000000000
+items:
+  - item: wikipedia-en
+    variant: maxi
+  - item: wikipedia-en-top
+    variant: maxi
+  - item: wikipedia-es
+    variant: maxi
+  - item: wikipedia-en-simple
+    variant: maxi
+  - item: wiktionary-en
+  - item: wikivoyage-en
+    variant: maxi
+  - item: wikisource-en
+    variant: maxi
+  - item: wikibooks-en
+    variant: maxi
+  - item: wikiversity-en
+    variant: maxi
+  - item: mdwiki-en
+    variant: videos
+  - item: wikipedia-en-medicine
+    variant: maxi
+  - item: medlineplus
+  - item: nhs-medicines
+  - item: cdc-travelers-health
+  - item: military-medicine
+  - item: borden-institute
+  - item: librepathology
+  - item: survivor-library
+  - item: army-publications
+  - item: ready-gov
+    variant: en-es
+  - item: zimgit-preparedness
+    variant: standard
+  - item: appropedia
+  - item: cd3wd
+  - item: outdoors-qa
+  - item: usda-home-canning
+  - item: gardening-qa
+  - item: cooking-qa
+  - item: ifixit
+  - item: diy-qa
+  - item: mechanics-qa
+  - item: woodworking-qa
+  - item: electronics-qa
+  - item: ham-radio-qa
+  - item: khan-academy
+  - item: phet
+  - item: libretexts
+    variant: all
+  - item: openstax-textbooks
+    variant: all
+  - item: ted-ed
+  - item: crashcourse
+  - item: gutenberg
+    variant: all
+  - item: devdocs
+    variant: all
+  - item: stackexchange-computing
+    variant: standard
+  - item: stackoverflow
+  - item: freecodecamp
+  - item: openstreetmap-wiki
+    variant: maxi
+  - item: overture-overview
+    variant: z8
+  - item: overture-region
+    variant: comprehensive
+    params: {region: ask}
+  - item: overture-search
+    variant: places-addresses
+    params: {region: ask}
+  - item: ollama-qwen3
+    variant: 30b
+  - item: ollama-gpt-oss
+  - item: ollama-llama3-2
+    variant: 3b
+  - item: ollama-nomic-embed-text

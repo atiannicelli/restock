@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: runtime-ollama
+title: Ollama
+summary: The Ollama model server for macOS, using the Apple GPU through Metal.
+category: runtime
+phase: mvp
+hidden: true
+languages:
+- zxx
+homepage: https://ollama.com/
+publisher: Ollama
+source:
+  adapter: http-file
+  config:
+    url: https://github.com/ollama/ollama/releases/download/v0.40.21/ollama-darwin.tgz
+    bytes: 191122583
+    version: 0.40.21
+    checksum:
+      kind: pinned
+      algorithm: sha256
+      value: f6eb3742fafa6ed9bfe337ddcb8047a4fc369bb75f4eb4097761624e19c012ac
+    unpack: tar.gz
+variants:
+- id: macos-arm64
+  title: macOS on Apple silicon
+  tier: standard
+  approx_bytes: 191122583
+default_variant: macos-arm64
+licence:
+  spdx: MIT
+  name: MIT License
+  url: https://opensource.org/license/mit
+attribution: Ollama
+size:
+  resolver: pinned
+  accuracy: exact
+  stored_ratio: 2.5
+schedule:
+  kind: on_release
+  check_every: P1D
+serve:
+  service: ollama
+  section: none
+storage:
+  dir: runtimes
+notes: Pinned in the catalog. A catalog update with a new URL, size and hash is what triggers an upgrade.

@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=../kit.schema.json
+schema_version: 1
+id: household-512gb
+title: Household (512 GB)
+summary: "A well-stocked home library: full Wikipedia with images, medical references, survival and repair guides, practical books, textbooks, detailed regional maps with address search, and a capable AI model."
+phase: mvp
+drive_bytes: 512000000000
+target_bytes: 380000000000
+items:
+  - item: wikipedia-en
+    variant: maxi
+  - item: wikipedia-en-simple
+    variant: maxi
+  - item: wiktionary-en
+  - item: wikivoyage-en
+    variant: maxi
+  - item: mdwiki-en
+    variant: videos
+  - item: wikipedia-en-medicine
+    variant: maxi
+  - item: medlineplus
+  - item: nhs-medicines
+  - item: cdc-travelers-health
+  - item: military-medicine
+  - item: borden-institute
+  - item: librepathology
+  - item: army-publications
+  - item: ready-gov
+    variant: en
+  - item: zimgit-preparedness
+    variant: standard
+  - item: appropedia
+  - item: cd3wd
+  - item: outdoors-qa
+  - item: usda-home-canning
+  - item: gardening-qa
+  - item: cooking-qa
+  - item: ifixit
+  - item: diy-qa
+  - item: mechanics-qa
+  - item: woodworking-qa
+  - item: electronics-qa
+  - item: ham-radio-qa
+  - item: phet
+  - item: libretexts
+    variant: essential
+  - item: openstax-textbooks
+    variant: essential
+  - item: wikibooks-en
+    variant: maxi
+  - item: gutenberg
+    variant: practical-science
+  - item: devdocs
+    variant: essential
+  - item: stackexchange-computing
+    variant: standard
+  - item: overture-overview
+    variant: z8
+  - item: overture-region
+    variant: comprehensive
+    params: {region: ask}
+  - item: overture-search
+    variant: places-addresses
+    params: {region: ask}
+  - item: ollama-qwen3
+    variant: 8b
+  - item: ollama-llama3-2
+    variant: 3b
+  - item: ollama-nomic-embed-text

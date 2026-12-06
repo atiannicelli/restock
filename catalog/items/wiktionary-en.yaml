@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wiktionary-en
+title: Wiktionary (English)
+summary: 'The English Wiktionary: definitions, pronunciations, etymologies and translations.'
+category: reference
+tags:
+- dictionary
+phase: mvp
+languages:
+- en
+homepage: https://en.wiktionary.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wiktionary_en_all
+      flavour: nopic
+variants:
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  approx_bytes: 14847562752
+default_variant: nopic
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Wiktionary contributors, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

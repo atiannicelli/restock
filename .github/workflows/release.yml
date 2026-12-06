@@ -1,0 +1,274 @@
+name: release
+
+# Publishes the signed catalog to GitHub Pages on every merge to main that touches it, and on a vX.Y.Z tag builds,
+# signs and notarizes Restock, attaches the DMG to a GitHub release, adds it to the Sparkle appcast and updates the
+# Homebrew cask. packaging/README.md lists the secrets and variables this needs. Jobs that use secrets run in the
+# release environment, so the secrets can live there instead of at repository level.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'catalog/**'
+      - 'packaging/scripts/build-catalog.sh'
+      - 'packaging/scripts/publish-pages.sh'
+      - '.github/workflows/release.yml'
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# gh-pages is shared by both jobs; publish-pages.sh also retries if they race.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  catalog:
+    name: Publish the catalog
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: Validate items and kits
+        run: uv run scripts/validate_catalog.py
+      - name: Check for restockd
+        id: restockd
+        run: |
+          if [[ -f restockd/go.mod ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::restockd/ isn't in the tree yet, so the catalog can't be signed; skipping publishing"
+          fi
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.restockd.outputs.present == 'true'
+        with:
+          go-version-file: restockd/go.mod
+          cache-dependency-path: restockd/go.sum
+      - name: Build and sign catalog.json
+        if: steps.restockd.outputs.present == 'true'
+        env:
+          RESTOCK_RELEASE: '1'
+          CATALOG_KEY: ${{ secrets.CATALOG_MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.CATALOG_MINISIGN_PASSWORD }}
+          CATALOG_PUBKEY: ${{ vars.CATALOG_PUBKEY }}
+        run: |
+          [[ -n "$CATALOG_KEY" ]] || { echo "::error::Set the CATALOG_MINISIGN_KEY secret"; exit 1; }
+          [[ -n "$CATALOG_PUBKEY" ]] || { echo "::error::Set the CATALOG_PUBKEY variable"; exit 1; }
+          export CATALOG_KEY_FILE="$RUNNER_TEMP/catalog.key"
+          printf '%s\n' "$CATALOG_KEY" > "$CATALOG_KEY_FILE"
+          # Keep the polygon regions.json that regions.yml published unless the committed box-only one is from a
+          # newer Overture release.
+          published="$RUNNER_TEMP/published-regions.json"
+          packaging/scripts/fetch-pages-file.sh catalog/v1/regions.json > "$published"
+          if [[ -s "$published" && -f catalog/regions.json ]] &&
+            jq -e --slurpfile c catalog/regions.json \
+              '.release >= $c[0].release and any(.regions[]; has("geometry"))' "$published" >/dev/null; then
+            export CATALOG_REGIONS="$published"
+          elif [[ -f catalog/regions.json ]]; then
+            export CATALOG_REGIONS=catalog/regions.json
+          fi
+          packaging/scripts/build-catalog.sh build/catalog
+          rm -f "$CATALOG_KEY_FILE"
+      - name: Publish to gh-pages
+        if: steps.restockd.outputs.present == 'true'
+        run: packaging/scripts/publish-pages.sh build/catalog catalog/v1 "Publish catalog from ${GITHUB_SHA::7}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.restockd.outputs.present == 'true'
+        with:
+          name: catalog
+          path: build/catalog
+          retention-days: 30
+
+  app:
+    name: Build, sign and notarize Restock
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-26
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    env:
+      RESTOCK_RELEASE: '1'
+      CODESIGN_IDENTITY: ${{ vars.CODESIGN_IDENTITY || 'Developer ID Application' }}
+      SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+      CATALOG_PUBKEY: ${{ vars.CATALOG_PUBKEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: restockd/go.mod
+          cache-dependency-path: restockd/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+
+      - name: Version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          read -r _ build < <(VERSION="$version" packaging/scripts/version.sh)
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$build" >> "$GITHUB_ENV"
+
+      - name: Import the Developer ID certificate
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: echo "CODESIGN_KEYCHAIN=$(packaging/scripts/import-certificate.sh)" >> "$GITHUB_ENV"
+
+      - name: Write signing keys
+        env:
+          CATALOG_KEY: ${{ secrets.CATALOG_MINISIGN_KEY }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          SPARKLE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          missing=()
+          [[ -n "$CATALOG_KEY" ]] || missing+=("secret CATALOG_MINISIGN_KEY")
+          [[ -n "$SPARKLE_KEY" ]] || missing+=("secret SPARKLE_ED_PRIVATE_KEY")
+          [[ -n "$SPARKLE_PUBLIC_KEY" ]] || missing+=("variable SPARKLE_PUBLIC_KEY")
+          [[ -n "$CATALOG_PUBKEY" ]] || missing+=("variable CATALOG_PUBKEY")
+          if (( ${#missing[@]} )); then
+            printf '::error::Missing %s\n' "${missing[@]}"
+            exit 1
+          fi
+          keys="$RUNNER_TEMP/keys"
+          mkdir -m 700 "$keys"
+          printf '%s\n' "$CATALOG_KEY" > "$keys/catalog.key"
+          printf '%s' "$SPARKLE_KEY" > "$keys/sparkle.key"
+          echo "CATALOG_KEY_FILE=$keys/catalog.key" >> "$GITHUB_ENV"
+          echo "SPARKLE_KEY_FILE=$keys/sparkle.key" >> "$GITHUB_ENV"
+          if [[ -n "$NOTARY_KEY_P8" ]]; then
+            printf '%s\n' "$NOTARY_KEY_P8" > "$keys/notary.p8"
+            echo "NOTARY_KEY_FILE=$keys/notary.p8" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build, sign, notarize and staple
+        env:
+          MINISIGN_PASSWORD: ${{ secrets.CATALOG_MINISIGN_PASSWORD }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: make release
+
+      - name: Check Gatekeeper
+        run: |
+          spctl --assess --type execute --verbose build/Restock.app
+          spctl --assess --type open --context context:primary-signature --verbose "build/Restock-$VERSION.dmg"
+          xcrun stapler validate build/Restock.app
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Restock-dmg
+          path: build/Restock-${{ steps.version.outputs.version }}.dmg
+          retention-days: 30
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          dmg="build/Restock-$VERSION.dmg"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$dmg" --clobber
+          else
+            flags=(--generate-notes --verify-tag)
+            [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
+            gh release create "$GITHUB_REF_NAME" "$dmg" "${flags[@]}"
+          fi
+
+      # Prereleases stay off the appcast and the cask, so only people who download them get them.
+      - name: Publish the appcast
+        if: steps.version.outputs.prerelease == 'false'
+        run: |
+          mkdir -p build/pages
+          packaging/scripts/fetch-pages-file.sh appcast.xml > build/pages/appcast.xml
+          [[ -s build/pages/appcast.xml ]] || rm build/pages/appcast.xml
+          python3 packaging/sparkle/appcast.py \
+            --appcast build/pages/appcast.xml \
+            --archive "build/Restock-$VERSION.dmg" \
+            --version "$VERSION" \
+            --build "$BUILD_NUMBER" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Restock-$VERSION.dmg" \
+            --ed-key-file "$SPARKLE_KEY_FILE"
+          packaging/scripts/publish-pages.sh build/pages . "Release $VERSION"
+
+      - name: Clean up
+        if: always()
+        run: |
+          [[ -z "${CODESIGN_KEYCHAIN:-}" ]] || security delete-keychain "$CODESIGN_KEYCHAIN" || true
+          rm -rf "$RUNNER_TEMP/keys"
+
+  homebrew:
+    name: Update the Homebrew cask
+    needs: app
+    if: needs.app.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      TAP_REPO: ${{ vars.HOMEBREW_TAP || format('{0}/homebrew-restock', github.repository_owner) }}
+      VERSION: ${{ needs.app.outputs.version }}
+    steps:
+      - name: Check for the tap token
+        id: token
+        run: |
+          if [[ -n "$TAP_TOKEN" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::HOMEBREW_TAP_TOKEN isn't set; skipping the cask update"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.token.outputs.present == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.token.outputs.present == 'true'
+        with:
+          name: Restock-dmg
+          path: build
+      - name: Push Casks/restock.rb
+        if: steps.token.outputs.present == 'true'
+        run: |
+          tap="$RUNNER_TEMP/tap"
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" "$tap"
+          mkdir -p "$tap/Casks"
+          packaging/homebrew/render-cask.sh "$VERSION" "build/Restock-$VERSION.dmg" > "$tap/Casks/restock.rb"
+          cd "$tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/restock.rb
+          if git diff --cached --quiet; then
+            echo "Cask already at $VERSION"
+          else
+            git commit -m "restock $VERSION"
+            git push
+          fi

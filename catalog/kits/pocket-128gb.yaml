@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../kit.schema.json
+schema_version: 1
+id: pocket-128gb
+title: Pocket (128 GB)
+summary: "The essentials for a small drive or a Mac's spare internal space: a compact encyclopedia, medical and preparedness guides, repair, maps of your region and a small AI model."
+phase: mvp
+drive_bytes: 128000000000
+target_bytes: 90000000000
+items:
+  - item: wikipedia-en
+    variant: mini
+  - item: wikipedia-en-top
+    variant: maxi
+  - item: wikipedia-en-simple
+    variant: maxi
+  - item: wikivoyage-en
+    variant: nopic
+  - item: mdwiki-en
+    variant: maxi
+  - item: wikipedia-en-medicine
+    variant: maxi
+  - item: medlineplus
+  - item: nhs-medicines
+  - item: cdc-travelers-health
+  - item: military-medicine
+  - item: army-publications
+  - item: ready-gov
+    variant: en
+  - item: zimgit-preparedness
+    variant: standard
+  - item: appropedia
+  - item: outdoors-qa
+  - item: usda-home-canning
+  - item: gardening-qa
+  - item: cooking-qa
+  - item: ifixit
+  - item: diy-qa
+  - item: phet
+  - item: openstax-textbooks
+    variant: essential
+  - item: overture-overview
+    variant: z6
+  - item: overture-region
+    variant: essential
+    params: {region: ask}
+  - item: overture-search
+    variant: places
+    params: {region: ask}
+  - item: ollama-qwen3
+    variant: 4b
+  - item: ollama-nomic-embed-text

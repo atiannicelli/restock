@@ -1,0 +1,675 @@
+# Restock architecture
+
+This document describes how Restock is built: the processes, where data lives, how items are stocked and restocked,
+how storage is planned, how maps, search and the AI work, how sharing on the local network works, and how the Mac
+recovers on its own after a power cut. The API contracts are in [`api/admin.openapi.yaml`](../api/admin.openapi.yaml)
+and [`api/portal.openapi.yaml`](../api/portal.openapi.yaml), and the catalog format is in [catalog.md](catalog.md).
+
+- [Principles](#principles)
+- [Overview](#overview)
+- [Components](#components)
+- [Process model and supervision](#process-model-and-supervision)
+- [State and the stockpile layout](#state-and-the-stockpile-layout)
+- [The restock pipeline](#the-restock-pipeline)
+- [Storage pre-flight](#storage-pre-flight)
+- [Maps and offline search](#maps-and-offline-search)
+- [AI and Ask](#ai-and-ask)
+- [Networking and LAN sharing](#networking-and-lan-sharing)
+- [Unattended recovery](#unattended-recovery)
+- [Security and privacy](#security-and-privacy)
+- [The offline guarantee](#the-offline-guarantee)
+- [Updates and distribution](#updates-and-distribution)
+- [Risks to validate in the MVP spike](#risks-to-validate-in-the-mvp-spike)
+
+## Principles
+
+1. **Offline first.** Once an item is stocked, serving it never needs the internet. The internet is used only to
+   stock, restock, sync the catalog and check connectivity.
+2. **Never break what works.** A new version replaces the old one only after it is verified and healthy. A failure at
+   any step leaves the working copy live.
+3. **Know before you download.** Every change goes through a storage plan that shows what it needs, and the plan is
+   checked again before every scheduled restock.
+4. **Native and quiet.** Native macOS processes only, no Docker. One daemon supervises everything and runs before
+   anyone logs in.
+5. **One door to the network.** Every helper listens on `127.0.0.1`. The gateway is the only process that listens on
+   the LAN, and only while sharing is on.
+6. **From the publisher.** Content is downloaded from its publisher and verified. Restock never re-hosts it.
+
+## Overview
+
+```mermaid
+flowchart LR
+  subgraph Mac["Always-on Mac"]
+    App["Restock.app<br/>menu bar"] -- "admin API<br/>Unix socket" --> D["restockd"]
+    D --> GW["Gateway"]
+    D --> PL["Scheduler and<br/>pipeline"]
+    D --> SUP["Supervisor"]
+    D --> DB[("State DB")]
+    SUP --> K["kiwix-serve"]
+    SUP --> O["ollama"]
+    SUP --> P2["Kolibri, Jellyfin<br/>Phase 2"]
+    PL --> SP[("Stockpile<br/>volumes")]
+    K & O & P2 --> SP
+  end
+  NET(("Publishers")) -. "stocking only" .-> PL
+  CAT["Signed catalog"] -. "daily sync" .-> D
+  LAN["Phones and laptops"] -- "restock.local" --> GW
+```
+
+The Mac runs one daemon, `restockd`. It keeps the catalog, the stock list and the schedules, downloads and verifies
+content, supervises the helper servers that serve it, and runs the gateway that the local network talks to. The
+menu-bar app is a thin admin client. The portal is a web app embedded in `restockd`.
+
+## Components
+
+| Component | Language | Runs as | Role |
+|---|---|---|---|
+| `restockd` | Go | LaunchDaemon, user `_restock` | Catalog sync, stock list, schedules, adapters, pre-flight, the restock pipeline, supervision, the gateway, connectivity monitoring, Bonjour, the Ask orchestrator, the admin and portal APIs |
+| Restock.app | Swift (SwiftUI) | The logged-in admin | Menu-bar app: onboarding, catalog browser, stock list, storage plans, sharing, readiness, alerts and logs |
+| `restock-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting volumes, applying `pmset` and firewall settings. Only the app calls it, over XPC |
+| Portal | TypeScript, Vite, MapLibre GL, pmtiles.js | Browser | The LAN web app, embedded in `restockd` with `go:embed`. No CDN, no remote fonts, no remote scripts |
+| `kiwix-serve` | C++ (official arm64 build) | Child of `restockd` | Serves ZIM files and their full-text search |
+| `ollama` | Go (official arm64 build) | Child of `restockd` | Runs the AI models on the Apple GPU |
+| `textutil` | macOS | Run by `restockd` | Converts uploaded DOCX and RTF documents to text for Ask |
+| Kolibri, Jellyfin, Open WebUI | Python, .NET, Python | Children of `restockd` (Phase 2) | Learning platform, media server, optional chat UI |
+
+Inside `restockd`:
+
+```mermaid
+flowchart TB
+  ADM["Admin API<br/>Unix socket"] --> CORE["Core services"]
+  POR["Portal API"] --> CORE
+  CORE --> CS["Catalog sync"]
+  CORE --> PF["Pre-flight planner"]
+  CORE --> SCH["Scheduler"]
+  SCH --> Q["Job queue"]
+  Q --> PIPE["Pipeline"]
+  PIPE --> AD["Adapters"]
+  PIPE --> SUP["Supervisor"]
+  CORE --> ASK["Ask orchestrator"]
+  CORE --> CON["Connectivity monitor"]
+  CON --> GW["Gateway and Bonjour"]
+  CORE --> BUS["Event bus"]
+  CORE --> DB[("restockd.db")]
+```
+
+- **Catalog sync** fetches `catalog.json` and `regions.json` with their minisign signatures, verifies them against the
+  public key built into `restockd`, and keeps the last good copy.
+- **Pre-flight planner** turns a list of changes into a storage plan per volume (see [Storage
+  pre-flight](#storage-pre-flight)).
+- **Scheduler** decides what is due and queues jobs. **Job queue** runs them with concurrency limits. **Pipeline** runs
+  each job's phases using the item's **adapter**.
+- **Supervisor** starts, health-checks and restarts the helper servers, and reloads them after an item changes.
+- **Ask orchestrator** runs the chat loop between the portal, Ollama and the tools.
+- **Connectivity monitor** probes the internet and drives automatic sharing. **Gateway and Bonjour** serve the LAN.
+- **Event bus** fans out progress and state changes to the admin API's event stream and the portal's status.
+
+Go libraries embedded in `restockd`: `go-pmtiles` (extracts and dry runs), DuckDB (search index builds, with the
+`httpfs` and `spatial` extensions linked in), SQLite with FTS5, R*Tree and `sqlite-vec`, `age` (the Phase 2 vault) and
+minisign verification. Everything else is the Go standard library.
+
+## Process model and supervision
+
+`restockd` is registered with `SMAppService` from the app bundle as a LaunchDaemon (label
+`io.github.atiannicelli.restock.daemon`). It runs as the dedicated service user `_restock`, which has no shell and no
+home folder, and is started by launchd at boot, before any login. launchd keeps it alive (`KeepAlive`).
+
+`restockd` starts each helper as a child in its own process group, with a minimal environment and its working directory
+on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
+
+| Service | Port | Notes |
+|---|---|---|
+| Gateway (loopback) | 80 (8080 fallback) | Always on, so the portal works on the Mac itself |
+| `kiwix-serve` | 8701 | `--library <state>/kiwix/library.xml --monitorLibrary --urlRootLocation /library --nodatealiases --blockexternal` |
+| `ollama` | 8702 | `OLLAMA_HOST=127.0.0.1:8702`, `OLLAMA_MODELS` on the models volume, `OLLAMA_MAX_LOADED_MODELS=2` |
+| Kolibri | 8703 | Phase 2 |
+| Jellyfin | 8704 | Phase 2, base URL `/media` |
+| Open WebUI | 8705 | Phase 2, add-on |
+
+A non-default port keeps Restock's Ollama separate from any Ollama the user runs. `--nodatealiases` also serves each
+book under its name without the date (`wikipedia_en_all_maxi`), so links, bookmarks and Ask citations keep working
+after a restock replaces the file. `--blockexternal` stops pages from linking out to the internet.
+
+Each service has a health check: an HTTP probe every 30 seconds (kiwix-serve `/library/catalog/v2/root.xml`, Ollama
+`/api/version`). Its state moves through:
+
+```mermaid
+stateDiagram-v2
+  [*] --> stopped
+  stopped --> starting: start
+  starting --> running: healthy
+  starting --> failed: crash loop
+  running --> unhealthy: probe fails
+  unhealthy --> running: probe passes
+  unhealthy --> starting: restart
+  running --> stopping: stop
+  stopping --> stopped
+  failed --> starting: manual start
+  stopped --> unavailable: runtime missing
+  unavailable --> stopped: runtime stocked
+```
+
+- A crash or three failed probes in a row restart the service with exponential backoff (1 second doubling to 5 minutes).
+- Five restarts within 10 minutes mark it `failed` and raise an alert. It then stays down until someone starts it from
+  the menu bar.
+- On start, `restockd` kills any orphaned children recorded in its pid files. On exit, it stops each process group.
+- A service with nothing to serve (for example Kiwix with no ZIM files) stays `stopped`. One whose runtime isn't
+  stocked is `unavailable`.
+
+Logs go to `/Library/Logs/Restock/<service>.log`, rotated at 10 MB with five files kept.
+
+## State and the stockpile layout
+
+Restock keeps its own state on the internal disk:
+
+```
+/Library/Application Support/Restock/
+  restockd.db          # SQLite: stock entries, schedules, jobs, history, plans, alerts, settings, Ask sessions
+  catalog/             # catalog.json, regions.json and their .minisig files (last good copy)
+  kiwix/library.xml    # generated: every active ZIM on every volume
+  maps/styles/         # generated MapLibre styles
+  run/admin.sock       # admin API socket
+  run/*.pid
+/Library/Logs/Restock/
+```
+
+Content lives on one or more **stockpile volumes**: the internal disk, external drives or both. Each volume holds a
+self-describing `Restock/` folder:
+
+```
+<Volume>/Restock/
+  stockpile.json       # volume id, and per stock entry: item, variant, params, version, files, checksums, sizes, licences
+  library/<stock_id>/<version>/*.zim
+  maps/<stock_id>/<version>/<theme>.pmtiles
+  search/<stock_id>/<version>/search.sqlite
+  models/              # OLLAMA_MODELS (one models volume per Mac)
+  books/ files/ learn/ apps/ tools/
+  runtimes/<stock_id>/<version>/   # kiwix-serve, ollama, map fonts and sprites, Python and uv (Phase 2)
+  staging/<job_id>/    # in-flight downloads and builds
+```
+
+- Every stock entry has its own folder, and each version its own subfolder. Activating a version is a rename inside
+  one volume, which is atomic, followed by a manifest update.
+- `staging/` is on the same volume as the entry, so the rename never copies data. Staging is cleared of anything not
+  owned by a running job at startup.
+- Runtimes are stocked like content, so a Mac can be rebuilt with no internet from a stockpile drive.
+- `stockpile.json` makes a volume portable. Plug a drive into another Restock Mac and *adopt* it: its entries join that
+  Mac's stock list without downloading again.
+- Ollama keeps a single model store, so all models live on one volume (the internal SSD by default, because models load
+  faster from it). Pre-flight enforces this.
+- If a volume disappears (a drive unplugged), its entries are marked `offline`, the services stop serving them, and
+  nothing is deleted. They come back when the drive does.
+
+`restock-helper` *adopts* a volume by creating `Restock/` owned by `_restock`, turning off "Ignore ownership on this
+volume" for external drives, and excluding `staging/` from Spotlight and Time Machine.
+
+## The restock pipeline
+
+Every stock and restock is a **job** for one stock entry. A job moves through phases. Each phase is idempotent, so a
+job interrupted by a power cut resumes where it left off.
+
+```mermaid
+flowchart TD
+  DUE["Due or<br/>restock now"] --> CHK["Check latest"]
+  CHK --> NEW{"Newer?"}
+  NEW -- "no" --> DONE["Record check"]
+  NEW -- "yes" --> PF["Pre-flight"]
+  PF --> FIT{"Fits?"}
+  FIT -- "no" --> SKIP["Skip and alert"]
+  FIT -- "yes" --> DL["Download<br/>to staging"]
+  DL --> VER["Verify"]
+  VER --> BLD["Build"]
+  BLD --> ACT["Activate"]
+  ACT --> HLT{"Healthy?"}
+  HLT -- "yes" --> CLN["Delete old<br/>version"]
+  HLT -- "no" --> RB["Roll back<br/>and alert"]
+```
+
+| Phase | What happens |
+|---|---|
+| `check` | The adapter asks the source for its latest version (OPDS entry, ETag, release tag, manifest digest, Overture release). If it matches the active version, the job ends `succeeded` with nothing to do. |
+| `preflight` | The resolver measures the new version. The planner re-checks that the entry's volume can hold the new download and its work space next to the old version, plus the reserve. If not, the job ends `skipped` and raises an alert. |
+| `download` | Files download to `staging/<job_id>/` with HTTP Range resumption, up to 5 retries with backoff, the optional bandwidth cap, and Metalink mirrors for Kiwix. Large items run one at a time. A GPL, LGPL or AGPL item whose source archive is at most 50 MB also downloads that archive into `source/`; if that fails, the job carries on and the portal links to the upstream copy. |
+| `verify` | The publisher's checksum (Metalink, sidecar, index or pinned), the expected size and a format check: a ZIM opens and its checksum verifies, a PMTiles header reads, a SQLite file passes `PRAGMA integrity_check`, an archive lists cleanly. |
+| `build` | Adapter-specific work: unpacking archives, building the search index with DuckDB, writing a Kolibri channel import. Most adapters skip it. |
+| `activate` | Move the new version into place, update `stockpile.json` and the state DB, then reload the service (rewrite `library.xml`, regenerate map styles, swap the search database handle). |
+| `health` | The service serves the new version: kiwix-serve lists the book and returns its main page, a tile reads from the new PMTiles, a test query returns rows, a model answers a one-token prompt. If not, the old version is reactivated and the job fails. |
+| `cleanup` | Delete the old version and the staging folder, then record history. |
+
+Jobs end in one of `succeeded`, `failed`, `cancelled` or `skipped`. While running they are `queued` or `running`. The
+working copy stays live throughout, and a failed or cancelled job removes only its own staging folder.
+
+**Ollama models** follow the same phases through Ollama's own API: `check` compares the registry manifest digest, `download`
+is `POST /api/pull` (Ollama verifies each layer's digest), and `health` runs a one-token generation. Ollama only
+swaps the tag when the pull completes, and it removes unused layers itself.
+
+### Scheduling
+
+- The scheduler wakes every minute. An entry is **due** when its next check time has passed and the current time is
+  inside its window (if it has one). Each check is spread by up to 10% of its interval so entries don't all fire at
+  once.
+- Scheduled jobs run only while the connectivity monitor reports `online`. While offline they wait, and the stock list
+  shows "waiting for internet".
+- After downtime, each overdue entry runs **once** (catch-up), not once per missed interval.
+- **Restock now** queues a job at the front of the queue, ignoring the window.
+- Concurrency: one download over 1 GB at a time, plus up to three smaller ones; one build at a time. Users can pause
+  the queue. Pausing finishes the current phase of running jobs and starts nothing new.
+
+## Storage pre-flight
+
+Every change to the stock list (adding, removing, changing a variant or region, moving to another volume) goes through
+a **plan**. The planner computes the plan, the user reviews it, and only applying the plan changes anything.
+
+```mermaid
+flowchart LR
+  CH["Changes"] --> RES["Size resolvers"]
+  CAT["Catalog"] --> RES
+  RES --> SZ["Sizes per item"]
+  CUR["Current stock"] --> VOL["Per-volume totals"]
+  SZ --> VOL
+  FREE["Free space"] --> VOL
+  VOL --> ST{"Status"}
+  ST -- "green, amber" --> OK["Apply"]
+  ST -- "red" --> SUG["Suggestions"]
+  SUG --> CH
+  ST -- "red" --> OVR["Override"]
+  RAM["Memory"] --> AI["Model fit"]
+  AI --> ST
+```
+
+For each item in the plan, the resolver (see [catalog.md](catalog.md#size-resolvers-and-pre-flight)) returns the
+download size `d`, labelled exact or estimate. The catalog's ratios turn it into:
+
+- **stored** = `d × stored_ratio + overhead_bytes`
+- **transient** = `d + d × work_ratio`, the space a restock needs next to the live copy
+
+For each volume, after the plan:
+
+| Figure | Definition |
+|---|---|
+| `steady` | Sum of `stored` for every entry on the volume |
+| `overhead` | Runtimes, generated files and indexes on the volume |
+| `peak_extra` | The largest single `transient` on the volume, because large jobs run one at a time |
+| `peak` | `steady + overhead + peak_extra` |
+| `reserve` | `max(10% of capacity, 20 GB)`, configurable |
+| `available` | Free space now, plus space Restock already uses on the volume |
+| `headroom` | `available − (peak + reserve)` |
+
+Status per volume is **red** if `headroom < 0`, **amber** if `headroom` is under 10% of `steady`, otherwise **green**.
+The plan's status is its worst volume. The plan also reports:
+
+- the totals per category and per item;
+- the total **download** for this plan (only new or changed items);
+- an **estimated time** from the measured download speed (a rolling average of recent downloads, or a short test
+  download when there is no history);
+- which sizes are estimates.
+
+**Blocking and suggestions.** A red plan can't be applied without an override. The planner suggests changes that would
+make it fit, each with the bytes it saves. Each suggestion is a ready-made change the app can add to the plan:
+
+- the next smaller variant (comprehensive → standard → essential);
+- a lower map zoom or fewer map themes (for example dropping buildings);
+- a smaller region;
+- a smaller model;
+- moving an item to a volume with room.
+
+**Override.** Applying a red plan, a plan with a model that may not run well on this Mac, or a plan with items whose
+licence is still under review needs `override: true` and the plan's `acknowledgement.text`, echoed back exactly. The
+server picks the text from the first reason that applies, so the app shows the right one:
+
+| Reason | Text |
+|---|---|
+| Storage (red plan) | I understand this may fill the drive |
+| Model too large for this Mac's memory | I understand this model may not run well on this Mac |
+| Licence under review | I understand some items' licences are still under review |
+
+**Staleness.** A plan is computed against a snapshot of free space and the stock list. If either changes enough to
+change the status (or any change to the stock list happens), the plan becomes `stale` and must be recomputed before it
+can be applied.
+
+**Ongoing checks.** The same calculation runs inside every restock job's `preflight` phase. If the new version
+doesn't fit, the job is `skipped` with an alert, and the working copy stays. The dashboard shows used and planned space
+per volume, and a 90-day trend from daily snapshots.
+
+**Model fit.** For each model variant, the planner compares `ram_bytes` (weights × 1.2 plus the KV cache at the default
+context length) with what the Mac can give the GPU: unified memory minus the larger of 4 GB and 25%, and no more than
+macOS's GPU working-set limit (about two thirds to three quarters of memory). Up to 80% of that is **fits**, up to
+100% is **tight**, and more is **too large**. Too-large models are blocked like a red volume, and the catalog
+recommends the largest model that fits.
+
+## Maps and offline search
+
+```mermaid
+flowchart LR
+  STAC["Overture STAC"] --> REL["Latest release"]
+  REL --> TILES["tiles.overturemaps.org"]
+  TILES -- "range requests" --> EX["go-pmtiles<br/>extract"]
+  EX --> RPM[("Region PMTiles")]
+  EX --> OPM[("Overview PMTiles")]
+  REL --> GPQ["GeoParquet on S3"]
+  GPQ --> DUCK["DuckDB"]
+  DUCK --> SQL[("search.sqlite")]
+  ASSETS["Fonts, sprites"] --> STY["Style generator"]
+  RPM & OPM --> STY
+  STY --> ML["MapLibre in<br/>the browser"]
+  SQL --> API["Places API"]
+  API --> ML
+```
+
+**Tiles.** The `overture-pmtiles` adapter reads the newest release from `https://stac.overturemaps.org/catalog.json`,
+then cuts tiles from `https://tiles.overturemaps.org/<release>/<theme>.pmtiles` with `go-pmtiles extract`. The global
+archives are large (for 2026-11-18.0: base 192 GB, buildings 181 GB, transportation 135 GB, addresses 33 GB, places
+20 GB, divisions 20 GB), but extracts read only the tiles they need through HTTP Range requests:
+
+- **World overview** (`overture-overview`): base, transportation and divisions for the whole world up to zoom 6
+  (about 1.8 GB) or zoom 8 (about 9.7 GB).
+- **Region** (`overture-region`): the chosen themes inside the region's box or polygon at every zoom. Massachusetts is
+  1.2 GB for land, roads, borders and places, 1.6 GB with buildings and 2.0 GB with addresses.
+
+The size resolver is `go-pmtiles extract --dry-run`, so pre-flight knows the exact bytes before downloading.
+
+**Style.** `restockd` generates a MapLibre style for the stocked maps: the overview at low zooms, each region at
+higher zooms, and one source per theme file. Fonts (glyph PBFs) and sprites come from the `runtime-map-assets` item, so
+the style references nothing outside the Mac. When that item isn't stocked, the style leaves out `glyphs` and `sprite`
+and the portal fills in: it renders labels with the Noto Sans fonts bundled in it, and draws the icons the style names
+(`restock-<group>` for each emergency group, such as `restock-hospital`, and `restock-pin`) whenever the sprite lacks
+them. The portal fetches `/api/v1/maps/styles/{id}.json` and reads tiles with pmtiles.js directly from
+`/maps/data/{stock_id}/{theme}.pmtiles`, which the gateway serves with Range support.
+
+**Search index.** The `overture-geoparquet` adapter builds an offline search database at stock time, while the Mac is
+online:
+
+1. Read the release's places, addresses and divisions GeoParquet files whose bounding boxes intersect the region,
+   from Overture's public S3 bucket.
+2. In DuckDB, keep the rows inside the region (and places at or above `min_confidence`). Flatten names, categories
+   and address parts, and simplify division areas.
+3. Write a SQLite database with plain tables, FTS5 tables for text search and R*Tree tables for spatial search.
+
+| Table | Contents |
+|---|---|
+| `places`, `places_fts`, `places_rtree` | Name, category, emergency group, address, phone, website, confidence, point |
+| `addresses`, `addresses_fts`, `addresses_rtree` | Number, street, unit, postcode, locality, region, country, point |
+| `divisions`, `divisions_fts`, `divisions_rtree` | Name, subtype (country, region, county, locality), parent names, simplified area |
+| `meta` | Overture release, region, build time, row counts |
+
+Offline, `restockd` queries the database with plain SQLite. Nothing needs DuckDB, or the internet, after the build.
+The places API supports:
+
+- name and text search ranked by FTS5 relevance and distance;
+- **nearest** by emergency group, using the R*Tree with an expanding box and exact distance;
+- address search and reverse lookup (nearest address, plus the divisions containing the point, using point-in-polygon
+  on the simplified areas).
+
+Emergency groups are a small fixed set mapped from Overture's category taxonomy: `hospital`, `urgent_care`,
+`pharmacy`, `doctor`, `shelter`, `police`, `fire_station`, `water`, `food`, `grocery`, `fuel`, `hardware`, `lodging`
+and `community_centre`. The mapping ships with `restockd` and is applied at build time.
+
+**Attribution.** The map always shows "© OpenStreetMap contributors" and "© Overture Maps Foundation" (and any other
+credit a stocked map carries) in a line at its edge, as ODbL requires. Tapping it lists every stocked map's full
+attribution and links to the Sources page, which has each theme's licence (ODbL for most themes, CDLA Permissive 2.0
+for places, a per-source licence for addresses).
+
+## AI and Ask
+
+Ollama runs as a supervised child of `restockd`, bound to loopback, with its model store on the stockpile and the
+Apple GPU (Metal) for inference. Its API is never exposed to the LAN. The portal talks only to `restockd`'s Ask API.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant R as restockd Ask
+  participant O as Ollama
+  participant T as Tools
+  B->>R: POST message
+  R->>O: chat with tools
+  O-->>R: tool call
+  R->>T: search_library, search_places
+  T-->>R: results
+  R-->>B: tool_result, citation
+  R->>O: chat with results
+  O-->>R: tokens
+  R-->>B: token ... done
+```
+
+The orchestrator:
+
+1. Adds a system prompt that tells the model to answer from the tools, cite sources and say when it doesn't know.
+2. Calls Ollama's `/api/chat` with the tools below, then runs any tool calls and feeds back the results. It stops after
+   six rounds.
+3. Streams everything to the browser as server-sent events (`queued`, `start`, `token`, `thinking`, `tool_call`,
+   `tool_result`, `citation`, `done`, `error`). A browser that loses the stream can re-attach with `Last-Event-ID`.
+
+| Tool | What it does |
+|---|---|
+| `search_library(query, limit)` | kiwix-serve full-text search across every stocked book. Returns titles, snippets and local URLs |
+| `read_article(url)` | Fetches a local article from kiwix-serve, strips it to text, and trims it to fit the context |
+| `search_places(query, near, group, radius_m)` | Name or nearest search on the offline places index |
+| `search_my_docs(query)` | Semantic search over uploaded documents (`nomic-embed-text` embeddings in `sqlite-vec`) |
+
+Every source the answer used becomes a numbered `citation` that links to the local page, map point or document, so
+people can check the answer.
+
+**Models.** The admin picks the chat model (default: the largest stocked model that has the `tools` capability and fits
+memory) and the embedding model. Models without tool support (for example Gemma 3) are offered only for vision. The
+admin API accepts and stores a `vision_model`, but nothing uses it yet.
+Ollama keeps a model loaded for 30 minutes after its last use. Restock requests are queued, one generation at a time per
+model. When eight are waiting, new requests get `503` with `Retry-After`.
+
+**Not medical advice.** Small local models make things up, including medicine doses. The first time a browser opens
+Ask, the portal shows a notice that answers are not medical advice, can be wrong (including doses and dosages) and
+should be checked against the stocked references and, when possible, a professional. A short version stays under the
+question box at all times.
+
+**Sessions.** LAN users don't have accounts. The gateway gives each browser a random `restock_client` cookie, and Ask
+sessions belong to that cookie. A browser lists only its own sessions. Sessions are deleted after 30 days without use.
+
+**Documents.** There are two kinds:
+
+- **Library documents** are uploaded by the admin through the menu-bar app. Everyone's `search_my_docs` can search
+  them.
+- **Session documents** are attached to one chat from the portal and searched only in that chat. LAN uploads are off by
+  default (`allow_uploads: false`). When on, they are limited to 25 MB per file and 5 files per session.
+
+`restockd` reads PDF, HTML, Markdown and plain text itself and converts DOCX and RTF with macOS `/usr/bin/textutil`
+(DOCX falls back to reading the document XML directly). An embedding model must be stocked first; without one, uploads
+get `409 embedding_model_missing`. The text is split into chunks of about
+800 tokens, embedded, and stored in `<primary volume>/Restock/files/documents/` with its vectors in `documents.sqlite`.
+The same database has an FTS5 table, so the portal's unified search can also find library documents by keyword.
+
+**Open WebUI** (Phase 2) is an optional add-on for people who want its interface. It runs behind the gateway on its own
+port and talks to the same Ollama.
+
+## Networking and LAN sharing
+
+```mermaid
+flowchart LR
+  DEV["Phones and laptops"] --> RT["Home router"]
+  RT --> LST["LAN listener<br/>sharing on"]
+  MAC["Browser on the Mac"] --> LO["Loopback listener"]
+  LST & LO --> GW["Gateway router"]
+  GW --> PORT["Portal and API"]
+  GW --> KX["/library"]
+  GW --> MP["/maps/data"]
+  GW --> FL["/files"]
+  GW --> P2["/learn, /media<br/>Phase 2"]
+  CON["Connectivity<br/>monitor"] -- "offline 5 min" --> LST
+  BJ["Bonjour<br/>restock.local"] -.-> DEV
+```
+
+**Gateway.** The gateway is an HTTP reverse proxy inside `restockd`.
+
+- It always listens on `127.0.0.1`, so the portal works on the Mac itself.
+- Turning on sharing adds a listener on all interfaces; turning it off closes that listener and its open connections.
+- It uses port 80. If the daemon can't bind it, it falls back to 8080, and the app shows the address it actually uses.
+  Changing the port to one that can't be bound, when 8080 can't be bound either, returns `422` with the pointer `/port`.
+  If the listener or Bonjour fails when sharing is turned on, `PUT /lan/sharing` returns `500 internal`.
+- It answers only to IP addresses, single-label names, `localhost` and names under LAN-only domains (`.local`, `.lan`,
+  `.home.arpa`, `.internal` and similar). Any other `Host` gets `421 Misdirected Request`, so a public web page can't
+  reach it through DNS rebinding.
+
+Routes:
+
+| Path | Goes to |
+|---|---|
+| `/`, `/assets/*` | The embedded portal |
+| `/api/v1/*` | The portal API |
+| `/library/*` | `kiwix-serve` (which runs with `--urlRootLocation /library`) |
+| `/maps/data/{stock_id}/{file}.pmtiles` | Map tiles from the stockpile, with Range support |
+| `/maps/assets/*` | Fonts and sprites |
+| `/files/*` | Stocked files such as OpenStax PDFs, firmware and installers |
+| `/files/{stock_id}/source/*` | Source code stocked with a GPL, LGPL or AGPL item of any kind, such as `kiwix-serve` (see [Source code for copyleft items](catalog.md#source-code-for-copyleft-items)) |
+| `/learn/*`, `/media/*`, `/tools/*` | Kolibri, Jellyfin and static tools (Phase 2) |
+
+The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never collide with
+proxied paths. The Mac app and Ask citations link straight to portal views with these routes; they are listed under
+[Portal deep links](../api/README.md#portal-deep-links). Services that can't run under a path prefix get their own
+proxied port.
+
+The LAN side is read-only. The gateway allows only `GET`, `HEAD` and `OPTIONS`, apart from the portal API's Ask and
+upload endpoints and the Phase 2 services that need `POST` for their own sessions. The admin API is never reachable over
+TCP.
+
+**Names.** `restockd` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
+It also registers address records for `restock.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
+device already uses the name, it tries `restock-2.local` up to `restock-9.local` and shows the one it got. The portal
+and the menu bar show the IP address and a QR code for devices that can't resolve `.local` names (some Android
+versions).
+
+**Plain HTTP.** The gateway serves plain `http://`, because there is no certificate a LAN device would trust for
+`restock.local` or a bare IP address. Browsers share location only with pages served over HTTPS (or from `localhost`),
+so phones and laptops on the LAN won't share theirs with the portal. The map's **Find me** button therefore falls back
+to long-pressing the map to mark where you are, and nearest-place searches start from that point.
+
+**Connectivity monitor.** Every 60 seconds it checks:
+
+- that the Mac has a LAN address and can reach its router;
+- the internet, with HTTP probes to independent endpoints (`captive.apple.com/hotspot-detect.html`,
+  `connectivitycheck.gstatic.com/generate_204`, `1.1.1.1/cdn-cgi/trace`) and a DNS lookup.
+
+It reports one of:
+
+| State | Meaning |
+|---|---|
+| `online` | At least two probes pass |
+| `degraded` | Only one probe passes |
+| `captive` | A probe is redirected to a login page |
+| `offline` | No probe passes but the router answers |
+| `no_network` | The Mac has no LAN connection at all |
+
+**Automatic sharing.** When `auto_enable` is on (the default), the Mac is on a network the user marked as home, and
+the state has been `offline` for `offline_minutes` (default 5), the monitor turns sharing on and raises an alert. When
+the internet comes back, sharing stays on unless `auto_disable` is set. Automatic sharing never starts from
+`no_network`, because there's nobody to share with, and never on a network that isn't marked as home, so a laptop
+that loses its connection at a café or on a work network doesn't open its library to strangers. Turning sharing on by
+hand works on any network.
+
+**Home networks.** The app marks or unmarks the current network with `PUT /lan/network/home`, and onboarding offers it
+as a checklist item. `GET /lan` reports the current network and whether it's home. restockd identifies a network by
+its default router's MAC address and the subnet: it reads the default route and the router's ARP entry from the
+routing table (a `sysctl`, with no subprocess) and stores a hash of the two. The Wi-Fi network name would be friendlier,
+but macOS only reveals it to processes with Location permission, which a root LaunchDaemon can't ask for; the router's
+MAC address needs no permission, also works on Ethernet, and a different router on the same subnet still counts as a
+different network. If the router's ARP entry has expired but the interface, router address and subnet are unchanged,
+restockd keeps the last identification. When it can't identify the network at all, sharing doesn't turn on by itself
+and marking returns `409 network_unknown`. Sharing that turned on by itself turns off again when the Mac moves to a
+different network.
+
+## Unattended recovery
+
+The Mac must come back on its own after a power cut, with no one there to log in. The onboarding wizard's
+**server-readiness checklist** checks and, where the user agrees, applies these settings through `restock-helper`. The
+full procedure is in [server-setup.md](server-setup.md).
+
+| Setting | Why |
+|---|---|
+| FileVault off | With FileVault on, the Mac waits at the unlock screen after a restart and nothing runs |
+| `pmset autorestart 1` | Power back on after a power failure |
+| `pmset sleep 0`, `disksleep 0` | Keep serving and keep schedules on time |
+| `AutomountDisksWithoutUserLogin` | External stockpile drives mount before anyone logs in |
+| UPS for the Mac and the router | Ride through short cuts and shut down cleanly on long ones |
+| Fixed address (manual IP or a DHCP reservation) | The IP address in QR codes and bookmarks stays the same |
+| Firewall allowance for `restockd` | Lets the LAN reach the gateway with the application firewall on |
+
+`restockd` and `ollama` run before login, so a restart needs no human. On boot, `restockd` waits up to five minutes for
+the volumes in its stock list to appear, then starts whatever is available and marks the rest `offline`. Interrupted
+jobs resume from their last completed phase.
+
+Turning FileVault off means anyone with the Mac in their hands can read the disk. That is acceptable for public
+content. Personal documents belong in the Phase 2 vault, which has its own encryption.
+
+## Security and privacy
+
+**Threat model.** People on the LAN are trusted to read, not to change anything. The Mac's admin user is trusted
+completely. The internet is untrusted: everything downloaded is verified, and the catalog is signed.
+
+- **No telemetry**, no accounts and no remote access. Restock connects only to the catalog, the publishers in your stock
+  list and the connectivity probes.
+- **Catalog signing.** `catalog.json` and `regions.json` are signed with minisign (Ed25519) in CI. `restockd` refuses
+  a catalog that doesn't verify or that is older than the one it has.
+- **Download verification.** Publisher checksums where they exist, then size and format checks for everything. Runtimes
+  are pinned to a SHA-256 in the catalog.
+- **Least privilege.** `restockd` runs as `_restock`, which owns only the Restock folders. `restock-helper` runs as
+  root only for the setup actions listed above, only when the app asks over XPC, and checks the app's code signature.
+- **Admin socket.** `/Library/Application Support/Restock/run/admin.sock` is owned by `_restock` with group `admin`
+  and mode `0660`. `restockd` also checks the caller's user with `getpeereid` and accepts only members of `admin`.
+- **LAN hardening.** The LAN side is read-only. Every helper listens on loopback. Upload size limits and per-client
+  rate limits apply to Ask (20 new sessions and 10 messages a minute). The `restock_client` cookie is `HttpOnly` and
+  `SameSite=Strict`. `POST`, `PATCH` and `DELETE` requests need an `Origin` whose host matches the `Host` (or
+  `Sec-Fetch-Site: same-origin`); anything else gets `403 cross_origin`. The portal sends this Content Security
+  Policy, so a page can't load anything from the internet:
+
+  ```text
+  default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  ```
+
+  `blob:` workers and images are what MapLibre and pmtiles.js need. Responses also carry `X-Frame-Options: DENY`,
+  except `/library/content/*`, which sends neither header: the portal's reader shows kiwix-serve pages in a
+  same-origin iframe. Those pages come from ZIM files, and kiwix-serve's `--blockexternal` stops them linking out.
+  Stocked HTML, SVG and XML files under `/files/*`, and its directory listings, get a `sandbox` policy instead
+  (`sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self';
+  frame-ancestors 'none'`), so they can't run scripts on the portal's origin. Documents (`DocumentFile`) are served
+  `inline`.
+- **Vault (Phase 2).** Files are encrypted with `age` to a public key kept on the Mac, so scheduled syncs can encrypt
+  without being able to decrypt. The private key is itself encrypted with a passphrase. Unlocking needs the passphrase
+  on the Mac, and LAN access to the vault is off by default.
+- **Updates.** Sparkle updates are signed with EdDSA, and the app, daemon and helper are signed with a Developer ID,
+  notarized and built with the hardened runtime.
+
+## The offline guarantee
+
+After a successful stock, nothing Restock serves needs the internet:
+
+- Every helper binary, model, font, sprite, style and script is on the Mac.
+- The portal is embedded in `restockd` and its Content Security Policy blocks remote loads.
+- Search, places and Ask run against local indexes.
+- The DuckDB build runs only at stock time; offline queries use plain SQLite.
+
+The **readiness check** proves it. It comes in three levels, each run from the menu bar or the admin API:
+
+| Level | What it checks |
+|---|---|
+| `quick` | Every service is `running` and answers its health probe; every active stock entry's files exist with the recorded sizes |
+| `full` | Everything in `quick`, plus: every portal page and API endpoint answers through the gateway; every ZIM opens and serves its main page; every map loads a tile at three zooms; a place search and an Ask round trip work; the portal's HTML, CSS and JavaScript reference no remote URL |
+| `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that automatic sharing turned on (if enabled and on a home network), runs `full`, then asks you to reconnect |
+
+The result is a list of checks with pass, warn or fail, and a fix for each failure.
+
+## Updates and distribution
+
+- Restock ships as a signed and notarized DMG, and as a Homebrew cask (`brew install --cask restock`).
+- The daemon and helper live inside the app bundle (`Contents/MacOS/restockd`, `Contents/Library/LaunchDaemons/*.plist`)
+  and are registered with `SMAppService`, so updating the app updates them. Sparkle handles updates for DMG installs.
+  The cask sets `auto_updates true` so Homebrew defers to Sparkle.
+- After an update, the app asks `restockd` to restart. Jobs pause at a phase boundary and resume.
+- The catalog updates independently of the app, daily, from GitHub Pages.
+
+## Risks to validate in the MVP spike
+
+| Risk | Plan |
+|---|---|
+| Metal access for `ollama` started by a pre-login LaunchDaemon | Test on macOS 26. Fallback: run `ollama` as a LaunchAgent for a dedicated auto-login account, which FileVault-off already allows |
+| Binding port 80 as `_restock` | macOS lets unprivileged processes bind low ports on all interfaces; confirm for the loopback and wildcard listeners. Fallbacks: launchd socket activation, or port 8080 |
+| Overview map size by zoom | Dry runs measured 1.8 GB (z6) and 9.7 GB (z8). Confirm the styling at the overview-to-region handover |
+| Search index size | Estimated at 2.1 GB for Massachusetts with addresses. Measure the real database |
+| `restock.local` with mDNSResponder | Confirm `DNSServiceRegisterRecord` from a daemon, and name conflicts |
+| Licences under review | See [catalog.md](catalog.md#licences-and-attribution) |

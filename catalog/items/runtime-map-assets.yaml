@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: runtime-map-assets
+title: Map fonts and icons
+summary: Fonts and sprite sheets used to draw map labels and icons offline.
+category: runtime
+phase: mvp
+hidden: true
+languages:
+- zxx
+homepage: https://github.com/protomaps/basemaps-assets
+publisher: Protomaps
+source:
+  adapter: http-file
+  config:
+    url: https://github.com/protomaps/basemaps-assets/archive/028c18f713baecad011301ff7a69acc39bcc2ae7.tar.gz
+    bytes: 6379327
+    version: 028c18f
+    checksum:
+      kind: pinned
+      algorithm: sha256
+      value: 57e40e8c512bd8042d0a3a251f19d0d1c8523ad963c666c3c6643bada4dc92d0
+    unpack: tar.gz
+variants:
+- id: macos-arm64
+  title: macOS on Apple silicon
+  tier: standard
+  approx_bytes: 6379327
+default_variant: macos-arm64
+licence:
+  spdx: OFL-1.1 AND MIT
+  name: SIL Open Font License 1.1 (Noto Sans fonts) and MIT (sprites, from tangrams/icons)
+  url: https://github.com/protomaps/basemaps-assets#license
+attribution: Noto Sans fonts (SIL OFL 1.1); sprites from Protomaps basemaps-assets, derived from tangrams/icons (MIT).
+size:
+  resolver: pinned
+  accuracy: exact
+  stored_ratio: 2.5
+schedule:
+  kind: on_release
+  check_every: P1D
+serve:
+  service: maps
+  section: none
+storage:
+  dir: maps
+notes: Pinned in the catalog. A catalog update with a new URL, size and hash is what triggers an upgrade. GitHub archive tarballs
+  have been byte-stable since 2023, but if the hash ever changes, mirror the tarball as a release asset.

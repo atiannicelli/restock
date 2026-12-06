@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: overture-region
+title: Regional map (Overture)
+summary: 'Detailed maps of the region you choose from Overture Maps: roads, places, buildings and addresses at street level.'
+category: maps
+tags:
+- basemap
+- overture
+phase: mvp
+languages:
+- mul
+homepage: https://overturemaps.org/
+publisher: Overture Maps Foundation
+source:
+  adapter: overture-pmtiles
+  config:
+    release: latest
+    themes:
+    - base
+    - transportation
+    - divisions
+    - places
+    extent: region
+variants:
+- id: essential
+  title: Land, roads, borders and places
+  tier: essential
+  approx_bytes: 1200000000
+  approx_note: Massachusetts
+- id: standard
+  title: Adds buildings
+  tier: standard
+  approx_bytes: 1650000000
+  approx_note: Massachusetts
+  source:
+    themes:
+    - base
+    - transportation
+    - divisions
+    - places
+    - buildings
+- id: comprehensive
+  title: Adds addresses
+  tier: comprehensive
+  approx_bytes: 2020000000
+  approx_note: Massachusetts
+  source:
+    themes:
+    - base
+    - transportation
+    - divisions
+    - places
+    - buildings
+    - addresses
+default_variant: standard
+params:
+- name: region
+  type: region
+  title: Region
+  required: true
+  description: A country, state or province from the bundled region list, or a bounding box drawn on the map.
+licence:
+  spdx: ODbL-1.0 AND CDLA-Permissive-2.0 AND LicenseRef-Overture-Addresses
+  name: ODbL 1.0, CDLA Permissive 2.0 and per-source address licences
+  url: https://docs.overturemaps.org/attribution/
+  varies: true
+  notes: Base, transportation, divisions and buildings are ODbL (they include OpenStreetMap). Places are CDLA Permissive 2.0.
+    Addresses carry per-source licences listed at https://docs.overturemaps.org/attribution/.
+attribution: © OpenStreetMap contributors, Overture Maps Foundation, and the sources listed at docs.overturemaps.org/attribution
+size:
+  resolver: pmtiles-dry-run
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: maps
+  section: maps
+storage:
+  dir: maps
+requires:
+- runtime-map-assets
+notes: Extracts are cut with go-pmtiles over HTTP range requests, so only the region's tiles are downloaded.

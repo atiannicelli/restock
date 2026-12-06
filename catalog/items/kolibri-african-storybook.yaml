@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: kolibri-african-storybook
+title: African Storybook (Kolibri)
+summary: Picture storybooks for early readers in English and many African languages.
+category: education
+tags:
+- children
+- reading
+phase: '2'
+languages:
+- mul
+homepage: https://studio.learningequality.org/en/channels/f9d3e0e46ea25789bbed672ff6a399ed
+publisher: Learning Equality
+source:
+  adapter: kolibri-channel
+  config:
+    channel_id: f9d3e0e46ea25789bbed672ff6a399ed
+variants:
+- id: all
+  title: Whole channel
+  tier: standard
+  approx_bytes: 8670000000
+default_variant: all
+licence:
+  spdx: CC-BY-4.0
+  name: Creative Commons Attribution 4.0
+  url: https://creativecommons.org/licenses/by/4.0/
+  varies: true
+attribution: African Storybook. Packaged by Learning Equality.
+size:
+  resolver: kolibri-studio
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kolibri
+  section: learn
+storage:
+  dir: learn
+requires:
+- runtime-kolibri

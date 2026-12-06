@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: argos-translate
+title: Argos Translate language packs
+summary: Offline machine translation models between English and about 50 other languages.
+category: language
+tags:
+- translation
+phase: '2'
+languages:
+- mul
+homepage: https://www.argosopentech.com/
+publisher: Argos Open Technologies
+source:
+  adapter: http-index
+  config:
+    index_url: https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json
+    format: json
+    items_path: $[*]
+    url_field: links[0]
+    version_field: package_version
+    key_field: code
+    select: all
+    include:
+    - translate-en_es
+    - translate-es_en
+    checksum:
+      kind: none
+variants:
+- id: spanish
+  title: English and Spanish
+  tier: essential
+  approx_bytes: 372700000
+- id: major
+  title: English with Spanish, French, Chinese and Arabic
+  tier: standard
+  approx_bytes: 820400000
+  source:
+    include:
+    - translate-en_es
+    - translate-es_en
+    - translate-en_fr
+    - translate-fr_en
+    - translate-en_zh
+    - translate-zh_en
+    - translate-en_ar
+    - translate-ar_en
+- id: all
+  title: Every language pair
+  tier: comprehensive
+  approx_bytes: 9000000000
+  approx_note: About 100 packages of 60 to 290 MB.
+  source:
+    include: null
+default_variant: major
+licence:
+  spdx: (MIT OR CC0-1.0) AND CC-BY-4.0
+  name: Argos Translate (MIT or CC0) with OPUS-MT-derived models (CC BY 4.0)
+  url: https://github.com/argosopentech/argos-translate
+  varies: true
+  notes: >-
+    Cleared. The software is MIT or CC0 (https://github.com/argosopentech/argos-translate/blob/master/README.md). The
+    v1.9 packages' READMEs say their OPUS-MT models are CC BY 4.0 (https://github.com/Helsinki-NLP/Opus-MT); the older
+    en-es and en-ar v1.0 packages name only their OPUS training corpora. The bundled Stanza tokenizer is Apache 2.0.
+attribution: Argos Translate (Argos Open Technologies, LLC). Models derived from OPUS-MT by Helsinki-NLP, CC BY 4.0.
+size:
+  resolver: http-head
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: tools
+  section: tools
+storage:
+  dir: tools
+requires:
+- runtime-python
+- runtime-uv

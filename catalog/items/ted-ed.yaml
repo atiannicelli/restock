@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ted-ed
+title: TED-Ed lessons
+summary: Short animated TED-Ed video lessons on science, history, literature and more.
+category: education
+tags:
+- video
+phase: mvp
+languages:
+- mul
+homepage: https://ed.ted.com/
+publisher: TED Conferences
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: ted_mul_ted-ed
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 6380956672
+default_variant: all
+licence:
+  spdx: CC-BY-NC-ND-4.0
+  name: Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
+  url: https://creativecommons.org/licenses/by-nc-nd/4.0/
+attribution: TED-Ed, CC BY-NC-ND 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools
