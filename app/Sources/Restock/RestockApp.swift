@@ -47,7 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             daemonService: real ? LaunchDaemonService() : FakeDaemonService(status: .enabled),
             helperService: real ? LaunchDaemonService(plistName: LaunchDaemonService.helperPlistName) : FakeDaemonService(status: .enabled),
             helper: real ? XPCPrivilegedHelper() : FakePrivilegedHelper(),
-            updater: SparkleUpdater.make() ?? NoUpdater()
+            updater: SparkleUpdater.make() ?? NoUpdater(),
+            bundleProblem: real ? DaemonBundle(url: Bundle.main.bundleURL).problem : nil
         )
         super.init()
     }

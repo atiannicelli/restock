@@ -173,7 +173,9 @@ public struct OnboardingView: View {
                     case .requiresApproval:
                         Button("Open Login Items…") { model.daemon.openLoginItemsSettings() }
                     case .notRegistered, .notFound:
-                        Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
+                        if model.daemon.bundleProblem == nil {
+                            Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
+                        }
                     }
                 }
                 .padding(6)
@@ -192,8 +194,7 @@ public struct OnboardingView: View {
         switch model.daemon.status {
         case .enabled: "restockd is installed and running."
         case .requiresApproval: "Allow Restock in System Settings › General › Login Items & Extensions."
-        case .notRegistered: "restockd isn't installed yet."
-        case .notFound: "This copy of Restock is missing restockd. Reinstall Restock from the disk image."
+        case .notRegistered, .notFound: model.daemon.bundleProblem?.message ?? "restockd isn't installed yet."
         }
     }
 
@@ -392,8 +393,13 @@ public struct SettingsView: View {
                     case .requiresApproval:
                         Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
                     case .notRegistered, .notFound:
-                        Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
+                        if env.daemon.bundleProblem == nil {
+                            Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
+                        }
                     }
+                }
+                if env.daemon.status != .enabled, let problem = env.daemon.bundleProblem {
+                    Text(problem.message).foregroundStyle(.secondary)
                 }
                 if let error = env.daemon.error { Text(error).foregroundStyle(.red) }
             }
@@ -418,8 +424,7 @@ public struct SettingsView: View {
         switch env.daemon.status {
         case .enabled: env.store.connection == .connected ? "Running" : "Installed, not answering"
         case .requiresApproval: "Waiting for approval"
-        case .notRegistered: "Not installed"
-        case .notFound: "Missing from the app"
+        case .notRegistered, .notFound: env.daemon.bundleProblem == nil ? "Not installed" : "Can't install from this copy"
         }
     }
 

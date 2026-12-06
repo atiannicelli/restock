@@ -9,8 +9,56 @@ public enum DaemonStatus: Equatable, Sendable {
     case enabled
     /// Registered, but the user still has to allow it in Login Items & Extensions.
     case requiresApproval
-    /// The app bundle doesn't contain the daemon plist (for example a `swift run` build).
+    /// macOS has no record of the daemon. Recent macOS reports this for a bundled daemon that was never registered, so it
+    /// doesn't mean the files are missing; `DaemonBundle` checks that.
     case notFound
+
+    /// Not registered yet, so `register()` is the way forward.
+    public var needsRegistering: Bool { self == .notRegistered || self == .notFound }
+}
+
+/// Why this copy of the app can't install its daemons.
+public enum DaemonBundleProblem: Equatable, Sendable {
+    /// Running from a mounted disk image or a translocated copy, which would leave the daemons pointing at a path that
+    /// goes away.
+    case notInApplications(path: String)
+    /// Files the daemons need aren't in the bundle.
+    case missingFiles([String])
+
+    public var message: String {
+        switch self {
+        case .notInApplications:
+            "Restock is running from the disk image or a temporary copy, so it can't install restockd. Move Restock to Applications and open it from there."
+        case .missingFiles(let files):
+            "This copy of Restock is missing \(files.joined(separator: ", ")). Reinstall Restock from the disk image."
+        }
+    }
+}
+
+/// The files in an app bundle that the two LaunchDaemons need.
+public struct DaemonBundle: Sendable {
+    public static let requiredFiles = [
+        "Contents/Library/LaunchDaemons/\(LaunchDaemonService.plistName)",
+        "Contents/Library/LaunchDaemons/\(LaunchDaemonService.helperPlistName)",
+        "Contents/MacOS/restockd",
+        "Contents/MacOS/restock-helper",
+    ]
+
+    public let url: URL
+
+    public init(url: URL) {
+        self.url = url
+    }
+
+    public var problem: DaemonBundleProblem? {
+        let path = url.standardizedFileURL.path
+        if path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") {
+            return .notInApplications(path: path)
+        }
+        let missing = Self.requiredFiles.filter { !FileManager.default.fileExists(atPath: url.appending(path: $0).path) }
+        if !missing.isEmpty { return .missingFiles(missing.map { ($0 as NSString).lastPathComponent }) }
+        return nil
+    }
 }
 
 /// Registers one of the bundled LaunchDaemons.
@@ -108,6 +156,8 @@ public final class DaemonController {
     /// Both daemons together: enabled only when both are.
     public private(set) var status: DaemonStatus
     public private(set) var error: String?
+    /// Set when this copy of the app can't install the daemons at all.
+    public let bundleProblem: DaemonBundleProblem?
     @ObservationIgnored private let defaults: UserDefaults
     static let registeredVersionKey = "daemon.registeredVersion"
 
@@ -115,19 +165,21 @@ public final class DaemonController {
         service: any DaemonService,
         helperService: any DaemonService,
         helper: any PrivilegedHelper,
+        bundleProblem: DaemonBundleProblem? = nil,
         defaults: UserDefaults = .standard
     ) {
         self.service = service
         self.helperService = helperService
         self.helper = helper
+        self.bundleProblem = bundleProblem
         self.defaults = defaults
         self.status = Self.combine(daemon: service.status, helper: helperService.status)
     }
 
     static func combine(daemon: DaemonStatus, helper: DaemonStatus) -> DaemonStatus {
-        if daemon == .notFound || helper == .notFound { return .notFound }
         if daemon == .requiresApproval || helper == .requiresApproval { return .requiresApproval }
         if daemon == .enabled, helper == .enabled { return .enabled }
+        if daemon == .notFound || helper == .notFound { return .notFound }
         return .notRegistered
     }
 
@@ -139,8 +191,13 @@ public final class DaemonController {
     /// the user's approval first, opens Login Items and stops; calling this again after approval carries on.
     public func install(appVersion: String) async {
         error = nil
+        if let bundleProblem {
+            error = bundleProblem.message
+            refresh()
+            return
+        }
         do {
-            if helperService.status == .notRegistered { try Self.register(helperService) }
+            if helperService.status.needsRegistering { try Self.register(helperService) }
             if helperService.status == .enabled {
                 try await helper.prepareService()
                 if service.status != .enabled { try Self.register(service) }
@@ -150,7 +207,12 @@ public final class DaemonController {
             self.error = RestockStore.describe(error)
         }
         refresh()
-        if status == .requiresApproval { service.openLoginItemsSettings() }
+        if status == .requiresApproval {
+            service.openLoginItemsSettings()
+        } else if status != .enabled, error == nil {
+            let (name, stuck) = helperService.status == .enabled ? ("restockd", service.status) : ("restock-helper", helperService.status)
+            error = "macOS didn't register \(name); it still reports it as \(stuck == .notFound ? "not found" : "not registered"). Check System Settings › General › Login Items & Extensions, then try again."
+        }
     }
 
     /// macOS can report a daemon's first registration as an error while it waits for the user's approval in Login Items.
@@ -159,7 +221,7 @@ public final class DaemonController {
         do {
             try service.register()
         } catch {
-            if service.status != .requiresApproval { throw error }
+            if service.status != .requiresApproval, service.status != .enabled { throw error }
         }
     }
 
@@ -170,7 +232,7 @@ public final class DaemonController {
             do { try await Task.sleep(for: interval) } catch { return }
             refresh()
             // The helper was approved; restockd still needs registering, which may ask for approval again.
-            if status == .notRegistered, helperService.status == .enabled { await install(appVersion: appVersion) }
+            if status.needsRegistering, helperService.status == .enabled { await install(appVersion: appVersion) }
         }
     }
 
@@ -195,9 +257,9 @@ public final class DaemonController {
     /// bundled binary takes over. Also registers restock-helper for installs made before the app bundled it.
     @discardableResult
     public func reconcile(appVersion: String, store: RestockStore) async -> Bool {
-        if service.status == .enabled, helperService.status == .notRegistered {
+        if service.status == .enabled, helperService.status.needsRegistering, bundleProblem == nil {
             do {
-                try helperService.register()
+                try Self.register(helperService)
             } catch {
                 self.error = error.localizedDescription
             }

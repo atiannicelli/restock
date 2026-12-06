@@ -26,12 +26,14 @@ func daemonController(
     _ status: DaemonStatus = .enabled,
     helperStatus: DaemonStatus? = nil,
     helper: any PrivilegedHelper = FakePrivilegedHelper(),
+    bundleProblem: DaemonBundleProblem? = nil,
     defaults: UserDefaults
 ) -> DaemonController {
     DaemonController(
         service: FakeDaemonService(status: status),
         helperService: FakeDaemonService(status: helperStatus ?? status),
         helper: helper,
+        bundleProblem: bundleProblem,
         defaults: defaults
     )
 }

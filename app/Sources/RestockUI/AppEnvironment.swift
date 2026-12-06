@@ -69,12 +69,14 @@ public final class AppEnvironment {
         helperService: any DaemonService,
         helper: any PrivilegedHelper,
         updater: any AppUpdater = NoUpdater(),
+        bundleProblem: DaemonBundleProblem? = nil,
         defaults: UserDefaults = .standard,
         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
     ) {
         let store = RestockStore(api: api, helper: helper)
         let catalog = CatalogModel(store: store)
-        let daemon = DaemonController(service: daemonService, helperService: helperService, helper: helper, defaults: defaults)
+        let daemon = DaemonController(
+            service: daemonService, helperService: helperService, helper: helper, bundleProblem: bundleProblem, defaults: defaults)
         self.store = store
         self.catalog = catalog
         self.daemon = daemon
