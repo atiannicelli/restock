@@ -26,6 +26,17 @@ test('draws the stocked map from local tiles', async ({ page }) => {
   await expectAccessible(page, ['canvas.maplibregl-canvas']);
 });
 
+test('always shows the OpenStreetMap and Overture credits on the map', async ({ page }) => {
+  await page.goto('/#/maps');
+  await mapIsDrawn(page);
+  const credit = page.locator('.map-attribution summary');
+  await expect(credit).toBeVisible();
+  await expect(credit).toContainText('© OpenStreetMap contributors · © Overture Maps Foundation');
+  await credit.click();
+  await expect(page.locator('.map-attribution li')).toHaveText(['© OpenStreetMap contributors', 'Overture Maps Foundation']);
+  await expect(page.getByRole('link', { name: 'All sources and licences' })).toHaveAttribute('href', '#/sources');
+});
+
 test('finds a place by name and shows its details', async ({ page }) => {
   await page.goto('/#/maps');
   await mapIsDrawn(page);

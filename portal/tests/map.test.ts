@@ -1,6 +1,7 @@
 import { validateStyleMin, type StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
 import type { MapSource } from '../src/api/types';
+import { mapCredits } from '../src/map/credit';
 import { placeGroupExpression } from '../src/map/groups';
 import { readParams } from '../src/map/params';
 import { prepareStyle, rebaseUrl } from '../src/map/prepare';
@@ -111,6 +112,24 @@ describe('overlayFont', () => {
     expect(overlayFont({ layers })).toEqual(['Noto Sans Medium']);
     expect(overlayFont({ layers: [symbol('a', ['Noto Sans Italic']), symbol('b', ['Noto Sans Regular'])] })).toEqual([
       'Noto Sans Regular',
+    ]);
+  });
+});
+
+describe('mapCredits', () => {
+  it('names OpenStreetMap and Overture whenever a stocked map credits them', () => {
+    expect(
+      mapCredits([
+        '© OpenStreetMap contributors, Overture Maps Foundation',
+        'Overture Maps Foundation, © OpenStreetMap contributors, and the sources listed at docs.overturemaps.org/attribution',
+      ]),
+    ).toEqual(['© OpenStreetMap contributors', '© Overture Maps Foundation']);
+  });
+
+  it('keeps other credits as they are', () => {
+    expect(mapCredits(['Overture Maps Foundation', 'Terrain © Mapterhorn'])).toEqual([
+      '© Overture Maps Foundation',
+      'Terrain © Mapterhorn',
     ]);
   });
 });

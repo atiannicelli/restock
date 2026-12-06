@@ -21,6 +21,7 @@ import { AddressItem, Distance, DivisionItem, PlaceItem, divisionKind } from '..
 import { Empty, ErrorView, Loading, Unavailable, errorText } from '../components/States';
 import { formatDistance, reasonText } from '../lib/format';
 import { useAsync, useDocumentTitle, useMediaQuery } from '../lib/hooks';
+import { mapCredits } from '../map/credit';
 import { createMap, setMapStyle, type MapLibreMap } from '../map/engine';
 import { GROUPS, GROUP_ORDER } from '../map/groups';
 import { GroupIcon, ICON_PREFIX } from '../map/icons';
@@ -685,7 +686,10 @@ export default function Maps({ route }: PageProps) {
 
       {data && data.attribution.length > 0 && (
         <details class="map-attribution">
-          <summary>Map data © {data.attribution.length > 1 ? 'Overture Maps and others' : data.attribution[0]}</summary>
+          <summary>
+            <span class="map-credit">{mapCredits(data.attribution).join(' · ')}</span>
+            <span class="map-credit-more">Sources</span>
+          </summary>
           <ul>
             {data.attribution.map((line) => (
               <li key={line}>{line}</li>

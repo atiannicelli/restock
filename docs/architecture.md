@@ -404,8 +404,10 @@ Emergency groups are a small fixed set mapped from Overture's category taxonomy:
 `pharmacy`, `doctor`, `shelter`, `police`, `fire_station`, `water`, `food`, `grocery`, `fuel`, `hardware`, `lodging`
 and `community_centre`. The mapping ships with `restockd` and is applied at build time.
 
-**Attribution.** Each theme's licence and attribution (ODbL for most themes, CDLA Permissive 2.0 for places, a
-per-source licence for addresses) is shown on the map and on the Sources page.
+**Attribution.** The map always shows "© OpenStreetMap contributors" and "© Overture Maps Foundation" (and any other
+credit a stocked map carries) in a line at its edge, as ODbL requires. Tapping it lists every stocked map's full
+attribution and links to the Sources page, which has each theme's licence (ODbL for most themes, CDLA Permissive 2.0
+for places, a per-source licence for addresses).
 
 ## AI and Ask
 
