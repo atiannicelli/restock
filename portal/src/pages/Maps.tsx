@@ -25,7 +25,7 @@ import { createMap, setMapStyle, type MapLibreMap } from '../map/engine';
 import { GROUPS, GROUP_ORDER } from '../map/groups';
 import { GroupIcon, ICON_PREFIX } from '../map/icons';
 import { readParams, type MapParams } from '../map/params';
-import { FONT_BOLD } from '../map/style';
+import { overlayFont } from '../map/style';
 import { currentRoute, navigate, type Params } from '../router';
 
 const OVERLAY = 'restock-overlay';
@@ -127,7 +127,7 @@ function addOverlay(map: MapLibreMap, pins: Pin[], dark: boolean): void {
       'symbol-sort-key': ['case', ['get', 'selected'], 0, 1],
       'symbol-z-order': 'source',
       'text-field': ['get', 'name'],
-      'text-font': FONT_BOLD,
+      'text-font': overlayFont(map.getStyle()),
       'text-size': 12,
       'text-anchor': 'top',
       'text-offset': [0, 0.3],

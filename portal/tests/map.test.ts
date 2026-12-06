@@ -4,7 +4,7 @@ import type { MapSource } from '../src/api/types';
 import { placeGroupExpression } from '../src/map/groups';
 import { readParams } from '../src/map/params';
 import { prepareStyle, rebaseUrl } from '../src/map/prepare';
-import { buildStyle, textFonts } from '../src/map/style';
+import { buildStyle, overlayFont, textFonts } from '../src/map/style';
 
 function source(kind: 'overview' | 'region', themes: string[]): MapSource {
   return {
@@ -91,5 +91,26 @@ describe('readParams', () => {
     expect(p).toMatchObject({ lat: 44.47, lon: -73.21, zoom: 15, group: 'hospital', bbox: [-73.3, 44.4, -73.1, 44.6], q: 'water' });
     const bad = readParams(new URLSearchParams('lat=95&lon=10&group=pizza&bbox=1,2,3&zoom=x'));
     expect(bad).toMatchObject({ lat: null, lon: null, group: null, bbox: null, zoom: null });
+  });
+});
+
+describe('overlayFont', () => {
+  const symbol = (id: string, font: unknown) =>
+    ({ id, type: 'symbol', source: 's', layout: { 'text-field': 'x', 'text-font': font } }) as StyleSpecification['layers'][number];
+
+  it('uses the bold face of a portal-built style', () => {
+    const style = buildStyle({ overview: source('overview', ALL), regions: [], theme: 'light' });
+    expect(overlayFont(style)).toEqual(['Noto Sans Bold']);
+  });
+
+  it('falls back to the medium face when the style has no bold', () => {
+    const layers = [
+      symbol('a', ['Noto Sans Regular']),
+      symbol('b', ['match', ['get', 'k'], 'x', ['literal', ['Noto Sans Medium']], ['literal', ['Noto Sans Italic']]]),
+    ];
+    expect(overlayFont({ layers })).toEqual(['Noto Sans Medium']);
+    expect(overlayFont({ layers: [symbol('a', ['Noto Sans Italic']), symbol('b', ['Noto Sans Regular'])] })).toEqual([
+      'Noto Sans Regular',
+    ]);
   });
 });

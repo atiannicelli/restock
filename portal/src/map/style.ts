@@ -581,6 +581,20 @@ export function buildStyle(input: StyleInput): StyleSpecification {
 }
 
 /** The `text-font` names a style uses, for registering bundled font faces. */
+/**
+ * The font stack for labels the portal draws over a style: the heaviest face the style already uses, so glyph
+ * requests only ask for fonts its glyph server has.
+ */
+export function overlayFont(style: Pick<StyleSpecification, 'layers'>): string[] {
+  const names = [...textFonts(style)];
+  const pick =
+    names.find((n) => /bold|black|heavy/i.test(n)) ??
+    names.find((n) => /medium/i.test(n)) ??
+    names.find((n) => !/italic|oblique/i.test(n)) ??
+    names[0];
+  return pick ? [pick] : FONT_BOLD;
+}
+
 export function textFonts(style: Pick<StyleSpecification, 'layers'>): Set<string> {
   const names = new Set<string>();
   const add = (list: unknown[]) => {
