@@ -9,7 +9,7 @@
 #     Frameworks/Sparkle.framework
 #     Library/LaunchDaemons/io.github.atiannicelli.restock.daemon.plist
 #     Library/LaunchDaemons/io.github.atiannicelli.restock.helper.plist
-#     Resources/AppIcon.icns
+#     Resources/AppIcon.icns             from packaging/macos/AppIcon.iconset (see packaging/icon)
 #     Resources/THIRD_PARTY_NOTICES.txt  licences of the bundled software, shown in Settings > About
 #     Resources/catalog/                 catalog.json(.minisig), regions.json(.minisig)
 #
@@ -96,15 +96,7 @@ if [[ "$release" == 1 && ! -f "$contents/Resources/catalog/catalog.json.minisig"
     fail "releases must bundle a signed catalog"
 fi
 
-icon_cache="$root/build/AppIcon.icns"
-if [[ ! -f "$icon_cache" || "$root/packaging/macos/make-icon.swift" -nt "$icon_cache" ]]; then
-    iconset="$(mktemp -d)/AppIcon.iconset"
-    swift "$root/packaging/macos/make-icon.swift" "$iconset"
-    mkdir -p "$(dirname "$icon_cache")"
-    iconutil -c icns "$iconset" -o "$icon_cache"
-    rm -rf "$(dirname "$iconset")"
-fi
-cp "$icon_cache" "$contents/Resources/AppIcon.icns"
+iconutil -c icns "$root/packaging/macos/AppIcon.iconset" -o "$contents/Resources/AppIcon.icns"
 cp "$root/THIRD_PARTY_NOTICES.txt" "$contents/Resources/"
 
 plutil -lint -s "$plist" "$contents/Library/LaunchDaemons/"*.plist

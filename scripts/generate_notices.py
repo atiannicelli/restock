@@ -69,6 +69,9 @@ The region list bundled with the catalog (regions.json) is derived from the Over
 theme, which is available under the Open Database License (ODbL) 1.0 and includes OpenStreetMap data.
 (c) OpenStreetMap contributors, (c) Overture Maps Foundation. https://docs.overturemaps.org/attribution/
 
+The continents in the app icon and the portal's favicon are drawn from Natural Earth land polygons, which are in
+the public domain. Made with Natural Earth. https://www.naturalearthdata.com/
+
 Contents
 --------
 1. restockd: Go modules, vendored code and the libraries inside DuckDB
