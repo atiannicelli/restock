@@ -1,0 +1,69 @@
+import { expect, expectAccessible, isMobile, resetMock, test } from './fixtures';
+
+test.beforeEach(async ({ page }) => {
+  await resetMock(page);
+});
+
+test('streams an answer with thinking, tool calls and citations', async ({ page }) => {
+  await page.goto('/#/ask');
+  await expect(page.getByRole('heading', { level: 2, name: 'Ask the stockpile' })).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole('textbox', { name: 'Your question' }).fill('Someone is very cold and shivering. Is it hypothermia?');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page).toHaveURL(/#\/ask\?session=ses_/);
+
+  const answer = page.locator('article.message-assistant').last();
+  await expect(answer).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
+  await expect(answer.locator('details').first()).toContainText(/Thinking|Thought/);
+  await answer.getByText(/Looked things up/).click();
+  await expect(answer.getByText(/Searched the library/).first()).toBeVisible();
+  const sources = answer.getByRole('list', { name: 'Sources' });
+  await expect(sources).toBeVisible();
+  const library = sources.getByRole('link').filter({ hasText: /Hypothermia/ }).first();
+  await expect(library).toHaveAttribute('href', /#\/library\/read\?/);
+  await expect(sources.locator('a[href*="#/maps"]').first()).toBeVisible();
+
+  if (isMobile(page)) await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Conversations' }).getByRole('link').first()).toBeVisible();
+  if (isMobile(page)) {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('complementary', { name: 'Conversations' })).toBeHidden();
+  }
+
+  await library.click();
+  await expect(page).toHaveURL(/#\/library\/read\?/);
+});
+
+test('re-attaches to an answer that is still being written after a reload', async ({ page }) => {
+  await page.goto('/#/ask');
+  await page.getByRole('textbox', { name: 'Your question' }).fill('Tell me slowly how to boil water safely');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page).toHaveURL(/#\/ask\?session=ses_/);
+  const answer = page.locator('article.message-assistant').last();
+  await expect(answer).toHaveAttribute('aria-busy', 'true');
+  await expect(answer.locator('.prose')).not.toBeEmpty({ timeout: 15_000 });
+
+  await page.reload();
+  const again = page.locator('article.message-assistant').last();
+  await expect(again).toHaveAttribute('aria-busy', 'true');
+  await expect(again).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+  await expect(again.locator('.prose')).toContainText(/boil/i);
+});
+
+test('stops an answer', async ({ page }) => {
+  await page.goto('/#/ask');
+  await page.getByRole('textbox', { name: 'Your question' }).fill('Explain slowly how to purify water');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  const answer = page.locator('article.message-assistant').last();
+  await expect(answer).toHaveAttribute('aria-busy', 'true');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(answer).toHaveAttribute('aria-busy', 'false');
+  await expect(answer).toContainText(/Stopped/i);
+});
+
+test('explains when Ask is not stocked', async ({ page }) => {
+  await resetMock(page, { askAvailable: false });
+  await page.goto('/#/ask');
+  await expect(page.getByText(/not stocked|isn't available|unavailable/i).first()).toBeVisible();
+});
