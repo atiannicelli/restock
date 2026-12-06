@@ -1,0 +1,153 @@
+import Foundation
+import RestockAPI
+import RestockHelperShared
+
+/// The setup actions that need root, done by `restock-helper` over XPC.
+public protocol PrivilegedHelper: Sendable {
+    /// Creates the `_restock` account and restockd's state and log folders.
+    func prepareService() async throws
+    /// Creates `Restock/` on the volume restockd reports at `mountPoint`, owned by `_restock`.
+    func prepareVolume(mountPoint: String) async throws
+    /// Applies a readiness checklist fix.
+    func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws
+}
+
+public enum PrivilegedHelperError: LocalizedError, Equatable, Sendable {
+    /// The helper couldn't be reached, or refused the connection.
+    case unavailable(String)
+    /// The helper ran the action and it failed.
+    case failed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unavailable:
+            "Restock's setup helper isn't available. Check that Restock is allowed in System Settings › General › Login Items & Extensions, then try again."
+        case .failed(let message):
+            message
+        }
+    }
+}
+
+/// Talks to `restock-helper`, the root LaunchDaemon bundled in the app. The helper checks this app's code signature
+/// before accepting the connection, and the app checks the helper's in return.
+public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
+    public typealias ConnectionFactory = @Sendable () -> NSXPCConnection
+
+    let makeConnection: ConnectionFactory
+
+    public init(makeConnection: @escaping ConnectionFactory = XPCPrivilegedHelper.machService) {
+        self.makeConnection = makeConnection
+    }
+
+    /// The helper's Mach service, held to the helper's identifier and, in Developer ID builds, the app's own team.
+    public static let machService: ConnectionFactory = {
+        let connection = NSXPCConnection(machServiceName: HelperIdentity.machServiceName, options: .privileged)
+        connection.setCodeSigningRequirement(CodeRequirement.helper(teamID: SigningInfo.currentTeamID()))
+        return connection
+    }
+
+    public func version() async throws -> String {
+        try await call { helper, done in helper.getVersion { done(.success($0)) } }
+    }
+
+    public func prepareService() async throws {
+        try await call { helper, done in helper.prepareService { done(Self.result($0)) } }
+    }
+
+    public func prepareVolume(mountPoint: String) async throws {
+        try await call { helper, done in helper.prepareVolume(atPath: mountPoint) { done(Self.result($0)) } }
+    }
+
+    public func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {
+        guard let setting = ReadinessSetting(rawValue: action.rawValue) else {
+            throw PrivilegedHelperError.failed("Restock's setup helper can't apply \(action.rawValue).")
+        }
+        try await call { helper, done in helper.applySetting(setting.rawValue) { done(Self.result($0)) } }
+    }
+
+    static func result(_ message: String?) -> Result<Void, any Error> {
+        message.map { .failure(PrivilegedHelperError.failed($0)) } ?? .success(())
+    }
+
+    private func call<Value: Sendable>(
+        _ body: (any RestockHelperProtocol, @escaping @Sendable (Result<Value, any Error>) -> Void) -> Void
+    ) async throws -> Value {
+        let connection = makeConnection()
+        connection.remoteObjectInterface = HelperIdentity.interface()
+        connection.resume()
+        defer { connection.invalidate() }
+        return try await withCheckedThrowingContinuation { continuation in
+            let once = ResumeOnce(continuation)
+            let proxy = connection.remoteObjectProxyWithErrorHandler { error in
+                once.resume(.failure(PrivilegedHelperError.unavailable(error.localizedDescription)))
+            }
+            guard let helper = proxy as? any RestockHelperProtocol else {
+                once.resume(.failure(PrivilegedHelperError.unavailable("unexpected proxy")))
+                return
+            }
+            body(helper) { once.resume($0) }
+        }
+    }
+}
+
+/// Resumes a continuation once, whichever of the reply and the connection error comes first.
+private final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, any Error>?
+
+    init(_ continuation: CheckedContinuation<Value, any Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ result: Result<Value, any Error>) {
+        let continuation = lock.withLock {
+            defer { self.continuation = nil }
+            return self.continuation
+        }
+        continuation?.resume(with: result)
+    }
+}
+
+/// Records each call and succeeds, or fails with `failure`. For tests, the mock and screenshots.
+public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
+    public enum Call: Equatable, Sendable {
+        case prepareService
+        case prepareVolume(String)
+        case apply(String)
+    }
+
+    private let lock = NSLock()
+    private var _calls: [Call] = []
+    private var _failure: String?
+
+    public init(failure: String? = nil) {
+        _failure = failure
+    }
+
+    public var calls: [Call] { lock.withLock { _calls } }
+
+    public var failure: String? {
+        get { lock.withLock { _failure } }
+        set { lock.withLock { _failure = newValue } }
+    }
+
+    public func prepareService() async throws {
+        try record(.prepareService)
+    }
+
+    public func prepareVolume(mountPoint: String) async throws {
+        try record(.prepareVolume(mountPoint))
+    }
+
+    public func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {
+        try record(.apply(action.rawValue))
+    }
+
+    private func record(_ call: Call) throws {
+        let failure = lock.withLock {
+            _calls.append(call)
+            return _failure
+        }
+        if let failure { throw PrivilegedHelperError.failed(failure) }
+    }
+}

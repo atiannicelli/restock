@@ -1,0 +1,431 @@
+import RestockAPI
+import RestockKit
+import SwiftUI
+
+/// The menu bar window: health at a glance, what's downloading, and the sharing switch.
+public struct MenuBarContent: View {
+    var env: AppEnvironment
+    var openMain: (Screen) -> Void
+    private var store: RestockStore { env.store }
+
+    public init(env: AppEnvironment, openMain: @escaping (Screen) -> Void) {
+        self.env = env
+        self.openMain = openMain
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: store.healthSymbol).font(.title2).foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Restock").font(.headline)
+                    Text(store.healthSummary).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            if case .unreachable = store.connection {
+                Button("Open Settings…") { openMain(.status) }
+            } else {
+                if let connectivity = store.connectivity {
+                    HStack(spacing: 6) {
+                        StatusDot(color: connectivity.state == .online ? .green : .red)
+                        Text("Internet: \(Format.connectivity(connectivity.state))")
+                    }
+                    .font(.callout)
+                }
+                if let lan = store.lan {
+                    Toggle(isOn: Binding(get: { lan.sharing }, set: { on in Task { await store.setSharing(on) } })) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Share on local network")
+                            if lan.sharing, let address = ShareAddresses(lan).bonjour {
+                                Text(address).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+                if !store.runningJobs.isEmpty {
+                    Divider()
+                    ForEach(store.runningJobs.prefix(3)) { job in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(job.title).lineLimit(1)
+                                Spacer()
+                                if let fraction = job.progress.fraction { Text(Format.percent(fraction)).monospacedDigit() }
+                            }
+                            .font(.callout)
+                            ProgressView(value: job.progress.fraction ?? 0).controlSize(.small)
+                        }
+                    }
+                    if store.queuedJobs.count > 0 {
+                        Text("\(store.queuedJobs.count) more waiting").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                let alerts = store.alerts.filter { $0.severity != .info }
+                if !alerts.isEmpty {
+                    Divider()
+                    ForEach(alerts.prefix(3)) { alert in
+                        Label(alert.title, systemImage: alert.severity.symbol)
+                            .foregroundStyle(alert.severity.color)
+                            .font(.callout)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Divider()
+            HStack {
+                Button("Open Restock") { openMain(.status) }
+                    .keyboardShortcut("o")
+                Spacer()
+                Button("Quit") { NSApplication.shared.terminate(nil) }
+                    .keyboardShortcut("q")
+            }
+        }
+        .padding(14)
+        .frame(width: 320)
+    }
+}
+
+/// First run: background service, drives, the server-readiness checklist, a starter kit, and its storage plan.
+public struct OnboardingView: View {
+    @Bindable var model: OnboardingModel
+    var onFinish: () -> Void
+
+    public init(model: OnboardingModel, onFinish: @escaping () -> Void) {
+        self.model = model
+        self.onFinish = onFinish
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            steps
+            Divider()
+            VStack(spacing: 0) {
+                ScrollView {
+                    content
+                        .padding(28)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Divider()
+                footer
+            }
+        }
+        .frame(minWidth: 860, minHeight: 620)
+    }
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(OnboardingModel.Step.allCases, id: \.self) { step in
+                HStack {
+                    Image(systemName: step < model.step ? "checkmark.circle.fill" : step == model.step ? "circle.inset.filled" : "circle")
+                        .foregroundStyle(step <= model.step ? Color.accentColor : .secondary)
+                    Text(step.title).foregroundStyle(step == model.step ? .primary : .secondary)
+                }
+            }
+            Spacer()
+        }
+        .padding(20)
+        .frame(width: 200)
+        .background(.quaternary.opacity(0.3))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.step {
+        case .welcome: welcome
+        case .daemon: daemon
+        case .drives: drives
+        case .checklist: checklist
+        case .kit: kit
+        case .plan: plan
+        case .done: done
+        }
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "shippingbox.fill").font(.system(size: 48)).foregroundStyle(.tint)
+            Text("Welcome to Restock").font(.largeTitle.bold())
+            Text("Restock keeps local copies of open resources (encyclopedias, medical references, maps, books, courses and an AI model) and refreshes them on a schedule, so they keep working when the internet doesn't.")
+            Text("This Mac becomes a small server. Over the next few steps you'll let Restock run in the background, choose a drive, get the Mac ready to run unattended, and pick what to stock. You'll see exactly how much space it needs before anything downloads.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var daemon: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Background service").font(.title.bold())
+            Text("restockd does the downloading and serving. It runs at boot, before anyone logs in, so your stock stays available after a power cut.")
+            GroupBox {
+                HStack {
+                    Image(systemName: model.daemon.status == .enabled ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .foregroundStyle(model.daemon.status == .enabled ? .green : .orange)
+                    Text(daemonText)
+                    Spacer()
+                    switch model.daemon.status {
+                    case .enabled:
+                        EmptyView()
+                    case .requiresApproval:
+                        Button("Open Login Items…") { model.daemon.openLoginItemsSettings() }
+                    case .notRegistered, .notFound:
+                        Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding(6)
+            }
+            if let error = model.daemon.error { Text(error).foregroundStyle(.red) }
+            if model.daemon.status == .enabled, model.store.connection != .connected {
+                HStack { ProgressView().controlSize(.small); Text("Waiting for restockd to answer…") }
+            }
+        }
+        .task(id: model.daemon.status) {
+            if model.daemon.status == .requiresApproval { await model.finishDaemonInstall() }
+        }
+    }
+
+    private var daemonText: String {
+        switch model.daemon.status {
+        case .enabled: "restockd is installed and running."
+        case .requiresApproval: "Allow Restock in System Settings › General › Login Items & Extensions."
+        case .notRegistered: "restockd isn't installed yet."
+        case .notFound: "This copy of Restock is missing restockd. Reinstall Restock from the disk image."
+        }
+    }
+
+    private var drives: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Choose a drive").font(.title.bold())
+            Text("Restock needs a lot of space. An external APFS drive of 4 TB or more is best; the internal drive works for smaller kits. AI models stay on the internal drive because it's fastest.")
+            ForEach(model.store.volumes) { volume in
+                VolumeCard(volume: volume, usage: model.store.storage?.volumes.first { $0.volumeId == volume.id }, store: model.store)
+            }
+        }
+    }
+
+    private var checklist: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Get this Mac ready").font(.title.bold())
+                Spacer()
+                Button("Check again") { Task { await model.runChecks() } }.disabled(model.checking)
+            }
+            Text("A server should come back on its own after a power cut and keep running with no one logged in. Fix what you can now; you can come back to the rest later in Offline readiness.")
+                .foregroundStyle(.secondary)
+            if model.checking { ProgressView("Checking…") }
+            ForEach(model.checklist) { item in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: item.result.symbol).foregroundStyle(item.result.color).font(.title3)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title).font(.headline)
+                        if let detail = item.detail { Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        if case .manual(let command) = item.fix {
+                            Text(command).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
+                        }
+                        if case .automatic(_, let command?) = item.fix {
+                            Text("Or in Terminal: \(command)").font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if let fix = item.fix { fixButton(item, fix) }
+                }
+                .padding(10)
+                .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let error = model.fixError { Text(error).foregroundStyle(.orange) }
+        }
+    }
+
+    @ViewBuilder
+    private func fixButton(_ item: OnboardingModel.ChecklistItem, _ fix: OnboardingModel.ChecklistItem.Fix) -> some View {
+        let busy = model.fixing == item.id
+        switch fix {
+        case .automatic:
+            Button(busy ? "Fixing…" : "Fix") { Task { await model.applyFix(item) } }.disabled(busy)
+        case .backgroundItem:
+            Button(model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install") { Task { await model.applyFix(item) } }
+        case .confirm:
+            Button("I've done this") { Task { await model.applyFix(item) } }
+        case .manual:
+            EmptyView()
+        }
+    }
+
+    private var kit: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Pick a starter kit").font(.title.bold())
+            Text("Each kit is a set of items sized for a drive. You can add or remove items later from the catalog.")
+                .foregroundStyle(.secondary)
+            Picker("Drive", selection: $model.kitVolumeId) {
+                ForEach(model.store.volumes.filter(\.adopted)) { volume in
+                    Text("\(volume.name) · \(Format.bytes(volume.freeBytes)) free").tag(Optional(volume.id))
+                }
+            }
+            .fixedSize()
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
+                ForEach(model.catalog.kits) { kit in
+                    KitCard(
+                        kit: kit,
+                        recommended: kit.id == model.recommendedKitId,
+                        selected: kit.id == model.selectedKitId,
+                        action: { model.selectedKitId = kit.id },
+                        actionTitle: kit.id == model.selectedKitId ? "Selected" : "Choose"
+                    )
+                }
+            }
+            if model.kitNeedsRegion {
+                VStack(alignment: .leading) {
+                    Text("Maps region").font(.headline)
+                    if let region = model.region {
+                        HStack {
+                            Text(region.name)
+                            Button("Change") { model.region = nil }
+                        }
+                    } else {
+                        RegionPicker(catalog: model.catalog) { model.region = $0 }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var plan: some View {
+        if let plan = model.plan {
+            PlanSheet(model: plan) { model.back() }
+                .frame(minHeight: 520)
+        } else {
+            ProgressView("Working out the storage plan…")
+        }
+    }
+
+    private var done: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(.green)
+            Text("Restock is stocking up").font(.largeTitle.bold())
+            Text("Downloads run in the background and keep going after you close this window. Restock lives in the menu bar.")
+            Text("When the internet goes down, turn on sharing from the menu bar (or let Restock do it for you) and open restock.local on any device on your network.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            if model.step != .welcome && model.step != .done {
+                Button("Back") { model.back() }
+            }
+            Spacer()
+            switch model.step {
+            case .kit:
+                Button("Skip for now") { Task { await model.skipKit() } }
+                Button("Review storage plan") { Task { await model.next() } }
+                    .buttonStyle(.borderedProminent).disabled(!model.canContinue)
+            case .plan:
+                EmptyView()
+            case .done:
+                Button("Finish", action: onFinish).buttonStyle(.borderedProminent)
+            default:
+                Button("Continue") { Task { await model.next() } }
+                    .buttonStyle(.borderedProminent).disabled(!model.canContinue)
+            }
+        }
+        .padding(16)
+        .onChange(of: model.plan?.phase) { _, phase in
+            if phase == .applied { Task { await model.next() } }
+        }
+    }
+}
+
+/// Settings: the background service, updates, the catalog and this Mac.
+public struct SettingsView: View {
+    var env: AppEnvironment
+
+    public init(env: AppEnvironment) {
+        self.env = env
+    }
+
+    public var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") { general }
+            Tab("Catalog", systemImage: "books.vertical") { catalog }
+            Tab("Updates", systemImage: "arrow.down.app") { updates }
+        }
+        .frame(width: 520, height: 360)
+    }
+
+    private var general: some View {
+        Form {
+            Section("Background service") {
+                LabeledContent("restockd", value: daemonText)
+                if let system = env.store.system {
+                    LabeledContent("Version", value: system.version)
+                    LabeledContent("Running since", value: Format.relative(system.startedAt))
+                }
+                HStack {
+                    switch env.daemon.status {
+                    case .enabled:
+                        Button("Restart") { Task { await env.store.restartDaemon() } }
+                        Button("Uninstall…", role: .destructive) { Task { await env.daemon.uninstall() } }
+                    case .requiresApproval:
+                        Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
+                    case .notRegistered, .notFound:
+                        Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
+                    }
+                }
+                if let error = env.daemon.error { Text(error).foregroundStyle(.red) }
+            }
+            .task(id: env.daemon.status) {
+                guard env.daemon.status == .requiresApproval else { return }
+                await env.daemon.finishAfterApproval(appVersion: env.appVersion)
+                if env.daemon.status == .enabled { await env.store.refresh() }
+            }
+            Section("This Mac") {
+                if let host = env.store.system?.host {
+                    LabeledContent("Model", value: "\(host.model), \(host.chip)")
+                    LabeledContent("Memory", value: Format.bytes(host.memoryBytes))
+                    LabeledContent("Network name", value: "\(host.localHostname).local")
+                }
+                Button("Run setup again…") { env.showOnboarding = true }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var daemonText: String {
+        switch env.daemon.status {
+        case .enabled: env.store.connection == .connected ? "Running" : "Installed, not answering"
+        case .requiresApproval: "Waiting for approval"
+        case .notRegistered: "Not installed"
+        case .notFound: "Missing from the app"
+        }
+    }
+
+    private var catalog: some View {
+        Form {
+            if let info = env.store.catalogInfo {
+                LabeledContent("Version", value: info.version)
+                LabeledContent("Items", value: "\(info.itemCount) items, \(info.kitCount) kits")
+                if let last = info.lastSyncAt { LabeledContent("Last checked", value: Format.relative(last)) }
+                if let next = info.nextSyncAt { LabeledContent("Next check", value: Format.relative(next)) }
+                if let error = info.lastSyncError { Text(error.detail ?? error.title).foregroundStyle(.orange) }
+            }
+            Button("Check for catalog updates") { Task { await env.store.syncCatalog() } }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var updates: some View {
+        Form {
+            LabeledContent("Restock", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development build")
+            Toggle("Check for updates automatically", isOn: Binding(
+                get: { env.updater.automaticallyChecksForUpdates },
+                set: { env.updater.automaticallyChecksForUpdates = $0 }
+            ))
+            .disabled(!env.updater.canCheckForUpdates)
+            Button("Check for updates now") { env.updater.checkForUpdates() }
+                .disabled(!env.updater.canCheckForUpdates)
+            Text("Updates are signed and checked before they install. After an update, restockd restarts on the new version.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+    }
+}
