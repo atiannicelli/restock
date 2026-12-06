@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wikipedia-en-top
+title: 'Wikipedia: top articles (English)'
+summary: The most-read English Wikipedia articles (about 50,000). A small, useful encyclopedia for small drives.
+category: reference
+tags:
+- encyclopedia
+- wikipedia
+phase: mvp
+languages:
+- en
+homepage: https://en.wikipedia.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wikipedia_en_top
+      flavour: maxi
+variants:
+- id: mini
+  title: Introductions only
+  tier: essential
+  summary: The introduction of each article, without images.
+  approx_bytes: 296858624
+  source:
+    books:
+    - name: wikipedia_en_top
+      flavour: mini
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 2745850880
+  source:
+    books:
+    - name: wikipedia_en_top
+      flavour: nopic
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 6991082496
+default_variant: maxi
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

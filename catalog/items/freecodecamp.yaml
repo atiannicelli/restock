@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: freecodecamp
+title: freeCodeCamp curriculum
+summary: freeCodeCamp's interactive programming curriculum and challenges.
+category: computing
+tags:
+- programming
+- courses
+phase: mvp
+languages:
+- en
+homepage: https://www.freecodecamp.org/
+publisher: freeCodeCamp.org
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: freecodecamp_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 11702272
+default_variant: all
+licence:
+  spdx: BSD-3-Clause
+  name: BSD 3-Clause License
+  url: https://github.com/freeCodeCamp/freeCodeCamp/blob/main/LICENSE.md
+attribution: freeCodeCamp.org. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

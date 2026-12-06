@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: runtime-kolibri
+title: Kolibri
+summary: Learning Equality's offline learning platform, run with the bundled Python.
+category: runtime
+phase: '2'
+hidden: true
+languages:
+- zxx
+homepage: https://learningequality.org/kolibri/
+publisher: Learning Equality
+source:
+  adapter: github-release
+  config:
+    repo: learningequality/kolibri
+    assets:
+    - ^kolibri-[0-9.]+\.pex$
+    checksum:
+      kind: none
+variants:
+- id: pex
+  title: Python executable (PEX)
+  tier: standard
+  approx_bytes: 105424378
+default_variant: pex
+licence:
+  spdx: MIT
+  name: MIT License
+  url: https://opensource.org/license/mit
+attribution: Learning Equality
+size:
+  resolver: github-asset
+  accuracy: exact
+  overhead_bytes: 500000000
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kolibri
+  section: none
+storage:
+  dir: runtimes
+requires:
+- runtime-python

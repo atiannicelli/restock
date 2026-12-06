@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: phet
+title: PhET interactive simulations
+summary: Interactive maths and science simulations from the University of Colorado Boulder that run in the browser.
+category: education
+tags:
+- science
+- maths
+- simulations
+phase: mvp
+languages:
+- en
+homepage: https://phet.colorado.edu/
+publisher: University of Colorado Boulder
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: phet_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 114909184
+default_variant: all
+licence:
+  spdx: CC-BY-4.0
+  name: Creative Commons Attribution 4.0
+  url: https://creativecommons.org/licenses/by/4.0/
+attribution: PhET Interactive Simulations, University of Colorado Boulder, CC BY 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

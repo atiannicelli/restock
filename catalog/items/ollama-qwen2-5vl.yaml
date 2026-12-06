@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ollama-qwen2-5vl
+title: Qwen2.5-VL vision model
+summary: A vision-language model for reading documents, forms and photos.
+category: ai
+tags:
+- vision
+phase: '2'
+languages:
+- mul
+homepage: https://ollama.com/library/qwen2.5vl
+publisher: Alibaba Qwen team
+source:
+  adapter: ollama-registry
+  config:
+    model: qwen2.5vl
+    tag: 7b
+variants:
+- id: 7b
+  title: 7B
+  tier: standard
+  approx_bytes: 5970000000
+  ram_bytes: 8000000000
+default_variant: 7b
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://www.apache.org/licenses/LICENSE-2.0
+attribution: Alibaba Qwen team, Apache 2.0
+size:
+  resolver: ollama-manifest
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: ollama
+  section: ask
+storage:
+  dir: models
+  prefer: fast
+requires:
+- runtime-ollama
+model:
+  family: qwen2.5vl
+  capabilities:
+  - completion
+  - vision
+  roles:
+  - vision
+  context_length: 125000

@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: meshtastic-firmware
+title: Meshtastic firmware
+summary: Firmware for Meshtastic LoRa mesh radios, so you can flash or recover devices without internet access.
+category: communications
+tags:
+- lora
+- mesh
+- radio
+- firmware
+phase: '2'
+languages:
+- zxx
+homepage: https://meshtastic.org/
+publisher: Meshtastic
+source:
+  adapter: github-release
+  config:
+    repo: meshtastic/firmware
+    assets:
+    - ^firmware-(esp32|esp32s3|nrf52840)-[0-9.]+\.[0-9a-f]+\.zip$
+    - ^firmware-[0-9.]+\.[0-9a-f]+\.json$
+    include_prereleases: false
+    checksum:
+      kind: none
+variants:
+- id: common
+  title: ESP32, ESP32-S3 and nRF52840 boards
+  tier: standard
+  approx_bytes: 257270433
+- id: all
+  title: Every supported architecture
+  tier: comprehensive
+  approx_bytes: 272130381
+  source:
+    assets:
+    - ^firmware-(esp32|esp32c3|esp32c6|esp32s3|nrf52840|rp2040|rp2350|stm32)-[0-9.]+\.[0-9a-f]+\.zip$
+    - ^firmware-[0-9.]+\.[0-9a-f]+\.json$
+default_variant: common
+licence:
+  spdx: GPL-3.0-only
+  name: GNU General Public License v3.0
+  url: https://www.gnu.org/licenses/gpl-3.0.html
+source_code:
+  url: https://github.com/meshtastic/firmware/archive/refs/tags/{version}.tar.gz
+  approx_bytes: 4400000
+attribution: Meshtastic contributors, GPL 3.0.
+size:
+  resolver: github-asset
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: apps
+  section: apps
+storage:
+  dir: apps
+notes: Recent 2.8 builds are prereleases; the adapter keeps the newest stable release.

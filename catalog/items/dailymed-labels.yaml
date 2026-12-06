@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: dailymed-labels
+title: DailyMed drug labels
+summary: Every US drug label (prescribing information) from the National Library of Medicine's DailyMed, as bulk SPL files.
+category: medical
+tags:
+- drugs
+- labels
+phase: '2'
+languages:
+- en
+homepage: https://dailymed.nlm.nih.gov/
+publisher: US National Library of Medicine
+source:
+  adapter: http-index
+  config:
+    index_url: https://dailymed.nlm.nih.gov/dailymed/spl-resources-all-drug-labels.cfm
+    format: html
+    link_pattern: ^https://dailymed-data\.nlm\.nih\.gov/public-release-files/dm_spl_release_human_rx_part\d+\.zip$
+    select: all
+    version_from: last_modified
+    checksum:
+      kind: index
+      algorithm: md5
+      pattern: (?P<file>dm_spl_release_[a-z_]+part\d+\.zip)[\s\S]*?MD5 checksum:\s*(?P<hash>[0-9a-f]{32})
+variants:
+- id: rx
+  title: Prescription drugs
+  tier: essential
+  approx_bytes: 16860000000
+- id: rx-otc
+  title: Prescription and over-the-counter
+  tier: standard
+  approx_bytes: 50050000000
+  source:
+    link_pattern: ^https://dailymed-data\.nlm\.nih\.gov/public-release-files/dm_spl_release_human_(rx|otc)_part\d+\.zip$
+- id: all
+  title: All labels, including homeopathic and animal
+  tier: comprehensive
+  approx_bytes: 57280000000
+  source:
+    link_pattern: ^https://dailymed-data\.nlm\.nih\.gov/public-release-files/dm_spl_release_[a-z_]+\.zip$
+default_variant: rx
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://www.usa.gov/government-copyright
+attribution: DailyMed, US National Library of Medicine.
+size:
+  resolver: http-head
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: files
+  section: files
+storage:
+  dir: files
+notes: The page lists an MD5 per file. A searchable label viewer is a later enhancement; Phase 2 serves the files.

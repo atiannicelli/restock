@@ -1,0 +1,22 @@
+[
+  {"tag_name": "v2.6.0", "name": "Draft", "draft": true, "prerelease": false, "published_at": null,
+   "assets": [{"name": "firmware-esp32-2.6.0.abc1234.zip", "size": 10, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.6.0/firmware-esp32-2.6.0.abc1234.zip"}]},
+  {"tag_name": "v2.5.9-beta", "name": "Beta", "draft": false, "prerelease": true, "published_at": "2026-02-01T00:00:00Z",
+   "assets": [{"name": "firmware-esp32-2.5.9.def5678.zip", "size": {{size_beta}}, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.5.9-beta/firmware-esp32-2.5.9.def5678.zip"},
+              {"name": "firmware-2.5.9.def5678.json", "size": {{size_json}}, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.5.9-beta/firmware-2.5.9.def5678.json"}]},
+  {"tag_name": "v2.5.8", "name": "Incomplete", "draft": false, "prerelease": false, "published_at": "2026-01-20T00:00:00Z",
+   "assets": [{"name": "firmware-esp32-2.5.8.aaaaaaa.zip", "size": 10, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.5.8/firmware-esp32-2.5.8.aaaaaaa.zip"}]},
+  {"tag_name": "v2.5.7", "name": "Stable", "draft": false, "prerelease": false, "published_at": "2026-01-10T12:00:00Z",
+   "assets": [{"name": "firmware-esp32-2.5.7.bbbbbbb.zip", "size": {{size_zip}}, "state": "uploaded", "digest": "sha256:{{digest_zip}}",
+               "browser_download_url": "{{base}}/dl/v2.5.7/firmware-esp32-2.5.7.bbbbbbb.zip"},
+              {"name": "firmware-nrf52840-2.5.7.bbbbbbb.zip", "size": {{size_zip}}, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.5.7/firmware-nrf52840-2.5.7.bbbbbbb.zip"},
+              {"name": "firmware-rp2040-2.5.7.bbbbbbb.zip", "size": 99, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.5.7/firmware-rp2040-2.5.7.bbbbbbb.zip"},
+              {"name": "firmware-2.5.7.bbbbbbb.json", "size": {{size_json}}, "state": "uploaded",
+               "browser_download_url": "{{base}}/dl/v2.5.7/firmware-2.5.7.bbbbbbb.json"}]}
+]

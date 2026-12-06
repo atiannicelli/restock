@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: survivor-library
+title: Survivor Library
+summary: 'Thousands of scanned historical books on pre-industrial skills: farming, medicine, metalwork, power and more.'
+category: survival
+tags:
+- preparedness
+- skills
+- history
+phase: mvp
+languages:
+- en
+homepage: https://www.survivorlibrary.com/
+publisher: Survivor Library
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: survivorlibrary.com_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 220347600896
+default_variant: all
+licence:
+  spdx: LicenseRef-Survivor-Library
+  name: Public domain or expired copyright, as stated by the publisher
+  url: https://web.archive.org/web/20171204031556/http://www.survivorlibrary.com/?page_id=2599
+  notes: >-
+    Cleared on the publisher's statement that "All of the books listed are Public Domain or have expired Copyrights so
+    you are free to download and print them" (archived FAQ; the live site no longer has the page). Kiwix's request
+    records the same (https://github.com/openzim/zim-requests/issues/590). The claim isn't checked book by book, and
+    the library has withdrawn a mislabelled collection before.
+attribution: Survivor Library. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

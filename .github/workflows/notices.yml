@@ -1,0 +1,57 @@
+name: notices
+
+# THIRD_PARTY_NOTICES.txt must list every dependency Restock ships. Regenerate it with
+# `python3 scripts/generate_notices.py` after changing restockd, portal or app dependencies.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'THIRD_PARTY_NOTICES.txt'
+      - 'scripts/generate_notices.py'
+      - 'packaging/notices/**'
+      - 'restockd/go.mod'
+      - 'restockd/go.sum'
+      - 'restockd/internal/pmtiles/LICENSE'
+      - 'portal/package.json'
+      - 'portal/package-lock.json'
+      - 'app/Package.swift'
+      - 'app/Package.resolved'
+      - '.github/workflows/notices.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notices:
+    name: Third-party notices are current
+    # SwiftPM resolves the app's packages, including Sparkle's binary framework, on macOS.
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: restockd/go.mod
+          cache-dependency-path: restockd/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - name: Fetch dependencies
+        run: |
+          (cd restockd && go mod download)
+          (cd portal && npm ci --ignore-scripts)
+          (cd app && swift package resolve)
+      - run: python3 scripts/generate_notices.py --check

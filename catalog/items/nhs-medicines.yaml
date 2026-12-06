@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: nhs-medicines
+title: NHS medicines A to Z
+summary: 'Plain-English guides to common medicines from the UK National Health Service: uses, doses and side effects.'
+category: medical
+tags:
+- medicine
+- drugs
+phase: mvp
+languages:
+- en
+homepage: https://www.nhs.uk/medicines/
+publisher: NHS England
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: nhs.uk_en_medicines
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 15323136
+default_variant: all
+licence:
+  spdx: OGL-UK-3.0
+  name: Open Government Licence v3.0
+  url: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+attribution: Contains public sector information licensed under the Open Government Licence v3.0 (NHS website). Packaged by
+  Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

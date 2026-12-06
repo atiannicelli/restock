@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ollama-gpt-oss
+title: gpt-oss chat model
+summary: OpenAI's open-weight reasoning model with tool use, for Macs with 24 GB of memory or more.
+category: ai
+tags:
+- chat
+- tools
+- reasoning
+phase: mvp
+languages:
+- mul
+homepage: https://ollama.com/library/gpt-oss
+publisher: OpenAI
+source:
+  adapter: ollama-registry
+  config:
+    model: gpt-oss
+    tag: 20b
+variants:
+- id: 20b
+  title: 20B
+  tier: comprehensive
+  approx_bytes: 13790000000
+  ram_bytes: 16000000000
+default_variant: 20b
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://www.apache.org/licenses/LICENSE-2.0
+attribution: OpenAI, Apache 2.0
+size:
+  resolver: ollama-manifest
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: ollama
+  section: ask
+storage:
+  dir: models
+  prefer: fast
+requires:
+- runtime-ollama
+model:
+  family: gpt-oss
+  capabilities:
+  - completion
+  - tools
+  - thinking
+  roles:
+  - ask
+  context_length: 131072

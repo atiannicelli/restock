@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: woodworking-qa
+title: Woodworking Q&A
+summary: Questions and answers on woodworking tools, joinery and finishing.
+category: repair-diy
+tags:
+- q-and-a
+- woodworking
+phase: mvp
+languages:
+- en
+homepage: https://woodworking.stackexchange.com/
+publisher: Stack Exchange
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: woodworking.stackexchange.com_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 106657792
+default_variant: all
+licence:
+  spdx: CC-BY-SA-4.0 AND CC-BY-SA-3.0
+  name: Creative Commons Attribution-ShareAlike (4.0 for posts since May 2018, 3.0 before)
+  url: https://stackoverflow.com/help/licensing
+  varies: true
+attribution: Questions and answers from https://woodworking.stackexchange.com, by Stack Exchange contributors, CC BY-SA.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

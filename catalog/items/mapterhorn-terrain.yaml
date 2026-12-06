@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: mapterhorn-terrain
+title: Terrain and hillshading (Mapterhorn)
+summary: Elevation tiles for your region, used to draw hillshading and contours on the offline map.
+category: maps
+tags:
+- terrain
+- elevation
+phase: '2'
+languages:
+- zxx
+homepage: https://mapterhorn.com/
+publisher: Mapterhorn
+source:
+  adapter: pmtiles-extract
+  config:
+    url: https://download.mapterhorn.com/planet.pmtiles
+    extent: region
+    kind: terrain-rgb
+    max_zoom: 10
+variants:
+- id: z10
+  title: Regional detail (zoom 10, about 150 m)
+  tier: essential
+  approx_bytes: 11000000
+  approx_note: Massachusetts
+- id: z12
+  title: Local detail (zoom 12, about 40 m)
+  tier: standard
+  approx_bytes: 101000000
+  approx_note: Massachusetts
+  source:
+    max_zoom: 12
+default_variant: z12
+params:
+- name: region
+  type: region
+  title: Region
+  required: true
+  description: A country, state or province from the bundled region list, or a bounding box drawn on the map.
+licence:
+  spdx: LicenseRef-Mapterhorn
+  name: Open data from many elevation sources; see attribution list
+  url: https://mapterhorn.com/attribution
+  varies: true
+  notes: >-
+    Cleared, with credit to each source. Mapterhorn includes only sources licensed like CC BY or less restrictively and
+    says offline storage, caching and self-hosting are fine (https://mapterhorn.com/faq). Its 151 sources
+    (https://download.mapterhorn.com/attribution.json) use CC BY, CC0, US public domain and national open-government
+    licences, with no non-commercial or no-redistribution terms.
+attribution: Mapterhorn and the elevation sources listed at mapterhorn.com/attribution
+size:
+  resolver: pmtiles-dry-run
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: maps
+  section: maps
+storage:
+  dir: maps

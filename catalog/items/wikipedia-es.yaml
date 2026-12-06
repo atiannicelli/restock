@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wikipedia-es
+title: Wikipedia (Spanish)
+summary: The whole Spanish Wikipedia, from introductions only to full articles with images.
+category: reference
+tags:
+- encyclopedia
+- wikipedia
+phase: mvp
+languages:
+- es
+homepage: https://es.wikipedia.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wikipedia_es_all
+      flavour: nopic
+variants:
+- id: mini
+  title: Introductions only
+  tier: essential
+  summary: The introduction of each article, without images.
+  approx_bytes: 4114469888
+  source:
+    books:
+    - name: wikipedia_es_all
+      flavour: mini
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 13298215936
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 36516617216
+  source:
+    books:
+    - name: wikipedia_es_all
+      flavour: maxi
+default_variant: nopic
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Colaboradores de Wikipedia, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+  window:
+    start: 01:00
+    end: 06:00
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

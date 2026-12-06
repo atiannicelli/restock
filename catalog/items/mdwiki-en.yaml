@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: mdwiki-en
+title: WikiProjectMed medical encyclopedia (MDWiki)
+summary: About 2,000 core medical articles curated by WikiProjectMed for offline use, with optional videos.
+category: medical
+tags:
+- medicine
+- first-aid
+phase: mvp
+languages:
+- en
+homepage: https://mdwiki.org/
+publisher: WikiProjectMed Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: mdwiki_en_all
+      flavour: maxi
+variants:
+- id: maxi
+  title: Articles with images
+  tier: standard
+  approx_bytes: 2302838784
+- id: videos
+  title: Articles with images and videos
+  tier: comprehensive
+  approx_bytes: 10752257024
+  source:
+    books:
+    - name: mdwiki_en_all
+      flavour: ''
+default_variant: maxi
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+attribution: WikiProjectMed and Wikipedia contributors, CC BY-SA. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

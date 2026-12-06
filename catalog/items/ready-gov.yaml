@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ready-gov
+title: Ready.gov
+summary: 'FEMA''s emergency preparedness guidance: plans, kits and what to do before, during and after disasters.'
+category: survival
+tags:
+- preparedness
+- disaster
+phase: mvp
+languages:
+- en
+- es
+homepage: https://www.ready.gov/
+publisher: US Federal Emergency Management Agency
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: ready.gov_en_all
+      flavour: ''
+variants:
+- id: en
+  title: English
+  tier: standard
+  approx_bytes: 2063895552
+- id: en-es
+  title: English and Spanish
+  tier: comprehensive
+  approx_bytes: 4129895424
+  source:
+    books:
+    - name: ready.gov_en_all
+      flavour: ''
+    - name: ready.gov_es_all
+      flavour: ''
+default_variant: en
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://www.usa.gov/government-copyright
+attribution: Ready.gov, US Federal Emergency Management Agency. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

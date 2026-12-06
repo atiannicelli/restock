@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: app-organic-maps-android
+title: Organic Maps for Android
+summary: An offline maps app for Android phones, installed from the LAN.
+category: apps
+tags:
+- android
+- maps
+phase: '2'
+languages:
+- mul
+homepage: https://organicmaps.app/
+publisher: Organic Maps
+source:
+  adapter: github-release
+  config:
+    repo: organicmaps/organicmaps
+    assets:
+    - ^OrganicMaps-\d+-web-release\.apk$
+    checksum:
+      kind: sidecar
+      algorithm: sha256
+      url_suffix: .sha256sum
+      pattern: ^(?P<hash>[0-9a-f]{64})
+variants:
+- id: android
+  title: Android (APK)
+  tier: standard
+  approx_bytes: 66071726
+default_variant: android
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://www.apache.org/licenses/LICENSE-2.0
+attribution: Organic Maps contributors, Apache 2.0. Map data © OpenStreetMap contributors.
+size:
+  resolver: github-asset
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: apps
+  section: apps
+storage:
+  dir: apps
+notes: Phones still download their own map regions; Restock only serves the app.

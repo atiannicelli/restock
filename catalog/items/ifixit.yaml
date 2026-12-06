@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: ifixit
+title: iFixit repair guides
+summary: Step-by-step repair guides with photos for phones, computers, appliances, vehicles and tools.
+category: repair-diy
+tags:
+- repair
+phase: mvp
+languages:
+- en
+homepage: https://www.ifixit.com/
+publisher: iFixit
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: ifixit_en_all
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 3570696192
+default_variant: all
+licence:
+  spdx: CC-BY-NC-SA-3.0
+  name: Creative Commons Attribution-NonCommercial-ShareAlike 3.0
+  url: https://creativecommons.org/licenses/by-nc-sa/3.0/
+attribution: iFixit and its community, CC BY-NC-SA 3.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

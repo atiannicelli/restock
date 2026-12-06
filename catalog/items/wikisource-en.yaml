@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: wikisource-en
+title: Wikisource (English)
+summary: 'Public-domain and freely licensed source texts: books, laws, speeches and historical documents.'
+category: books
+tags:
+- ebooks
+- public-domain
+phase: mvp
+languages:
+- en
+homepage: https://en.wikisource.org/
+publisher: Wikimedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: wikisource_en_all
+      flavour: nopic
+variants:
+- id: nopic
+  title: Full text, no images
+  tier: standard
+  summary: Complete articles without images.
+  approx_bytes: 3905589248
+- id: maxi
+  title: Full, with images
+  tier: comprehensive
+  summary: Complete articles with images.
+  approx_bytes: 8615937024
+  source:
+    books:
+    - name: wikisource_en_all
+      flavour: maxi
+default_variant: nopic
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+  varies: true
+  notes: Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page.
+attribution: Wikisource contributors. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

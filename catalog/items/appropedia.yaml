@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: appropedia
+title: Appropedia
+summary: 'The sustainability wiki: appropriate technology, water, sanitation, energy, building and farming projects.'
+category: survival
+tags:
+- appropriate-technology
+- sustainability
+phase: mvp
+languages:
+- en
+homepage: https://www.appropedia.org/
+publisher: Appropedia Foundation
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: appropedia_en_all
+      flavour: maxi
+variants:
+- id: maxi
+  title: Full, with images
+  tier: standard
+  approx_bytes: 581642240
+default_variant: maxi
+licence:
+  spdx: CC-BY-SA-4.0
+  name: Creative Commons Attribution-ShareAlike 4.0
+  url: https://creativecommons.org/licenses/by-sa/4.0/
+attribution: Appropedia contributors, CC BY-SA 4.0. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

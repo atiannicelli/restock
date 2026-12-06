@@ -1,0 +1,95 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: devdocs
+title: DevDocs programming references
+summary: Official reference documentation for popular programming languages and tools, from DevDocs.
+category: computing
+tags:
+- programming
+- reference
+phase: mvp
+languages:
+- en
+homepage: https://devdocs.io/
+publisher: DevDocs
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: devdocs_en_python
+      flavour: ''
+    - name: devdocs_en_javascript
+      flavour: ''
+    - name: devdocs_en_bash
+      flavour: ''
+    - name: devdocs_en_git
+      flavour: ''
+    - name: devdocs_en_html
+      flavour: ''
+    - name: devdocs_en_css
+      flavour: ''
+variants:
+- id: essential
+  title: Python, JavaScript, Bash, Git, HTML and CSS
+  tier: essential
+  approx_bytes: 14034944
+- id: all
+  title: Adds Go, Rust, C/C++, Docker, Node, SQL and more
+  tier: comprehensive
+  approx_bytes: 42854400
+  source:
+    books:
+    - name: devdocs_en_python
+      flavour: ''
+    - name: devdocs_en_javascript
+      flavour: ''
+    - name: devdocs_en_bash
+      flavour: ''
+    - name: devdocs_en_git
+      flavour: ''
+    - name: devdocs_en_html
+      flavour: ''
+    - name: devdocs_en_css
+      flavour: ''
+    - name: devdocs_en_go
+      flavour: ''
+    - name: devdocs_en_docker
+      flavour: ''
+    - name: devdocs_en_c
+      flavour: ''
+    - name: devdocs_en_cpp
+      flavour: ''
+    - name: devdocs_en_rust
+      flavour: ''
+    - name: devdocs_en_node
+      flavour: ''
+    - name: devdocs_en_sqlite
+      flavour: ''
+    - name: devdocs_en_postgresql
+      flavour: ''
+    - name: devdocs_en_nginx
+      flavour: ''
+    - name: devdocs_en_markdown
+      flavour: ''
+    - name: devdocs_en_typescript
+      flavour: ''
+default_variant: essential
+licence:
+  spdx: LicenseRef-DevDocs
+  name: Varies by documentation set
+  url: https://devdocs.io/about
+  varies: true
+attribution: DevDocs and the authors of each documentation set. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools

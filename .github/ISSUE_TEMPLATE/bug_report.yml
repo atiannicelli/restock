@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in Restock doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For security problems, please use the private report link instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Choose …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: restock-version
+    attributes:
+      label: Restock version
+      description: From Settings > About in the menu bar app, or the DMG name. Say if you built it from source, with the commit.
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: macOS 26.1
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      multiple: true
+      options:
+        - Menu bar app
+        - Stocking and restocking
+        - Storage pre-flight
+        - LAN portal
+        - Sharing on the network
+        - Catalog
+        - Installing or updating
+        - Other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from /Library/Logs/Restock/ (restockd.log and the service logs). Remove anything private first.
+      render: text

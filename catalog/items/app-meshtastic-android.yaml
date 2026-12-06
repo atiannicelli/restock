@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: app-meshtastic-android
+title: Meshtastic for Android
+summary: The Meshtastic Android app, to install on phones from the LAN.
+category: apps
+tags:
+- android
+- lora
+phase: '2'
+languages:
+- mul
+homepage: https://meshtastic.org/
+publisher: Meshtastic
+source:
+  adapter: github-release
+  config:
+    repo: meshtastic/Meshtastic-Android
+    assets:
+    - ^androidApp-fdroid-universal-release\.apk$
+    checksum:
+      kind: none
+variants:
+- id: android
+  title: Android (APK)
+  tier: standard
+  approx_bytes: 41830761
+default_variant: android
+licence:
+  spdx: GPL-3.0-only
+  name: GNU General Public License v3.0
+  url: https://www.gnu.org/licenses/gpl-3.0.html
+source_code:
+  url: https://github.com/meshtastic/Meshtastic-Android/archive/refs/tags/{version}.tar.gz
+  approx_bytes: 49200000
+attribution: Meshtastic contributors, GPL 3.0.
+size:
+  resolver: github-asset
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: apps
+  section: apps
+storage:
+  dir: apps

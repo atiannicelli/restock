@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: military-medicine
+title: Military medicine manuals
+summary: US military medical manuals collected by the Federation of American Scientists, including field and emergency care.
+category: medical
+tags:
+- medicine
+- first-aid
+- trauma
+phase: mvp
+languages:
+- en
+homepage: https://irp.fas.org/doddir/milmed/
+publisher: Federation of American Scientists
+source:
+  adapter: kiwix-opds
+  config:
+    books:
+    - name: irp.fas.org_en_military-medicine
+      flavour: ''
+variants:
+- id: all
+  title: Complete
+  tier: standard
+  approx_bytes: 64986112
+default_variant: all
+licence:
+  spdx: LicenseRef-US-Government-Work
+  name: US Government work (public domain in the United States)
+  url: https://www.usa.gov/government-copyright
+attribution: US Department of Defense publications, via the Federation of American Scientists. Packaged by Kiwix.
+size:
+  resolver: kiwix-length
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1M
+serve:
+  service: kiwix
+  section: library
+storage:
+  dir: library
+requires:
+- runtime-kiwix-tools
