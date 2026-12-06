@@ -124,6 +124,37 @@ func TestReadOperations(t *testing.T) {
 	want(t, resp, 501, b)
 }
 
+func TestRegionRank(t *testing.T) {
+	alaska := catalog.RegionEntry{ID: "d-ak", Name: "Alaska"}
+	kalasin := catalog.RegionEntry{ID: "d-ka", Name: "Kalasin Province", LocalName: "จังหวัดกาฬสินธุ์"}
+	newYork := catalog.RegionEntry{ID: "d-ny", Name: "New York"}
+	bavaria := catalog.RegionEntry{ID: "d-by", Name: "Bavaria", LocalName: "Bayern"}
+	baden := catalog.RegionEntry{ID: "d-bw", Name: "Baden-Württemberg"}
+	tests := []struct {
+		e      catalog.RegionEntry
+		q      string
+		rank   int
+		wantOK bool
+	}{
+		{alaska, "alaska", 0, true},
+		{alaska, "alas", 1, true},
+		{kalasin, "alas", 0, false},
+		{kalasin, "prov", 2, true},
+		{newYork, "york", 2, true},
+		{newYork, "ew", 0, false},
+		{bavaria, "bayern", 0, true},
+		{bavaria, "bay", 1, true},
+		{bavaria, "germany", 0, false},
+		{baden, "württ", 2, true},
+		{baden, "d-bw", 0, true},
+	}
+	for _, tt := range tests {
+		if rank, ok := regionRank(tt.e, tt.q); ok != tt.wantOK || (ok && rank != tt.rank) {
+			t.Errorf("regionRank(%s, %q) = %d, %v; want %d, %v", tt.e.Name, tt.q, rank, ok, tt.rank, tt.wantOK)
+		}
+	}
+}
+
 func TestKitsSmallestFirst(t *testing.T) {
 	f := newFixture(t)
 	resp, b := f.do(t, "GET", "/catalog/kits", "")

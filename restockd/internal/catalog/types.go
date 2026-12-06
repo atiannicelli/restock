@@ -166,7 +166,7 @@ type KitEntry struct {
 	Schedule *model.Schedule `json:"schedule,omitempty"`
 }
 
-// RegionEntry is one region in regions.json.
+// RegionEntry is one region in regions.json. The admin API sends it without Geometry.
 type RegionEntry struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
@@ -174,6 +174,12 @@ type RegionEntry struct {
 	Country    string     `json:"country"`
 	ParentName *string    `json:"parent_name"`
 	BBox       [4]float64 `json:"bbox"`
+	// LocalName is the name in the region's own language, when it differs from Name.
+	LocalName  string `json:"local_name,omitempty"`
+	ParentID   string `json:"parent_id,omitempty"`
+	AdminLevel *int   `json:"admin_level,omitempty"`
+	// Geometry is a simplified GeoJSON Polygon or MultiPolygon that contains the region's land area.
+	Geometry json.RawMessage `json:"geometry,omitempty"`
 }
 
 // File is the published catalog.json.
@@ -188,10 +194,12 @@ type File struct {
 
 // RegionsFile is the published regions.json.
 type RegionsFile struct {
-	SchemaVersion int           `json:"schema_version"`
-	Version       string        `json:"version"`
-	BuiltAt       time.Time     `json:"built_at"`
-	Regions       []RegionEntry `json:"regions"`
+	SchemaVersion int       `json:"schema_version"`
+	Version       string    `json:"version"`
+	BuiltAt       time.Time `json:"built_at"`
+	// Release is the Overture release the regions were built from.
+	Release string        `json:"release,omitempty"`
+	Regions []RegionEntry `json:"regions"`
 }
 
 // VersionLayout is the catalog version format, the UTC build time.
@@ -233,6 +241,26 @@ func (s *Snapshot) Region(id string) (*RegionEntry, bool) {
 		}
 	}
 	return nil, false
+}
+
+// RegionParams returns params with the geometry from regions.json filled in when the region parameter names a listed
+// region and has no geometry of its own, so extracts are clipped to the region's shape rather than its box.
+func (s *Snapshot) RegionParams(params model.Params) model.Params {
+	r, ok := params.Region()
+	if s == nil || !ok || r.ID == "" || len(r.Geometry) > 0 {
+		return params
+	}
+	e, ok := s.Region(r.ID)
+	if !ok || len(e.Geometry) == 0 {
+		return params
+	}
+	out := make(model.Params, len(params))
+	for k, v := range params {
+		out[k] = v
+	}
+	r.Geometry = e.Geometry
+	out["region"] = r
+	return out
 }
 
 // WithCustom returns a copy of the snapshot with custom items added.

@@ -101,6 +101,9 @@ func (p *Planner) measure(ctx context.Context, it *catalog.Item, variant string,
 	if err != nil {
 		return fallback(it, variant, err)
 	}
+	if p.cfg.Catalog != nil {
+		params = p.cfg.Catalog().RegionParams(params)
+	}
 	req := core.Request{Item: it, Variant: variant, Config: cfg, Params: params, Credentials: creds}
 	env := p.cfg.Env()
 	v, err := ad.Check(ctx, env, req)

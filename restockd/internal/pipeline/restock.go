@@ -283,7 +283,8 @@ func (p *Pipeline) request(it *catalog.Item, variant string, params model.Params
 	if err != nil {
 		return core.Request{}, problem.New(422, "item_not_available", err.Error())
 	}
-	return core.Request{Item: it, Variant: variant, Config: cfg, Params: params, Credentials: p.cfg.Credentials(it.ID)}, nil
+	return core.Request{Item: it, Variant: variant, Config: cfg, Params: p.snapshot().RegionParams(params),
+		Credentials: p.cfg.Credentials(it.ID)}, nil
 }
 
 func (p *Pipeline) env(work string) *core.Env {

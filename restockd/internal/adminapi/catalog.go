@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/atiannicelli/restock/restockd/internal/api"
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
@@ -394,19 +395,8 @@ func (s *Server) regions(w http.ResponseWriter, r *http.Request) error {
 		}
 		rank := 0
 		if needle != "" {
-			name := strings.ToLower(e.Name)
-			switch {
-			case name == needle || strings.ToLower(e.ID) == needle:
-				rank = 0
-			case strings.HasPrefix(name, needle):
-				rank = 1
-			case strings.Contains(name, " "+needle) || strings.Contains(name, "-"+needle):
-				rank = 2
-			case strings.Contains(name, needle):
-				rank = 3
-			case e.ParentName != nil && strings.Contains(strings.ToLower(*e.ParentName), needle):
-				rank = 4
-			default:
+			var ok bool
+			if rank, ok = regionRank(e, needle); !ok {
 				continue
 			}
 		}
@@ -424,8 +414,41 @@ func (s *Server) regions(w http.ResponseWriter, r *http.Request) error {
 	})
 	out := make([]catalog.RegionEntry, 0, min(limit, len(hits)))
 	for i := 0; i < len(hits) && i < limit; i++ {
-		out = append(out, hits[i].e)
+		e := hits[i].e
+		e.Geometry = nil
+		out = append(out, e)
 	}
 	api.OK(w, map[string]any{"regions": out})
 	return nil
+}
+
+// regionRank matches a lower-case query against a region's English or local name: an exact name (or id) ranks 0, a
+// name prefix 1 and a word prefix inside the name 2.
+func regionRank(e catalog.RegionEntry, needle string) (int, bool) {
+	best, ok := 0, false
+	for _, n := range []string{e.Name, e.LocalName} {
+		n = strings.ToLower(n)
+		switch {
+		case n == "":
+		case n == needle:
+			return 0, true
+		case strings.HasPrefix(n, needle):
+			best, ok = 1, true
+		case !ok:
+			// The query may span words, so match it from the start of every word.
+			prev := ' '
+			for i, r := range n {
+				word := unicode.IsLetter(r) || unicode.IsNumber(r)
+				if word && !unicode.IsLetter(prev) && !unicode.IsNumber(prev) && strings.HasPrefix(n[i:], needle) {
+					best, ok = 2, true
+					break
+				}
+				prev = r
+			}
+		}
+	}
+	if strings.ToLower(e.ID) == needle {
+		return 0, true
+	}
+	return best, ok
 }

@@ -13,23 +13,26 @@ import (
 	"aead.dev/minisign"
 
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
+	"github.com/atiannicelli/restock/restockd/internal/regions"
 )
 
-// catalogCmd implements "restockd catalog build|keygen|verify", used by CI to publish the catalog and by packaging to
-// bundle it.
+// catalogCmd implements "restockd catalog build|keygen|verify|regions", used by CI to publish the catalog and by
+// packaging to bundle it.
 func catalogCmd(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: restockd catalog build|keygen|verify [flags]")
+		fmt.Fprintln(os.Stderr, "usage: restockd catalog build|keygen|verify|regions [flags]")
 		return 2
 	}
 	switch args[0] {
+	case "regions":
+		return regionsCmd(args[1:])
 	case "build":
 		fs := flag.NewFlagSet("catalog build", flag.ContinueOnError)
 		src := fs.String("src", "catalog", "repository catalog/ directory")
 		out := fs.String("out", "dist/catalog", "output directory")
 		key := fs.String("key", "", "minisign secret key file to sign with (optional)")
 		commit := fs.String("commit", "", "source commit to record")
-		regions := fs.String("regions", "", "regions.json to copy and sign (optional)")
+		regionsPath := fs.String("regions", "", "regions.json to copy and sign (optional)")
 		if fs.Parse(args[1:]) != nil {
 			return 2
 		}
@@ -51,10 +54,16 @@ func catalogCmd(args []string) int {
 			return 1
 		}
 		files := map[string][]byte{"catalog.json": b}
-		if *regions != "" {
-			rb, err := os.ReadFile(*regions)
+		if *regionsPath != "" {
+			rb, err := os.ReadFile(*regionsPath)
+			if err == nil {
+				var rf catalog.RegionsFile
+				if rf, err = catalog.ParseRegions(rb); err == nil {
+					err = regions.Validate(&rf)
+				}
+			}
 			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				fmt.Fprintf(os.Stderr, "%s: %v\n", *regionsPath, err)
 				return 1
 			}
 			files["regions.json"] = rb
