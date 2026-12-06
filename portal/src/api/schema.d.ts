@@ -360,7 +360,10 @@ export type paths = {
         /** List this browser's Ask sessions */
         get: operations["listAskSessions"];
         put?: never;
-        /** Start an Ask session */
+        /**
+         * Start an Ask session
+         * @description Each client can start 20 sessions a minute. Over that, the response is `429 rate_limited`.
+         */
         post: operations["createAskSession"];
         delete?: never;
         options?: never;
@@ -498,7 +501,8 @@ export type paths = {
          * @description Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
          *     is extracted and embedded in the background; the document is `processing` until then, and
          *     `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
-         *     and 5 files per session by default.
+         *     and 5 files per session by default. restockd reads PDF, HTML, Markdown and plain text itself and converts
+         *     DOCX and RTF to text with macOS `textutil`.
          */
         post: operations["uploadSessionDocument"];
         delete?: never;
@@ -743,9 +747,9 @@ export type components = {
          * @example 3c2b7e1a-8f4d-4b6e-9a5c-1d2e3f4a5b6c
          */
         GersId: string;
-        Category: components["schemas"]["category"];
-        Licence: components["schemas"]["licence"];
-        OvertureTheme: components["schemas"]["overtureTheme"];
+        Category: components["schemas"]["catalogCategory"];
+        Licence: components["schemas"]["catalogLicence"];
+        OvertureTheme: components["schemas"]["catalogOvertureTheme"];
         Location: {
             lat: number;
             lon: number;
@@ -757,34 +761,34 @@ export type components = {
             number,
             number
         ];
-        /** @enum {unknown} */
+        /** @enum {string} */
         SectionId: "library" | "maps" | "ask" | "files" | "learn" | "media" | "apps" | "tools" | "sources";
         /**
          * @description `not_stocked`: nothing is stocked for it. `coming_later`: a later phase. `service_down`: its service isn't
          *     running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
          *     index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
          *     `no_tools_model`: no stocked chat model supports tools.
-         * @enum {unknown}
+         * @enum {string|null}
          */
         UnavailableReason: "not_stocked" | "coming_later" | "service_down" | "volume_offline" | "no_search_index" | "no_address_index" | "no_model" | "no_tools_model" | null;
         /**
          * @description `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
          *     than twice the check interval. `unknown`: never checked, or the schedule is manual.
-         * @enum {unknown}
+         * @enum {string}
          */
         Freshness: "fresh" | "due" | "overdue" | "unknown";
         /**
          * @description `ready`: serving. `updating`: serving while a restock runs. `offline`: its volume is not mounted.
-         * @enum {unknown}
+         * @enum {string}
          */
         ServingState: "ready" | "updating" | "offline";
-        /** @enum {unknown} */
+        /** @enum {string} */
         ConnectivityState: "online" | "degraded" | "captive" | "offline" | "no_network";
-        /** @enum {unknown} */
+        /** @enum {string} */
         EmergencyGroup: "hospital" | "urgent_care" | "pharmacy" | "doctor" | "shelter" | "police" | "fire_station" | "water" | "food" | "grocery" | "fuel" | "hardware" | "lodging" | "community_centre";
         /**
          * @description Overture division subtypes. The search index keeps the ones present in the region.
-         * @enum {unknown}
+         * @enum {string}
          */
         DivisionSubtype: "country" | "dependency" | "macroregion" | "region" | "macrocounty" | "county" | "localadmin" | "locality" | "borough" | "macrohood" | "neighborhood" | "microhood";
         /** @description RFC 9457 problem details. */
@@ -844,16 +848,16 @@ export type components = {
                 enabled: boolean;
                 /**
                  * @description `auto` when sharing turned on because the internet was down.
-                 * @enum {unknown}
+                 * @enum {string|null}
                  */
                 enabled_by: "user" | "auto" | null;
                 enabled_at: components["schemas"]["NullableTimestamp"];
             };
             /** @description The latest `full` or `offline_drill` readiness run. */
             readiness: {
-                /** @enum {unknown} */
+                /** @enum {string|null} */
                 result: "passed" | "warned" | "failed" | null;
-                /** @enum {unknown} */
+                /** @enum {string|null} */
                 level: "full" | "offline_drill" | null;
                 finished_at: components["schemas"]["NullableTimestamp"];
             };
@@ -886,7 +890,7 @@ export type components = {
             path: string;
             /** @description Stock entries shown in the section. */
             item_count: number;
-            /** @enum {unknown} */
+            /** @enum {string} */
             phase: "mvp" | "2" | "3";
         };
         Book: {
@@ -902,7 +906,7 @@ export type components = {
             description: string;
             /** @description BCP 47 tag of the book's main language. */
             language: string;
-            category: components["schemas"]["category"];
+            category: components["schemas"]["catalogCategory"];
             tags?: string[];
             article_count: number;
             media_count?: number | null;
@@ -956,7 +960,7 @@ export type components = {
         LibrarySuggestion: {
             /**
              * @description `article` opens the page. `full_text` runs a library search for the text.
-             * @enum {unknown}
+             * @enum {string}
              */
             kind: "article" | "full_text";
             book_id: components["schemas"]["BookId"];
@@ -965,7 +969,7 @@ export type components = {
             /** @description The page, or for `full_text` the portal route of the search. */
             url: string;
         };
-        /** @enum {unknown} */
+        /** @enum {string} */
         SearchGroupId: "library" | "places" | "addresses" | "divisions" | "documents";
         UnifiedSearchResults: {
             q: string;
@@ -1075,7 +1079,7 @@ export type components = {
             /** @description Hillshade and elevation source (Phase 2). `null` until then. */
             terrain?: {
                 url: string;
-                /** @enum {unknown} */
+                /** @enum {string} */
                 encoding: "terrarium" | "mapbox";
                 max_zoom: number;
             } | null;
@@ -1095,7 +1099,7 @@ export type components = {
         MapSource: {
             stock_id: components["schemas"]["StockId"];
             item_id: components["schemas"]["ItemId"];
-            /** @enum {unknown} */
+            /** @enum {string} */
             kind: "overview" | "region";
             /**
              * @description The region's name, or "World" for the overview.
@@ -1107,9 +1111,9 @@ export type components = {
             max_zoom: number;
             /** @description Overture release, for example `2026-11-18.0`. */
             release: string;
-            themes: components["schemas"]["overtureTheme"][];
+            themes: components["schemas"]["catalogOvertureTheme"][];
             files: {
-                theme: components["schemas"]["overtureTheme"];
+                theme: components["schemas"]["catalogOvertureTheme"];
                 /** @example /maps/data/stk_01JDX0000000000000000000000/base.pmtiles */
                 url: string;
                 bytes: components["schemas"]["Bytes"];
@@ -1291,7 +1295,7 @@ export type components = {
             /** @description Divisions containing the point, smallest first. */
             divisions: components["schemas"]["Division"][];
         };
-        /** @enum {unknown} */
+        /** @enum {string} */
         ToolName: "search_library" | "read_article" | "search_places" | "search_my_docs";
         AskInfo: {
             available: boolean;
@@ -1320,7 +1324,7 @@ export type components = {
             uploads: {
                 /** @description True when admin `AiSettings.allow_uploads` is on and an embedding model is stocked. */
                 allowed: boolean;
-                /** @enum {unknown} */
+                /** @enum {string|null} */
                 reason: "disabled" | "no_embedding_model" | null;
                 /** @description Admin `AiSettings.upload_max_bytes`. */
                 max_bytes: components["schemas"]["Bytes"];
@@ -1349,7 +1353,7 @@ export type components = {
             /** @description Sessions are deleted after this many days without use (admin `AiSettings.session_retention_days`). */
             retention_days: number;
         };
-        /** @enum {unknown} */
+        /** @enum {string} */
         AskSessionState: "idle" | "queued" | "generating";
         AskSessionSummary: {
             id: components["schemas"]["SessionId"];
@@ -1387,12 +1391,12 @@ export type components = {
         };
         /**
          * @description User messages are always `complete`.
-         * @enum {unknown}
+         * @enum {string}
          */
         MessageState: "queued" | "generating" | "complete" | "stopped" | "failed";
         Message: {
             id: components["schemas"]["MessageId"];
-            /** @enum {unknown} */
+            /** @enum {string} */
             role: "user" | "assistant";
             /** @description Markdown. Citations appear as `[n]`, matching `citations[].n`. */
             content: string;
@@ -1417,7 +1421,7 @@ export type components = {
         Citation: {
             /** @description The number used in the answer, starting at 1. */
             n: number;
-            /** @enum {unknown} */
+            /** @enum {string} */
             kind: "library" | "place" | "address" | "document";
             title: string;
             /**
@@ -1450,7 +1454,7 @@ export type components = {
                 [key: string]: unknown;
             };
             round: number;
-            /** @enum {unknown} */
+            /** @enum {string} */
             state: "running" | "ok" | "error";
             /** @description A short description of the result, for example "5 articles". */
             summary?: string | null;
@@ -1458,7 +1462,7 @@ export type components = {
             duration_ms?: number | null;
             error?: string | null;
         };
-        /** @enum {unknown} */
+        /** @enum {string} */
         AskEventType: "queued" | "start" | "thinking" | "token" | "tool_call" | "tool_result" | "citation" | "done" | "error";
         /** @description The `data` of one server-sent event. `type` matches the event's `event:` line. */
         AskEvent: components["schemas"]["QueuedEvent"] | components["schemas"]["StartEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["CitationEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"];
@@ -1582,7 +1586,7 @@ export type components = {
             id: components["schemas"]["DocumentId"];
             /**
              * @description `library` documents come from the admin; `session` documents belong to one Ask session.
-             * @enum {unknown}
+             * @enum {string}
              */
             scope: "library" | "session";
             /** @description For session documents. */
@@ -1593,7 +1597,7 @@ export type components = {
             media_type: string;
             bytes: components["schemas"]["Bytes"];
             pages?: number | null;
-            /** @enum {unknown} */
+            /** @enum {string} */
             state: "processing" | "ready" | "failed";
             error?: string | null;
             uploaded_at: components["schemas"]["Timestamp"];
@@ -1610,7 +1614,7 @@ export type components = {
                 item_id: components["schemas"]["ItemId"];
                 /** @example OpenStax textbooks */
                 title: string;
-                category: components["schemas"]["category"];
+                category: components["schemas"]["catalogCategory"];
                 file_count: number;
                 bytes: components["schemas"]["Bytes"];
             }[];
@@ -1631,11 +1635,11 @@ export type components = {
             url: string;
             bytes: components["schemas"]["Bytes"];
             media_type: string;
-            category: components["schemas"]["category"];
+            category: components["schemas"]["catalogCategory"];
             tags?: string[];
             language?: string | null;
             /** @description The file's own licence, for items whose files carry different licences. */
-            licence?: components["schemas"]["licence"] | null;
+            licence?: components["schemas"]["catalogLicence"] | null;
             updated_at?: components["schemas"]["NullableTimestamp"];
         };
         Source: {
@@ -1643,7 +1647,7 @@ export type components = {
             item_id: components["schemas"]["ItemId"];
             title: string;
             summary?: string | null;
-            category: components["schemas"]["category"];
+            category: components["schemas"]["catalogCategory"];
             /** @description Where the item appears in the portal. `null` for runtimes. */
             section: components["schemas"]["SectionId"] | null;
             publisher: string | null;
@@ -1659,7 +1663,7 @@ export type components = {
             freshness: components["schemas"]["Freshness"];
             last_checked_at?: components["schemas"]["NullableTimestamp"];
             last_restocked_at: components["schemas"]["NullableTimestamp"];
-            licence: components["schemas"]["licence"];
+            licence: components["schemas"]["catalogLicence"];
             attribution: string;
             /** @description Where to see the item in the portal, if anywhere. */
             url?: string | null;
@@ -1679,7 +1683,7 @@ export type components = {
         MediaLibrary: {
             id: string;
             title: string;
-            /** @enum {unknown} */
+            /** @enum {string} */
             kind: "photos" | "videos" | "music" | "mixed";
             item_count: number;
             /** @example /media/web/#/list.html?parentId=0123456789abcdef */
@@ -1690,7 +1694,7 @@ export type components = {
             item_id: components["schemas"]["ItemId"];
             /** @example Organic Maps */
             title: string;
-            /** @enum {unknown} */
+            /** @enum {string} */
             platform: "android" | "ios" | "macos" | "windows" | "linux" | "firmware";
             version: string;
             filename: string;
@@ -1710,11 +1714,11 @@ export type components = {
             /** @example /tools/cyberchef/ */
             url: string;
         };
-        /** @enum {unknown} */
-        category: "reference" | "medical" | "survival" | "food-agriculture" | "repair-diy" | "education" | "books" | "computing" | "communications" | "language" | "maps" | "ai" | "media" | "apps" | "runtime";
-        /** @enum {unknown} */
-        overtureTheme: "addresses" | "base" | "buildings" | "divisions" | "places" | "transportation";
-        licence: {
+        /** @enum {string} */
+        catalogCategory: "reference" | "medical" | "survival" | "food-agriculture" | "repair-diy" | "education" | "books" | "computing" | "communications" | "language" | "maps" | "ai" | "media" | "apps" | "runtime";
+        /** @enum {string} */
+        catalogOvertureTheme: "addresses" | "base" | "buildings" | "divisions" | "places" | "transportation";
+        catalogLicence: {
             /** @description SPDX licence expression. Use LicenseRef-<name> for licences without an SPDX id. For collections whose parts carry different licences, join them with AND and set 'varies'. */
             spdx: string;
             name: string;
@@ -1923,7 +1927,7 @@ export interface operations {
                 /** @description BCP 47 language tag. */
                 lang?: components["parameters"]["Lang"];
                 /** @description Only books from catalog items in this category. */
-                category?: components["schemas"]["category"];
+                category?: components["schemas"]["catalogCategory"];
                 /** @description Only books whose title or description contains this text. */
                 q?: string;
             };
@@ -2754,7 +2758,7 @@ export interface operations {
         parameters: {
             query?: {
                 stock_id?: components["schemas"]["StockId"];
-                category?: components["schemas"]["category"];
+                category?: components["schemas"]["catalogCategory"];
                 /** @description Only files whose title or file name contains this text. */
                 q?: string;
                 limit?: components["parameters"]["Limit"];
