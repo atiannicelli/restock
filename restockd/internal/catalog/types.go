@@ -231,8 +231,11 @@ type RegionsFile struct {
 	Version       string    `json:"version"`
 	BuiltAt       time.Time `json:"built_at"`
 	// Release is the Overture release the regions were built from.
-	Release string        `json:"release,omitempty"`
-	Regions []RegionEntry `json:"regions"`
+	Release string `json:"release,omitempty"`
+	// License and Attribution are the terms of the Overture divisions data the regions come from.
+	License     string        `json:"license,omitempty"`
+	Attribution string        `json:"attribution,omitempty"`
+	Regions     []RegionEntry `json:"regions"`
 }
 
 // VersionLayout is the catalog version format, the UTC build time.

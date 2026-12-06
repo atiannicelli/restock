@@ -199,6 +199,10 @@ func TestEncodeRoundTrip(t *testing.T) {
 	if err := Encode(&buf, f); err != nil {
 		t.Fatal(err)
 	}
+	head, _, _ := strings.Cut(buf.String(), "\n")
+	if !strings.Contains(head, `"license":"ODbL-1.0","attribution":"© OpenStreetMap contributors`) {
+		t.Errorf("header has no licence or credit: %s", head)
+	}
 	if lines := strings.Count(buf.String(), "\n"); lines != len(f.Regions)+2 {
 		t.Errorf("%d lines for %d regions:\n%s", lines, len(f.Regions), buf.String())
 	}
@@ -296,8 +300,9 @@ func TestOutward(t *testing.T) {
 
 func TestValidate(t *testing.T) {
 	ok := func() *catalog.RegionsFile {
-		return &catalog.RegionsFile{SchemaVersion: 1, Version: "20261206T010203Z", Regions: []catalog.RegionEntry{
-			{ID: "a", Name: "A", Subtype: "country", Country: "AA", BBox: [4]float64{170, -10, -170, 10}}}}
+		return &catalog.RegionsFile{SchemaVersion: 1, Version: "20261206T010203Z", License: License,
+			Attribution: Attribution, Regions: []catalog.RegionEntry{
+				{ID: "a", Name: "A", Subtype: "country", Country: "AA", BBox: [4]float64{170, -10, -170, 10}}}}
 	}
 	if err := Validate(ok()); err != nil {
 		t.Fatalf("valid file: %v", err)
@@ -306,6 +311,8 @@ func TestValidate(t *testing.T) {
 		"schema":    func(f *catalog.RegionsFile) { f.SchemaVersion = 2 },
 		"version":   func(f *catalog.RegionsFile) { f.Version = "x" },
 		"empty":     func(f *catalog.RegionsFile) { f.Regions = nil },
+		"license":   func(f *catalog.RegionsFile) { f.License = "" },
+		"credit":    func(f *catalog.RegionsFile) { f.Attribution = "" },
 		"duplicate": func(f *catalog.RegionsFile) { f.Regions = append(f.Regions, f.Regions[0]) },
 		"subtype":   func(f *catalog.RegionsFile) { f.Regions[0].Subtype = "locality" },
 		"country":   func(f *catalog.RegionsFile) { f.Regions[0].Country = "aa" },

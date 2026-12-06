@@ -34,6 +34,12 @@ import (
 // SchemaVersion is the regions.json schema version.
 const SchemaVersion = 1
 
+// License and Attribution are the terms of Overture's divisions theme, which includes OpenStreetMap data.
+const (
+	License     = "ODbL-1.0"
+	Attribution = "© OpenStreetMap contributors, © Overture Maps Foundation"
+)
+
 // DefaultTolerance is the simplification tolerance in degrees, about 1 km at the equator.
 const DefaultTolerance = 0.01
 
@@ -136,7 +142,7 @@ func Build(ctx context.Context, o Options) (*catalog.RegionsFile, error) {
 	}
 	now := o.Now().UTC().Truncate(time.Second)
 	return &catalog.RegionsFile{SchemaVersion: SchemaVersion, Version: now.Format(catalog.VersionLayout), BuiltAt: now,
-		Release: release, Regions: regions}, nil
+		Release: release, License: License, Attribution: Attribution, Regions: regions}, nil
 }
 
 // fetchIndex downloads the release's STAC item index to a temporary directory.
@@ -661,6 +667,9 @@ func Validate(f *catalog.RegionsFile) error {
 	}
 	if _, err := time.Parse(catalog.VersionLayout, f.Version); err != nil {
 		return fmt.Errorf("bad version %q", f.Version)
+	}
+	if f.License == "" || f.Attribution == "" {
+		return errors.New("no license or attribution")
 	}
 	if len(f.Regions) == 0 {
 		return errors.New("no regions")

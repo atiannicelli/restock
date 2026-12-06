@@ -66,8 +66,8 @@ rest of the catalog) carry their own licences; the portal's Sources page and the
 Data
 ----
 The region list bundled with the catalog (regions.json) is derived from the Overture Maps Foundation divisions
-theme, which is available under the Open Database License (ODbL) 1.0 and includes data
-(c) OpenStreetMap contributors. https://docs.overturemaps.org/attribution/
+theme, which is available under the Open Database License (ODbL) 1.0 and includes OpenStreetMap data.
+(c) OpenStreetMap contributors, (c) Overture Maps Foundation. https://docs.overturemaps.org/attribution/
 
 Contents
 --------

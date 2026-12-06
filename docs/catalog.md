@@ -193,6 +193,8 @@ another of the state next door. Each is a separate stock entry with its own sche
   "version": "20261206T023932Z",
   "built_at": "2026-12-06T02:39:32Z",
   "release": "2026-11-18.0",
+  "license": "ODbL-1.0",
+  "attribution": "© OpenStreetMap contributors, © Overture Maps Foundation",
   "regions": [
     {"id": "c8ddabc7-...", "name": "Andorra", "subtype": "country", "country": "AD", "parent_name": null,
      "bbox": [1.4077, 42.4288, 1.7867, 42.656], "admin_level": 0},
@@ -204,6 +206,9 @@ another of the state next door. Each is a separate stock entry with its own sche
 ```
 
 - `release` (top level) is the Overture release the regions were built from. `version` is the build time.
+- `license` and `attribution` (top level) are the terms of Overture's divisions data, which includes OpenStreetMap
+  data: ODbL 1.0, credited as "© OpenStreetMap contributors, © Overture Maps Foundation". The builder always writes
+  them, and `restockd catalog build` refuses a `regions.json` without them. Readers ignore fields they don't know.
 - `subtype` is `country` or `region`. Overture dependencies (Puerto Rico, Greenland and so on) are listed as
   `country`. When a country and a dependency share a code, the country wins.
 - `country` is the ISO 3166-1 alpha-2 code. `parent_name` and `parent_id` point a region at its country.
