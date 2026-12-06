@@ -21,6 +21,10 @@ import { useAsync, useDocumentTitle, useNow } from '../lib/hooks';
 import { citationHref, renderMarkdown } from '../lib/markdown';
 import { navigate } from '../router';
 
+const NOTICE_KEY = 'restock.ask-notice';
+const DISCLAIMER =
+  'Not medical advice. Answers can be wrong, including doses and dosages. Check them against the stocked references and, when you can, a professional.';
+
 const SUGGESTIONS = [
   'How do I purify water without a filter?',
   'What are the signs of hypothermia and how do I treat it?',
@@ -583,8 +587,12 @@ export default function Ask({ route }: PageProps) {
               )}
             </div>
           </form>
+          <p class="composer-note">
+            <Icon name="alert" size={14} /> {DISCLAIMER}
+          </p>
         </div>
       </div>
+      <FirstUseNotice />
     </div>
   );
 }
@@ -647,8 +655,49 @@ function EmptyAsk({ info, onPick, disabled }: { info: AskInfo | undefined; onPic
           </button>
         ))}
       </div>
-      <p class="muted small">Answers can be wrong. In an emergency, check the sources it links to.</p>
     </div>
+  );
+}
+
+function noticeSeen(): boolean {
+  try {
+    return localStorage.getItem(NOTICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Shown the first time someone opens Ask in this browser. */
+function FirstUseNotice() {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!noticeSeen()) ref.current?.showModal();
+  }, []);
+  const accept = () => {
+    try {
+      localStorage.setItem(NOTICE_KEY, '1');
+    } catch {
+      // Private browsing: show it again next time.
+    }
+    ref.current?.close();
+  };
+  return (
+    <dialog ref={ref} class="ask-notice" aria-labelledby="ask-notice-title" onCancel={accept}>
+      <h2 id="ask-notice-title">Before you ask</h2>
+      <p>
+        <strong>This is not medical advice.</strong> The assistant is a small AI model running on the Restock Mac. It can
+        be wrong and can make things up, including doses and dosages of medicines.
+      </p>
+      <p>
+        Check anything that matters against the stocked references it links to, and ask a doctor, pharmacist or other
+        professional whenever you can. In an emergency, call for help if you can reach anyone.
+      </p>
+      <div class="ask-notice-actions">
+        <button type="button" class="button" onClick={accept}>
+          I understand
+        </button>
+      </div>
+    </dialog>
   );
 }
 

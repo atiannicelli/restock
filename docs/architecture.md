@@ -455,6 +455,11 @@ admin API accepts and stores a `vision_model`, but nothing uses it yet.
 Ollama keeps a model loaded for 30 minutes after its last use. Restock requests are queued, one generation at a time per
 model. When eight are waiting, new requests get `503` with `Retry-After`.
 
+**Not medical advice.** Small local models make things up, including medicine doses. The first time a browser opens
+Ask, the portal shows a notice that answers are not medical advice, can be wrong (including doses and dosages) and
+should be checked against the stocked references and, when possible, a professional. A short version stays under the
+question box at all times.
+
 **Sessions.** LAN users don't have accounts. The gateway gives each browser a random `restock_client` cookie, and Ask
 sessions belong to that cookie. A browser lists only its own sessions. Sessions are deleted after 30 days without use.
 

@@ -1,7 +1,30 @@
 import { expect, expectAccessible, isMobile, resetMock, test } from './fixtures';
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
   await resetMock(page);
+  if (!info.tags.includes('@first-use')) {
+    await page.addInitScript(() => localStorage.setItem('restock.ask-notice', '1'));
+  }
+});
+
+test('shows the medical notice once, then keeps a short one under the box', { tag: '@first-use' }, async ({ page }) => {
+  await page.goto('/#/ask');
+  const notice = page.getByRole('dialog', { name: 'Before you ask' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('This is not medical advice.');
+  await expect(notice).toContainText('doses and dosages');
+  await expectAccessible(page);
+  await notice.getByRole('button', { name: 'I understand' }).click();
+  await expect(notice).toBeHidden();
+
+  const note = page.locator('.composer-note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('Not medical advice. Answers can be wrong, including doses and dosages.');
+  await expect(note).toContainText('a professional');
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ask the stockpile' })).toBeVisible();
+  await expect(notice).toBeHidden();
 });
 
 test('streams an answer with thinking, tool calls and citations', async ({ page }) => {
@@ -15,6 +38,7 @@ test('streams an answer with thinking, tool calls and citations', async ({ page 
 
   const answer = page.locator('article.message-assistant').last();
   await expect(answer).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 });
+  await expect(page.locator('.composer-note')).toContainText('Not medical advice.');
   await expect(answer.locator('details').first()).toContainText(/Thinking|Thought/);
   await answer.getByText(/Looked things up/).click();
   await expect(answer.getByText(/Searched the library/).first()).toBeVisible();
