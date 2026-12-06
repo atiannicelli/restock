@@ -66,21 +66,22 @@ public final class AppEnvironment {
     public init(
         api: any APIProtocol,
         daemonService: any DaemonService,
-        helper: any PrivilegedHelper = UnavailablePrivilegedHelper(),
+        helperService: any DaemonService,
+        helper: any PrivilegedHelper,
         updater: any AppUpdater = NoUpdater(),
         defaults: UserDefaults = .standard,
         appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
     ) {
-        let store = RestockStore(api: api)
+        let store = RestockStore(api: api, helper: helper)
         let catalog = CatalogModel(store: store)
-        let daemon = DaemonController(service: daemonService, defaults: defaults)
+        let daemon = DaemonController(service: daemonService, helperService: helperService, helper: helper, defaults: defaults)
         self.store = store
         self.catalog = catalog
         self.daemon = daemon
         self.updater = updater
         self.appVersion = appVersion
         self.onboarding = OnboardingModel(
-            store: store, daemon: daemon, catalog: catalog, helper: helper, defaults: defaults, appVersion: appVersion
+            store: store, daemon: daemon, catalog: catalog, defaults: defaults, appVersion: appVersion
         )
     }
 

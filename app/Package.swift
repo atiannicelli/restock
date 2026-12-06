@@ -8,6 +8,7 @@ let package = Package(
         .executable(name: "Restock", targets: ["Restock"]),
         .executable(name: "restock-mock", targets: ["restock-mock"]),
         .executable(name: "restock-snapshots", targets: ["restock-snapshots"]),
+        .executable(name: "restock-helper", targets: ["restock-helper"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.14.0"),
@@ -34,8 +35,14 @@ let package = Package(
         // View models and app state, independent of SwiftUI views.
         .target(
             name: "RestockKit",
-            dependencies: ["RestockAPI"]
+            dependencies: ["RestockAPI", "RestockHelperShared"]
         ),
+        // The XPC protocol and code signing requirements shared by the app and restock-helper.
+        .target(name: "RestockHelperShared"),
+        // restock-helper's privileged actions and caller validation, with every system command behind a runner.
+        .target(name: "RestockHelperCore", dependencies: ["RestockHelperShared"]),
+        // The root LaunchDaemon the app calls over XPC to create _restock, adopt volumes and apply readiness settings.
+        .executableTarget(name: "restock-helper", dependencies: ["RestockHelperCore"]),
         // The SwiftUI screens, shared by the app and the screenshot tool.
         .target(
             name: "RestockUI",
@@ -71,5 +78,6 @@ let package = Package(
         ),
         .testTarget(name: "RestockAPITests", dependencies: ["RestockAPI", "RestockHTTP", "RestockMock"]),
         .testTarget(name: "RestockKitTests", dependencies: ["RestockKit", "RestockMock"]),
+        .testTarget(name: "RestockHelperTests", dependencies: ["RestockHelperCore", "RestockKit"]),
     ]
 )

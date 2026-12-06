@@ -14,6 +14,8 @@ public final class RestockStore {
     }
 
     public let api: any APIProtocol
+    /// Prepares volumes before they're adopted.
+    public let helper: any PrivilegedHelper
 
     public private(set) var connection: Connection = .connecting
     public private(set) var system: Schemas.System?
@@ -43,8 +45,9 @@ public final class RestockStore {
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var storageRefresh: Task<Void, Never>?
 
-    public init(api: any APIProtocol) {
+    public init(api: any APIProtocol, helper: any PrivilegedHelper) {
         self.api = api
+        self.helper = helper
     }
 
     // MARK: Lifecycle
@@ -410,14 +413,25 @@ public final class RestockStore {
         }
     }
 
+    /// Has restock-helper prepare the volume's `Restock/` folder if restockd says it needs it, then adopts the volume.
     public func adoptVolume(_ volume: Schemas.Volume, primary: Bool) async {
         await perform {
+            if Self.needsPreparing(volume) {
+                guard let mountPoint = volume.mountPoint else {
+                    throw PrivilegedHelperError.failed("Connect \(volume.name) and try again.")
+                }
+                try await helper.prepareVolume(mountPoint: mountPoint)
+            }
             let result = try await APIError.unwrap(
                 api.adoptVolume(path: .init(volumeId: volume.id), body: .json(.init(primary: primary)))
             ) { try $0.ok.body.json }
             upsert(&volumes, result.volume)
             for entry in result.imported { upsert(&stock, entry) }
         }
+    }
+
+    static func needsPreparing(_ volume: Schemas.Volume) -> Bool {
+        volume.prepared != true || volume.issues.contains(.notPrepared) || volume.issues.contains(.ownershipDisabled)
     }
 
     public func setPrimaryVolume(_ volume: Schemas.Volume) async {

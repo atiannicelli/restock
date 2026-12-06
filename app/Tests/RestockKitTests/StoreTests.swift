@@ -28,12 +28,44 @@ import Testing
     }
 
     @Test func unreachableDaemonIsReported() async {
-        let store = RestockStore(api: AdminAPI.client(socketPath: "/tmp/restock-missing-\(UUID().uuidString).sock"))
+        let store = RestockStore(api: AdminAPI.client(socketPath: "/tmp/restock-missing-\(UUID().uuidString).sock"), helper: FakePrivilegedHelper())
         await store.refresh()
         guard case .unreachable = store.connection else {
             Issue.record("expected unreachable, got \(store.connection)")
             return
         }
+    }
+
+    @Test func adoptingAPreparedVolumeSkipsTheHelper() async throws {
+        let helper = FakePrivilegedHelper()
+        let store = try await connectedStore(fresh: true, helper: helper)
+        let stockpile = try #require(store.volume(id: stockpileVolume))
+        #expect(!stockpile.adopted)
+        await store.adoptVolume(stockpile, primary: true)
+        #expect(store.lastError == nil)
+        #expect(store.volume(id: stockpileVolume)?.adopted == true)
+        #expect(helper.calls.isEmpty)
+    }
+
+    @Test func adoptingAVolumeThatIgnoresOwnershipAsksTheHelperFirst() async throws {
+        let helper = FakePrivilegedHelper()
+        let store = try await connectedStore(fresh: true, helper: helper)
+        var stockpile = try #require(store.volume(id: stockpileVolume))
+        stockpile.issues = [.ownershipDisabled]
+        await store.adoptVolume(stockpile, primary: true)
+        #expect(helper.calls == [.prepareVolume("/Volumes/Stockpile")])
+        #expect(store.lastError == nil)
+        #expect(store.volume(id: stockpileVolume)?.adopted == true)
+    }
+
+    @Test func aHelperFailureStopsTheAdoption() async throws {
+        let helper = FakePrivilegedHelper(failure: "/Volumes/Travel SSD is formatted as exfat. Erase it as APFS to use it for Restock.")
+        let store = try await connectedStore(fresh: true, helper: helper)
+        let travel = try #require(store.volumes.first { $0.name == "Travel SSD" })
+        await store.adoptVolume(travel, primary: false)
+        #expect(helper.calls == [.prepareVolume("/Volumes/Travel SSD")])
+        #expect(store.lastError == helper.failure)
+        #expect(store.volume(id: travel.id)?.adopted == false)
     }
 
     @Test func sharingToggleUpdatesLanState() async throws {

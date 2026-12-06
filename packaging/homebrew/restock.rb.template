@@ -19,7 +19,10 @@ cask "restock" do
 
   app "Restock.app"
 
-  uninstall launchctl: "io.github.atiannicelli.restock.daemon",
+  uninstall launchctl: [
+              "io.github.atiannicelli.restock.daemon",
+              "io.github.atiannicelli.restock.helper",
+            ],
             quit:      "io.github.atiannicelli.restock"
 
   # The stockpile on the user's drives is never removed; delete it from the drive if you want the space back.

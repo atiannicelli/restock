@@ -1,5 +1,9 @@
 #!/bin/bash
-# Signs Restock.app from the inside out: Sparkle's helpers, Sparkle, restockd, then the app.
+# Signs Restock.app from the inside out: Sparkle's helpers, Sparkle, restockd, restock-helper, then the app.
+#
+# Each bundled executable gets its own identifier. restock-helper's matters: the app only talks to a helper whose
+# signature says io.github.atiannicelli.restock.helper (and, for Developer ID builds, the app's team). The helper in
+# turn trusts the app by team, or, for ad-hoc builds, by the cdhash of the app it ships in, so the app is signed last.
 #
 #   CODESIGN_IDENTITY  "Developer ID Application: Name (TEAMID)" for releases; "-" (ad-hoc, the default) for local
 #                      builds, which run on this Mac but are rejected by Gatekeeper elsewhere.
@@ -28,6 +32,7 @@ sign "$app/Contents/Frameworks/Sparkle.framework"
 if [[ -f "$app/Contents/MacOS/restockd" ]]; then
     sign --identifier io.github.atiannicelli.restock.restockd "$app/Contents/MacOS/restockd"
 fi
+sign --identifier io.github.atiannicelli.restock.helper "$app/Contents/MacOS/restock-helper"
 sign --entitlements "$(dirname "$0")/../macos/Restock.entitlements" "$app"
 
 codesign --verify --deep --strict "$app"

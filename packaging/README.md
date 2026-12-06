@@ -48,8 +48,10 @@ Restock.app/Contents/
   Info.plist                       LSUIElement, macOS 26, Sparkle feed and key
   MacOS/Restock                    the menu-bar app
   MacOS/restockd                   the daemon, with the portal embedded
+  MacOS/restock-helper             the root helper the app calls over XPC
   Frameworks/Sparkle.framework
   Library/LaunchDaemons/io.github.atiannicelli.restock.daemon.plist
+  Library/LaunchDaemons/io.github.atiannicelli.restock.helper.plist
   Resources/AppIcon.icns
   Resources/catalog/               catalog.json and its .minisig, for first-run setup offline
 ```
@@ -58,6 +60,7 @@ Restock.app/Contents/
 |---|---|
 | `macos/Info.plist` | The app's Info.plist; the build fills in the version and Sparkle key |
 | `macos/io.github.atiannicelli.restock.daemon.plist` | The LaunchDaemon the app registers with `SMAppService.daemon(plistName:)`. It runs `Contents/MacOS/restockd` as `_restock`, restarts it if it exits and gives it 60 seconds to stop its services |
+| `macos/io.github.atiannicelli.restock.helper.plist` | `restock-helper`'s LaunchDaemon, registered the same way. It runs as root only on demand: launchd starts it when the app connects to its Mach service, and it exits after 30 seconds without a call |
 | `macos/Restock.entitlements` | Empty: the app isn't sandboxed, because it registers a daemon and talks to its socket under `/Library` |
 | `macos/make-icon.swift` | Draws the app icon |
 | `scripts/` | The build, sign, DMG, notarize, catalog and Pages steps the Makefile and CI call |
@@ -152,3 +155,77 @@ Support/Restock` and `/Library/Logs/Restock`, but never the stockpile in `<volum
 
 The LaunchDaemon runs as `_restock`, which the privileged helper creates before the daemon is registered (see
 [Process model and supervision](../docs/architecture.md#process-model-and-supervision)).
+
+## restock-helper
+
+`restock-helper` does the few setup steps that need root, and nothing else. The app registers it with `SMAppService`
+before restockd, then asks it over XPC to:
+
+- **prepare the service:** create the hidden `_restock` user and group (a free ID in 400–499, the same number for both
+  when it can), then `/Library/Application Support/Restock` and `/Library/Logs/Restock` owned by them;
+- **adopt a volume:** for `/` that's `/Users/Shared/Restock`, for `/Volumes/<name>` it's `/Volumes/<name>/Restock`. It
+  turns off "Ignore ownership on this volume", creates `Restock/staging/` owned by `_restock`, keeps `staging/` out of
+  Spotlight and Time Machine, and refuses network, read-only, non-APFS/HFS+ volumes and symbolic links;
+- **apply a readiness setting** the user agreed to in the checklist: `autorestart` (`pmset -a autorestart 1`),
+  `no_sleep` (`pmset -a sleep 0 disksleep 0 womp 1`), `automount` (`AutomountDisksWithoutUserLogin`), `ups_halt`
+  (`pmset -u haltlevel 20 haltremain 10`) and `firewall_allow` (allows the bundled restockd through the application
+  firewall).
+
+It accepts a connection only when the caller is an admin user and its code signature satisfies a requirement it then
+pins on the connection, so the OS checks every message. A Developer ID build requires `anchor apple generic`,
+identifier `io.github.atiannicelli.restock` and the helper's own team. An ad-hoc build has no team, so it requires the
+cdhash of the exact `Restock.app` it ships in, which means only that build of the app can call it. The app holds the
+helper to identifier `io.github.atiannicelli.restock.helper` (and the team, when it has one). Rejections are logged
+under the `io.github.atiannicelli.restock.helper` subsystem.
+
+### Dry run
+
+Every command it runs goes through one runner, so `--dry-run` prints exactly what it would do. Read-only queries
+(`dscl -read`, `dscl -list`) still run, and are printed as comments; nothing that changes the system runs. No root is
+needed:
+
+```sh
+H=build/Restock.app/Contents/MacOS/restock-helper
+$H --dry-run prepare-service
+$H --dry-run adopt-volume /Volumes/Stockpile
+$H --dry-run apply no_sleep            # autorestart, no_sleep, automount, ups_halt, firewall_allow
+$H --version
+```
+
+### Testing it as root
+
+The unit tests run every action and the caller check against a recording fake, and drive the real XPC service through
+an anonymous listener, but nothing in CI runs it as root. Before a release that changes the helper, test it by hand
+on a disposable Mac or VM with an APFS test drive attached, never on a Mac you rely on:
+
+1. **Build and install:** `make`, then copy `build/Restock.app` to `/Applications` (a release DMG works too).
+2. **Record what you'll change,** so you can put it back: `pmset -g custom > ~/pmset-before.txt`,
+   `defaults read /Library/Preferences/SystemConfiguration/autodiskmount > ~/automount-before.txt 2>&1`,
+   `/usr/libexec/ApplicationFirewall/socketfilterfw --listapps > ~/firewall-before.txt`.
+3. **Dry run** each action as above, and check the commands.
+4. **Run the CLI as root:** `sudo /Applications/Restock.app/Contents/MacOS/restock-helper prepare-service`, then check
+   `dscl . -read /Users/_restock` (UniqueID, PrimaryGroupID, `UserShell /usr/bin/false`, `IsHidden 1`),
+   `dscl . -read /Groups/_restock` and `ls -ld "/Library/Application Support/Restock" /Library/Logs/Restock` (both
+   `_restock _restock`, `drwxr-xr-x`). Run it again: it should change nothing and succeed.
+5. **Adopt a volume:** turn on "Ignore ownership on this volume" for the test drive in the Finder, then
+   `sudo …/restock-helper adopt-volume /Volumes/<name>`. Check that `diskutil info /Volumes/<name>` shows
+   `Owners: Enabled`, that `ls -lan /Volumes/<name>/Restock` is owned by `_restock`, that
+   `staging/.metadata_never_index` exists and that `tmutil isexcluded /Volumes/<name>/Restock/staging` says excluded.
+   Try `/tmp`, an exFAT drive and a `Restock` symlink: each should fail without changing anything.
+6. **Go through the app:** delete the account (step 9), open Restock and install the background service from
+   onboarding. Approve it in System Settings → General → Login Items & Extensions. Then check
+   `sudo launchctl print system/io.github.atiannicelli.restock.helper` (on demand, not running once idle), that
+   `_restock` exists again, and that `sudo launchctl print system/io.github.atiannicelli.restock.daemon` shows restockd
+   running as `_restock`. Adopt the test drive and apply each fix in the readiness checklist, watching
+   `log stream --predicate 'subsystem == "io.github.atiannicelli.restock.helper"' --info`; each action logs `done`.
+   About 30 seconds after the last call the helper should exit.
+7. **Check it refuses other callers:** `/Applications/Restock.app/Contents/MacOS/restock-helper --ping` connects as
+   a client that isn't Restock.app and should print "refused", with a `rejected pid` line in the log. Run it again from a
+   standard (non-admin) account. A copy of `Restock.app` built separately (a different cdhash, for ad-hoc builds)
+   should also be refused.
+8. **Remove it from the app:** Settings → Uninstall. Both jobs should disappear from `launchctl print system`.
+9. **Clean up:** `sudo dscl . -delete /Users/_restock`, `sudo dscl . -delete /Groups/_restock`,
+   `sudo rm -rf "/Library/Application Support/Restock" /Library/Logs/Restock /Users/Shared/Restock` and the test
+   drive's `Restock/`, then restore the settings from step 2 (for example `sudo pmset -a autorestart 0 sleep <n>`,
+   `sudo defaults delete /Library/Preferences/SystemConfiguration/autodiskmount AutomountDisksWithoutUserLogin`, and
+   `sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove /Applications/Restock.app/Contents/MacOS/restockd`).

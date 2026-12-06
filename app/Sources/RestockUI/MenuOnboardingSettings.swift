@@ -178,6 +178,9 @@ public struct OnboardingView: View {
                 HStack { ProgressView().controlSize(.small); Text("Waiting for restockd to answer…") }
             }
         }
+        .task(id: model.daemon.status) {
+            if model.daemon.status == .requiresApproval { await model.finishDaemonInstall() }
+        }
     }
 
     private var daemonText: String {
@@ -365,10 +368,15 @@ public struct SettingsView: View {
                     case .requiresApproval:
                         Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
                     case .notRegistered, .notFound:
-                        Button("Install") { env.daemon.install(appVersion: env.appVersion) }
+                        Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
                     }
                 }
                 if let error = env.daemon.error { Text(error).foregroundStyle(.red) }
+            }
+            .task(id: env.daemon.status) {
+                guard env.daemon.status == .requiresApproval else { return }
+                await env.daemon.finishAfterApproval(appVersion: env.appVersion)
+                if env.daemon.status == .enabled { await env.store.refresh() }
             }
             Section("This Mac") {
                 if let host = env.store.system?.host {

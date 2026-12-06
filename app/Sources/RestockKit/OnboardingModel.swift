@@ -47,7 +47,7 @@ public final class OnboardingModel {
     public let store: RestockStore
     public let daemon: DaemonController
     public let catalog: CatalogModel
-    public let helper: any PrivilegedHelper
+    public var helper: any PrivilegedHelper { daemon.helper }
     @ObservationIgnored private let defaults: UserDefaults
     let appVersion: String
 
@@ -66,14 +66,12 @@ public final class OnboardingModel {
         store: RestockStore,
         daemon: DaemonController,
         catalog: CatalogModel,
-        helper: any PrivilegedHelper = UnavailablePrivilegedHelper(),
         defaults: UserDefaults = .standard,
         appVersion: String = "0"
     ) {
         self.store = store
         self.daemon = daemon
         self.catalog = catalog
-        self.helper = helper
         self.defaults = defaults
         self.appVersion = appVersion
     }
@@ -130,7 +128,13 @@ public final class OnboardingModel {
     // MARK: Daemon
 
     public func installDaemon() async {
-        daemon.install(appVersion: appVersion)
+        await daemon.install(appVersion: appVersion)
+        if daemon.status == .enabled { await store.refresh() }
+    }
+
+    /// Waits for the user to approve Restock in Login Items, then finishes installing.
+    public func finishDaemonInstall() async {
+        await daemon.finishAfterApproval(appVersion: appVersion)
         if daemon.status == .enabled { await store.refresh() }
     }
 

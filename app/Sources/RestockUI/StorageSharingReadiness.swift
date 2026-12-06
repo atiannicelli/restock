@@ -91,7 +91,7 @@ struct VolumeCard: View {
         switch issue {
         case .unsupportedFilesystem: "\(volume.filesystem) can't hold Restock's files. Erase it as APFS in Disk Utility first."
         case .ownershipDisabled: "Ownership is ignored on this drive. Restock will turn it on when you use it."
-        case .notPrepared: "Not prepared for Restock yet."
+        case .notPrepared: "Not prepared for Restock yet. Restock will prepare it when you use it."
         case .readonly: "The drive is read-only."
         case .lowSpace: "Running low on space."
         case .slow: "This drive is slow; maps and search may be sluggish."

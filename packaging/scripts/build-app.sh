@@ -1,12 +1,14 @@
 #!/bin/bash
-# Assembles Restock.app from the SwiftPM release build, restockd, the LaunchDaemon plist and the bundled catalog:
+# Assembles Restock.app from the SwiftPM release build, restockd, the LaunchDaemon plists and the bundled catalog:
 #
 #   Restock.app/Contents/
 #     Info.plist
 #     MacOS/Restock                      menu-bar app
 #     MacOS/restockd                     daemon, run by launchd as _restock
+#     MacOS/restock-helper               root helper, started by launchd when the app calls it over XPC
 #     Frameworks/Sparkle.framework
 #     Library/LaunchDaemons/io.github.atiannicelli.restock.daemon.plist
+#     Library/LaunchDaemons/io.github.atiannicelli.restock.helper.plist
 #     Resources/AppIcon.icns
 #     Resources/catalog/                 catalog.json(.minisig), regions.json(.minisig)
 #
@@ -37,6 +39,8 @@ fail() { echo "build-app: $*" >&2; exit 1; }
 warn() { echo "build-app: warning: $*" >&2; }
 
 [[ -x "$bin_dir/Restock" ]] || fail "$bin_dir/Restock not found; run: cd app && swift build -c release --arch arm64 --product Restock"
+[[ -x "$bin_dir/restock-helper" ]] ||
+    fail "$bin_dir/restock-helper not found; run: cd app && swift build -c release --arch arm64 --product restock-helper"
 [[ -d "$bin_dir/Sparkle.framework" ]] || fail "$bin_dir/Sparkle.framework not found"
 if [[ -z "${SPARKLE_PUBLIC_KEY:-}" ]]; then
     [[ "$release" == 1 ]] && fail "SPARKLE_PUBLIC_KEY is required for a release"
@@ -53,6 +57,7 @@ cp "$root/packaging/macos/Info.plist" "$plist"
 printf 'APPL????' > "$contents/PkgInfo"
 
 ditto "$bin_dir/Restock" "$contents/MacOS/Restock"
+ditto "$bin_dir/restock-helper" "$contents/MacOS/restock-helper"
 ditto "$bin_dir/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
 # The headers and module map are for building against Sparkle, not for running it.
 rm -rf "$contents/Frameworks/Sparkle.framework/Versions/B/"{Headers,PrivateHeaders,Modules} \
@@ -66,7 +71,8 @@ elif [[ "$release" == 1 ]]; then
 else
     warn "$restockd_bin not found; the bundle has no daemon (build restockd first with: make restockd)"
 fi
-cp "$root/packaging/macos/io.github.atiannicelli.restock.daemon.plist" "$contents/Library/LaunchDaemons/"
+cp "$root/packaging/macos/io.github.atiannicelli.restock.daemon.plist" \
+    "$root/packaging/macos/io.github.atiannicelli.restock.helper.plist" "$contents/Library/LaunchDaemons/"
 
 if [[ -f "$catalog_dir/catalog.json" ]]; then
     mkdir -p "$contents/Resources/catalog"

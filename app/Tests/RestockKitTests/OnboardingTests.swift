@@ -11,7 +11,7 @@ import Testing
         let defaults = scratchDefaults(name)
         return OnboardingModel(
             store: store,
-            daemon: DaemonController(service: FakeDaemonService(status: status), defaults: defaults),
+            daemon: daemonController(status, defaults: defaults),
             catalog: CatalogModel(store: store),
             defaults: defaults
         )
@@ -92,19 +92,115 @@ import Testing
 
 @MainActor
 @Suite struct DaemonTests {
-    @Test func installRecordsVersionAndOpensSettingsWhenApprovalNeeded() async {
+    @Test func installPreparesTheServiceAccountBeforeRegisteringRestockd() async {
         let service = FakeDaemonService(status: .notRegistered)
-        service.statusAfterRegister = .requiresApproval
-        let controller = DaemonController(service: service, defaults: scratchDefaults())
-        controller.install(appVersion: "1.0")
+        let helperService = FakeDaemonService(status: .notRegistered)
+        let helper = FakePrivilegedHelper()
+        let defaults = scratchDefaults()
+        let controller = DaemonController(service: service, helperService: helperService, helper: helper, defaults: defaults)
+        #expect(controller.status == .notRegistered)
+        await controller.install(appVersion: "1.0")
+        #expect(helperService.registerCount == 1)
+        #expect(helper.calls == [.prepareService])
+        #expect(service.registerCount == 1)
+        #expect(controller.status == .enabled)
+        #expect(controller.error == nil)
+        #expect(defaults.string(forKey: "daemon.registeredVersion") == "1.0")
+    }
+
+    @Test func installStopsWhenTheHelperFails() async {
+        let service = FakeDaemonService(status: .notRegistered)
+        let helper = FakePrivilegedHelper(failure: "dscl failed")
+        let controller = DaemonController(
+            service: service, helperService: FakeDaemonService(status: .enabled), helper: helper, defaults: scratchDefaults())
+        await controller.install(appVersion: "1.0")
+        #expect(service.registerCount == 0)
+        #expect(controller.status == .notRegistered)
+        #expect(controller.error == "dscl failed")
+    }
+
+    @Test func installWaitsForHelperApprovalThenCarriesOn() async {
+        let service = FakeDaemonService(status: .notRegistered)
+        let helperService = FakeDaemonService(status: .notRegistered)
+        helperService.statusAfterRegister = .requiresApproval
+        let helper = FakePrivilegedHelper()
+        let controller = DaemonController(service: service, helperService: helperService, helper: helper, defaults: scratchDefaults())
+        await controller.install(appVersion: "1.0")
         #expect(controller.status == .requiresApproval)
         #expect(service.openedSettings)
+        #expect(helper.calls.isEmpty)
+        #expect(service.registerCount == 0)
+
+        // The user approves in Login Items, then installs again.
+        helperService.statusAfterRegister = .enabled
+        try? helperService.register()
+        await controller.install(appVersion: "1.0")
+        #expect(helper.calls == [.prepareService])
+        #expect(controller.status == .enabled)
+    }
+
+    @Test func theApprovalErrorFromRegisterIsNotAFailure() async {
+        let service = FakeDaemonService(status: .notRegistered)
+        let helperService = FakeDaemonService(status: .notRegistered)
+        helperService.statusAfterRegister = .requiresApproval
+        helperService.registerThrows = true
+        let controller = DaemonController(service: service, helperService: helperService, helper: FakePrivilegedHelper(), defaults: scratchDefaults())
+        await controller.install(appVersion: "1.0")
+        #expect(controller.error == nil)
+        #expect(controller.status == .requiresApproval)
+        #expect(service.openedSettings)
+
+        helperService.statusAfterRegister = .notRegistered
+        helperService.status = .notRegistered
+        await controller.install(appVersion: "1.0")
+        #expect(controller.error != nil)
+    }
+
+    @Test func installCarriesOnByItselfOnceTheHelperIsApproved() async {
+        let service = FakeDaemonService(status: .notRegistered)
+        let helperService = FakeDaemonService(status: .notRegistered)
+        helperService.statusAfterRegister = .requiresApproval
+        let helper = FakePrivilegedHelper()
+        let controller = DaemonController(service: service, helperService: helperService, helper: helper, defaults: scratchDefaults())
+        await controller.install(appVersion: "1.0")
+        let waiting = Task { await controller.finishAfterApproval(appVersion: "1.0", every: .milliseconds(5)) }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(helper.calls.isEmpty)
+
+        helperService.status = .enabled
+        await waiting.value
+        #expect(helper.calls == [.prepareService])
+        #expect(service.registerCount == 1)
+        #expect(controller.status == .enabled)
+    }
+
+    @Test func installOpensSettingsWhenRestockdNeedsApproval() async {
+        let service = FakeDaemonService(status: .notRegistered)
+        service.statusAfterRegister = .requiresApproval
+        let controller = DaemonController(
+            service: service, helperService: FakeDaemonService(status: .enabled), helper: FakePrivilegedHelper(),
+            defaults: scratchDefaults())
+        await controller.install(appVersion: "1.0")
+        #expect(controller.status == .requiresApproval)
+        #expect(service.openedSettings)
+    }
+
+    @Test func reconcileRegistersTheHelperForOlderInstalls() async throws {
+        let store = try await connectedStore()
+        let helperService = FakeDaemonService(status: .notRegistered)
+        let controller = DaemonController(
+            service: FakeDaemonService(status: .enabled), helperService: helperService, helper: FakePrivilegedHelper(),
+            defaults: scratchDefaults())
+        #expect(controller.status == .notRegistered)
+        await controller.reconcile(appVersion: "1.0", store: store)
+        #expect(helperService.registerCount == 1)
+        #expect(controller.status == .enabled)
     }
 
     @Test func reconcileRestartsOnlyAfterAnUpdate() async throws {
         let store = try await connectedStore()
         let defaults = scratchDefaults()
-        let controller = DaemonController(service: FakeDaemonService(status: .enabled), defaults: defaults)
+        let controller = daemonController(defaults: defaults)
         #expect(await controller.reconcile(appVersion: "1.0", store: store) == false)
         #expect(await controller.reconcile(appVersion: "1.0", store: store) == false)
         #expect(await controller.reconcile(appVersion: "1.1", store: store) == true)
@@ -115,12 +211,12 @@ import Testing
         let store = try await connectedStore()
         let defaults = scratchDefaults()
         defaults.set("0.9", forKey: "daemon.registeredVersion")
-        let controller = DaemonController(service: FakeDaemonService(status: .requiresApproval), defaults: defaults)
+        let controller = daemonController(.requiresApproval, defaults: defaults)
         #expect(await controller.reconcile(appVersion: "1.0", store: store) == false)
     }
 
     @Test func uninstallUnregisters() async {
-        let controller = DaemonController(service: FakeDaemonService(status: .enabled), defaults: scratchDefaults())
+        let controller = daemonController(defaults: scratchDefaults())
         await controller.uninstall()
         #expect(controller.status == .notRegistered)
         #expect(controller.error == nil)

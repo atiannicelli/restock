@@ -41,10 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         let inBundle = Bundle.main.bundleURL.pathExtension == "app"
         let developing = ProcessInfo.processInfo.environment["RESTOCK_ADMIN_SOCKET"] != nil
-        let daemon: any DaemonService = inBundle && !developing ? LaunchDaemonService() : FakeDaemonService(status: .enabled)
+        let real = inBundle && !developing
         env = AppEnvironment(
             api: AdminAPI.client(),
-            daemonService: daemon,
+            daemonService: real ? LaunchDaemonService() : FakeDaemonService(status: .enabled),
+            helperService: real ? LaunchDaemonService(plistName: LaunchDaemonService.helperPlistName) : FakeDaemonService(status: .enabled),
+            helper: real ? XPCPrivilegedHelper() : FakePrivilegedHelper(),
             updater: SparkleUpdater.make() ?? NoUpdater()
         )
         super.init()

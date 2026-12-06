@@ -61,6 +61,7 @@ catalog: catalog-key
 
 app:
 	cd app && swift build -c release --arch arm64 --product Restock
+	cd app && swift build -c release --arch arm64 --product restock-helper
 
 bundle: restockd catalog app
 	RESTOCKD_BIN="$(RESTOCKD_DIR)/bin/restockd" CATALOG_DIR="$(BUILD)/catalog" packaging/scripts/build-app.sh $(BUILD)

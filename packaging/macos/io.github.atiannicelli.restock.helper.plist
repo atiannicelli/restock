@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  restock-helper's LaunchDaemon. It is bundled at Contents/Library/LaunchDaemons/ and registered by the app with
+  SMAppService.daemon(plistName:), next to restockd's.
+
+  It runs as root, only on demand: launchd starts it when Restock.app connects to the Mach service, and it exits after
+  30 seconds without a call. It accepts connections only from an admin user's Restock.app signed by the same team (or,
+  in ad-hoc local builds, from the exact app bundle it ships in).
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.atiannicelli.restock.helper</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/restock-helper</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>io.github.atiannicelli.restock</string>
+	</array>
+	<key>MachServices</key>
+	<dict>
+		<key>io.github.atiannicelli.restock.helper</key>
+		<true/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

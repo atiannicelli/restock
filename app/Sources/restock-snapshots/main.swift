@@ -79,6 +79,8 @@ func makeEnvironment(socket: String, daemon: DaemonStatus = .enabled) -> AppEnvi
     return AppEnvironment(
         api: AdminAPI.client(socketPath: socket),
         daemonService: FakeDaemonService(status: daemon),
+        helperService: FakeDaemonService(status: daemon),
+        helper: FakePrivilegedHelper(),
         updater: NoUpdater(),
         defaults: defaults,
         appVersion: "1")
