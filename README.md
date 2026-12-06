@@ -31,12 +31,12 @@ it on the Mac, and a web portal serves everyone on the network.
 
 ## What it can stock
 
-The catalog goes well beyond [Project N.O.M.A.D.](https://www.projectnomad.us/): Wikipedia, Wiktionary, Wikivoyage
-and Wikisource; MDWiki, MedlinePlus and military medicine; Survivor Library, US Army publications, Ready.gov and
-Appropedia; iFixit and Stack Exchange repair and how-to sites; Khan Academy, PhET, LibreTexts and OpenStax; Project
-Gutenberg; offline maps and place search from [Overture Maps](https://overturemaps.org/); and Ollama models such as
-Qwen3, Llama 3.2 and gpt-oss. Later phases add Kolibri, DailyMed, USDA FoodData Central, Standard Ebooks, Meshtastic
-firmware, Argos Translate, terrain and more. See the [catalog](docs/catalog.md).
+The catalog includes Wikipedia, Wiktionary, Wikivoyage and Wikisource; MDWiki, MedlinePlus and military medicine;
+Survivor Library, US Army publications, Ready.gov and Appropedia; iFixit and Stack Exchange repair and how-to sites;
+Khan Academy, PhET, LibreTexts and OpenStax; Project Gutenberg; offline maps and place search from [Overture
+Maps](https://overturemaps.org/); and Ollama models such as Qwen3, Llama 3.2 and gpt-oss. Later phases add Kolibri,
+DailyMed, USDA FoodData Central, Standard Ebooks, Meshtastic firmware, Argos Translate, terrain and more. See the
+[catalog](docs/catalog.md).
 
 ## Documentation
 

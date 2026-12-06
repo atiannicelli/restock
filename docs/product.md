@@ -175,10 +175,3 @@ Regional maps scale with the region; the sizes above use Massachusetts.
 - **Internet-facing access.** Restock serves your local network only. It has no accounts, no remote access and no
   telemetry.
 - **Running a Wi-Fi network.** Restock uses your existing router; it doesn't create a hotspot.
-
-## Related projects
-
-[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) is an offline knowledge server for Debian
-that runs its services in Docker. Restock covers the same need on macOS with native processes, and adds a storage
-pre-flight, verified per-item restocking, Overture maps with offline place search, and automatic sharing during an
-outage. Its catalog draws on NOMAD's choices and adds many more open sources.
