@@ -65,6 +65,7 @@ DailyMed, USDA FoodData Central, Standard Ebooks, Meshtastic firmware, Argos Tra
 | [`Makefile`](Makefile) | Builds everything into a DMG; see [packaging/README.md](packaging/README.md) |
 | [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) | Licences of the software Restock ships |
 | `.github/workflows/` | CI for each part, the release, the regions build and the notices check |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md) | How to contribute and how to report vulnerabilities |
 
 ## Build from source
 
@@ -89,12 +90,14 @@ variables and releasing.
 
 ## Contributing
 
-The catalog is the easiest place to start. Each source is one YAML file in `catalog/items/`. Read
-[docs/catalog.md](docs/catalog.md), then check your change with:
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test, how to propose a catalog
+item and how to sign off your commits. The catalog is the easiest place to start: each source is one YAML file in
+`catalog/items/`, checked with `uv run scripts/validate_catalog.py`. Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
-```sh
-uv run scripts/validate_catalog.py
-```
+## Security
+
+Please report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes, not in a public issue.
 
 ## Licence
 
