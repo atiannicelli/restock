@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -10,8 +11,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -388,7 +392,7 @@ func TestUnixSocket(t *testing.T) {
 	f := newFixture(t)
 	sock := filepath.Join(os.TempDir(), "restock-test-"+time.Now().Format("150405.000")+".sock")
 	t.Cleanup(func() { os.Remove(sock) })
-	l, err := Listen(sock, "")
+	l, err := Listen(sock, "", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,11 +415,62 @@ func TestUnixSocket(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("own user rejected: %d", resp.StatusCode)
 	}
-	if _, err := Listen(sock, ""); err == nil {
+	if _, err := Listen(sock, "", slog.New(slog.DiscardHandler)); err == nil {
 		t.Fatal("second listener on a live socket")
 	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestListenWithoutRightsToTheGroup(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can give the socket any group")
+	}
+	dir, err := os.MkdirTemp("", "rs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	group := foreignGroup(t, dir)
+	var logs bytes.Buffer
+	sock := filepath.Join(dir, "admin.sock")
+	l, err := Listen(sock, group, slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if st, _ := os.Stat(sock); st.Mode().Perm() != 0o666 {
+		t.Fatalf("socket mode %v", st.Mode().Perm())
+	}
+	if !strings.Contains(logs.String(), "admin socket group not set") {
+		t.Fatalf("no warning logged: %q", logs.String())
+	}
+}
+
+// foreignGroup names a group that neither the test's user nor dir belongs to, so the test can't give a file that group.
+func foreignGroup(t *testing.T, dir string) string {
+	t.Helper()
+	own := map[int]bool{os.Getegid(): true}
+	if st, err := os.Stat(dir); err == nil {
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			own[int(sys.Gid)] = true
+		}
+	}
+	gids, _ := os.Getgroups()
+	for _, gid := range gids {
+		own[gid] = true
+	}
+	for _, name := range []string{"wheel", "daemon", "kmem", "sys", "operator", "nogroup", "nobody"} {
+		g, err := user.LookupGroup(name)
+		if err != nil {
+			continue
+		}
+		if gid, _ := strconv.Atoi(g.Gid); !own[gid] {
+			return name
+		}
+	}
+	t.Skip("every candidate group is the test user's")
+	return ""
 }

@@ -269,6 +269,14 @@ public final class DaemonController {
         let registered = defaults.string(forKey: Self.registeredVersionKey)
         defaults.set(appVersion, forKey: Self.registeredVersionKey)
         guard let registered, registered != appVersion else { return false }
+        // A new version may expect different ownership of restockd's folders.
+        if helperService.status == .enabled {
+            do {
+                try await helper.prepareService()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
         await store.restartDaemon()
         return true
     }

@@ -12,6 +12,9 @@ public struct HelperPaths: Equatable, Sendable {
     /// The restockd binary the firewall rule is for.
     public var restockd: String
 
+    /// Where restockd puts its admin socket.
+    public var runDir: String { (stateDir as NSString).appendingPathComponent("run") }
+
     public init(restockd: String) {
         self.restockd = restockd
     }
@@ -37,6 +40,8 @@ public struct HelperPaths: Equatable, Sendable {
 /// The privileged actions. Every change to the system goes through `runner`, so tests and dry runs see each command.
 public final class HelperActions: @unchecked Sendable {
     public static let account = "_restock"
+    /// Members of this group may use restockd's admin socket; it matches restockd's default `--socket-group`.
+    public static let socketGroup = "admin"
     static let idRange = 400...499
 
     let runner: any CommandRunner
@@ -53,6 +58,8 @@ public final class HelperActions: @unchecked Sendable {
     // MARK: Service account
 
     /// Creates the `_restock` group and user if they're missing, then restockd's state and log folders owned by them.
+    /// The state folder's `run/` belongs to the socket group: restockd isn't a member, so it can't give its admin socket
+    /// that group itself, and a new socket takes its folder's group.
     public func prepareService() throws {
         try lock.withLock {
             try ensureServiceAccount()
@@ -62,6 +69,11 @@ public final class HelperActions: @unchecked Sendable {
                 try runner.runChecked(Command("/usr/sbin/chown", ["-R", "\(Self.account):\(Self.account)", dir]))
                 try runner.runChecked(Command("/bin/chmod", ["-h", "0755", dir]))
             }
+            let run = paths.runDir
+            try requireNotSymlink(run)
+            try runner.runChecked(Command("/bin/mkdir", ["-p", run]))
+            try runner.runChecked(Command("/usr/sbin/chown", ["-R", "\(Self.account):\(Self.socketGroup)", run]))
+            try runner.runChecked(Command("/bin/chmod", ["-h", "0750", run]))
         }
     }
 

@@ -334,6 +334,25 @@ import Testing
         #expect(store.lastError == nil)
     }
 
+    @Test func reconcilePreparesTheServiceFoldersAfterAnUpdate() async throws {
+        let store = try await connectedStore()
+        let defaults = scratchDefaults()
+        let helper = FakePrivilegedHelper()
+        let controller = DaemonController(
+            service: FakeDaemonService(status: .enabled), helperService: FakeDaemonService(status: .enabled), helper: helper,
+            defaults: defaults)
+        await controller.reconcile(appVersion: "1.0", store: store)
+        await controller.reconcile(appVersion: "1.0", store: store)
+        #expect(helper.calls.isEmpty)
+        await controller.reconcile(appVersion: "1.1", store: store)
+        #expect(helper.calls == [.prepareService])
+        #expect(controller.error == nil)
+
+        helper.failure = "Restock's helper isn't answering."
+        await controller.reconcile(appVersion: "1.2", store: store)
+        #expect(controller.error == "Restock's helper isn't answering.")
+    }
+
     @Test func reconcileSkipsWhenNotEnabled() async throws {
         let store = try await connectedStore()
         let defaults = scratchDefaults()
