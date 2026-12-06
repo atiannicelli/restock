@@ -219,14 +219,33 @@ func (d *duck) estimateRows(ctx context.Context, files []File, bbox [4]float64) 
 
 // Estimate estimates the rows of each collection inside bbox from the files' row-group statistics, counting them
 // exactly when the overlapping row groups are small. The files may be local paths or URLs (which need the DuckDB
-// httpfs extension; online installs it).
+// httpfs extension; online installs it). It returns when ctx ends even if a remote read is stalled; DuckDB is closed
+// once that read gives up.
 func Estimate(ctx context.Context, files []File, bbox [4]float64, extensionDir string, online bool) (map[string]int64, error) {
+	type result struct {
+		rows map[string]int64
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		rows, err := estimate(ctx, files, bbox, extensionDir, online)
+		done <- result{rows, err}
+	}()
+	select {
+	case r := <-done:
+		return r.rows, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func estimate(ctx context.Context, files []File, bbox [4]float64, extensionDir string, online bool) (map[string]int64, error) {
 	remote := false
 	for _, f := range files {
 		remote = remote || isRemote(f.URL)
 	}
 	d, err := openDuck(ctx, duckConfig{Threads: 2, MemoryLimit: "512MB", ExtensionDir: extensionDir, Online: online,
-		HTTP: remote, Spatial: "off"}, discard)
+		HTTP: remote, Spatial: "off", HTTPTimeout: 30, HTTPRetries: 2}, discard)
 	if err != nil {
 		return nil, err
 	}

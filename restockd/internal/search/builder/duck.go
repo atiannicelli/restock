@@ -30,6 +30,10 @@ type duckConfig struct {
 	Online       bool
 	HTTP         bool
 	Spatial      string
+	// HTTPTimeout (seconds) and HTTPRetries bound each remote read; zero uses 120 and 5. DuckDB can't interrupt a
+	// read that is waiting on the network.
+	HTTPTimeout int
+	HTTPRetries int
 }
 
 func openDuck(ctx context.Context, c duckConfig, log *slog.Logger) (*duck, error) {
@@ -73,7 +77,15 @@ func openDuck(ctx context.Context, c duckConfig, log *slog.Logger) (*duck, error
 			return nil, fmt.Errorf("duckdb httpfs extension: %w", err)
 		}
 		d.httpfs = true
-		for _, s := range []string{"SET s3_region = 'us-west-2'", "SET http_retries = 5", "SET http_timeout = 120"} {
+		timeout, retries := c.HTTPTimeout, c.HTTPRetries
+		if timeout <= 0 {
+			timeout = 120
+		}
+		if retries <= 0 {
+			retries = 5
+		}
+		for _, s := range []string{"SET s3_region = 'us-west-2'", "SET http_retries = " + strconv.Itoa(retries),
+			"SET http_timeout = " + strconv.Itoa(timeout)} {
 			if _, err := db.ExecContext(ctx, s); err != nil {
 				log.Debug("duckdb setting", "sql", s, "err", err)
 			}

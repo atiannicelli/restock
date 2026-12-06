@@ -3,6 +3,7 @@ package builder_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/atiannicelli/restock/restockd/internal/search"
 	"github.com/atiannicelli/restock/restockd/internal/search/builder"
@@ -316,5 +318,33 @@ func TestBuildErrors(t *testing.T) {
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Error("failed build left an index behind")
+	}
+}
+
+// TestEstimateStalledServer checks that Estimate returns when its context ends while DuckDB waits on a server that
+// never answers. It needs httpfs already installed and skips otherwise.
+func TestEstimateStalledServer(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	files := []builder.File{{Collection: builder.Place, URL: srv.URL + "/stalled.parquet", BBox: [4]float64{-180, -90, 180, 90}}}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err := builder.Estimate(ctx, files, buildertest.Region.BBox, "", false)
+	if err != nil && strings.Contains(err.Error(), "httpfs") {
+		t.Skipf("DuckDB httpfs extension not loadable offline: %v", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the context deadline", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("Estimate took %s after a 1s deadline", d)
 	}
 }
