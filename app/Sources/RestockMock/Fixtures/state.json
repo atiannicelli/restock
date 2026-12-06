@@ -1,0 +1,1149 @@
+{
+  "anchor": "2026-12-05T18:00:00Z",
+  "system": {
+    "version": "0.1.0",
+    "commit": "45b1f5f",
+    "api_version": "1",
+    "started_at": "2026-12-05T06:12:41Z",
+    "host": {
+      "model": "Mac16,11",
+      "chip": "Apple M4 Pro",
+      "macos_version": "26.1",
+      "memory_bytes": 68719476736,
+      "gpu_working_set_bytes": 51539607552,
+      "cpu_cores": 14,
+      "computer_name": "Restock Server",
+      "local_hostname": "restock-server"
+    },
+    "gateway": {
+      "port": 80,
+      "loopback_url": "http://127.0.0.1/"
+    },
+    "catalog_version": "20261201T060000Z",
+    "setup_completed_at": "2026-11-20T15:04:10Z",
+    "state_dir": "/Library/Application Support/Restock"
+  },
+  "settings": {
+    "downloads": {
+      "default_window": {
+        "start": "01:00",
+        "end": "06:00"
+      },
+      "max_small_downloads": 3
+    },
+    "storage": {
+      "reserve_percent": 10,
+      "reserve_min_bytes": 20000000000
+    },
+    "catalog": {
+      "url": "https://atiannicelli.github.io/restock/catalog/v1/catalog.json",
+      "auto_sync": true
+    },
+    "setup_completed_at": "2026-11-20T15:04:10Z"
+  },
+  "volumes": [
+    {
+      "id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "name": "Macintosh HD",
+      "mount_point": "/",
+      "kind": "internal",
+      "filesystem": "apfs",
+      "state": "online",
+      "adopted": true,
+      "prepared": true,
+      "primary": false,
+      "holds_models": true,
+      "fast": true,
+      "capacity_bytes": 994662584320,
+      "free_bytes": 402118254592,
+      "restock_used_bytes": 0,
+      "reserve_bytes": 99466258432,
+      "entry_count": 0,
+      "issues": []
+    },
+    {
+      "id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "name": "Stockpile",
+      "mount_point": "/Volumes/Stockpile",
+      "kind": "external",
+      "filesystem": "apfs",
+      "state": "online",
+      "adopted": true,
+      "prepared": true,
+      "primary": true,
+      "holds_models": false,
+      "fast": false,
+      "capacity_bytes": 4000787030016,
+      "free_bytes": 3841265119232,
+      "restock_used_bytes": 0,
+      "reserve_bytes": 400078703002,
+      "entry_count": 0,
+      "issues": []
+    },
+    {
+      "id": "c3a9e7d1-2f45-4b8e-a6d0-91e2b7f4c5a8",
+      "name": "Travel SSD",
+      "mount_point": "/Volumes/Travel SSD",
+      "kind": "external",
+      "filesystem": "exfat",
+      "state": "online",
+      "adopted": false,
+      "prepared": false,
+      "primary": false,
+      "holds_models": false,
+      "fast": true,
+      "capacity_bytes": 1000204886016,
+      "free_bytes": 612884211712,
+      "restock_used_bytes": 0,
+      "reserve_bytes": 100020488601,
+      "entry_count": 0,
+      "issues": [
+        "unsupported_filesystem",
+        "not_prepared"
+      ]
+    }
+  ],
+  "stock": [
+    {
+      "id": "stk_01JEB7Q4M2P5SV42B749953NHN",
+      "item_id": "wikipedia-en",
+      "title": "Wikipedia (English)",
+      "category": "reference",
+      "variant": "maxi",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "window": {
+          "start": "01:00",
+          "end": "06:00"
+        },
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-11",
+      "bytes": 127418088448,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T01:10:00Z",
+      "next_check_at": "2026-12-12T01:00:00Z",
+      "last_restocked_at": "2026-11-21T03:42:10Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/library/wikipedia-en/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2EFGR1X2140PVS58V",
+      "item_id": "wikipedia-en-simple",
+      "title": "Simple English Wikipedia",
+      "category": "reference",
+      "variant": "maxi",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-11",
+      "bytes": 3121061888,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-04T09:00:00Z",
+      "next_check_at": "2026-12-11T09:00:00Z",
+      "last_restocked_at": "2026-11-20T16:10:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/library/wikipedia-en-simple/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M28NSSDNPVNS3XX0CZ",
+      "item_id": "mdwiki-en",
+      "title": "WikiProjectMed medical encyclopedia (MDWiki)",
+      "category": "medical",
+      "variant": "maxi",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-11",
+      "bytes": 2302838784,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-04T09:00:00Z",
+      "next_check_at": "2026-12-11T09:00:00Z",
+      "last_restocked_at": "2026-11-20T16:40:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/library/mdwiki-en/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2DGZP8K0W0CJR7SX2",
+      "item_id": "medlineplus",
+      "title": "MedlinePlus",
+      "category": "medical",
+      "variant": "all",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1M",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "updating",
+      "version": "2026-10",
+      "bytes": 1944841216,
+      "freshness": "due",
+      "last_checked_at": "2026-12-05T17:52:00Z",
+      "next_check_at": "2027-01-05T17:52:00Z",
+      "last_restocked_at": "2026-11-20T17:02:00Z",
+      "last_result": "succeeded",
+      "current_job_id": "job_01JEB7Q4M2R3QQSY2QBMRTVWCK",
+      "retired": false,
+      "served": true,
+      "licence_review": true,
+      "portal_path": "/library/medlineplus/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2WQYY11SA4NZYCAW7",
+      "item_id": "ifixit",
+      "title": "iFixit repair guides",
+      "category": "repair-diy",
+      "variant": "all",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1M",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-09",
+      "bytes": 3570696192,
+      "freshness": "due",
+      "last_checked_at": "2026-12-05T17:30:00Z",
+      "next_check_at": "2026-12-05T19:00:00Z",
+      "last_restocked_at": "2026-11-20T17:20:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/library/ifixit/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2FFWJ08N9BJ9MJ4D4",
+      "item_id": "gutenberg",
+      "title": "Project Gutenberg (English)",
+      "category": "books",
+      "variant": "practical-science",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "interval",
+        "every": "P3M",
+        "window": {
+          "start": "01:00",
+          "end": "06:00"
+        },
+        "source": "user",
+        "paused": false
+      },
+      "state": "stocking",
+      "freshness": "unknown",
+      "current_job_id": "job_01JEB7Q4M23A6H69NJ3QYVEAZR",
+      "retired": false,
+      "served": false,
+      "licence_review": false,
+      "added_at": "2026-12-05T16:58:00Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2KJFYDS0QRFJ7B0V6",
+      "item_id": "overture-region",
+      "title": "Regional map (Overture) · Massachusetts",
+      "label": "Massachusetts",
+      "category": "maps",
+      "variant": "comprehensive",
+      "params": {
+        "region": {
+          "id": "085d2fbf-0d2a-4b67-9a3d-1ad41f1bcd6f",
+          "name": "Massachusetts",
+          "bbox": [
+            -73.508,
+            41.187,
+            -69.858,
+            42.887
+          ]
+        }
+      },
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "window": {
+          "start": "01:00",
+          "end": "06:00"
+        },
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-11-19.0",
+      "bytes": 2020000000,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T01:20:00Z",
+      "next_check_at": "2026-12-12T01:00:00Z",
+      "last_restocked_at": "2026-11-21T04:30:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/maps/#massachusetts",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M25S26930JYMRA546T",
+      "item_id": "overture-search",
+      "title": "Offline place and address search (Overture) · Massachusetts",
+      "label": "Massachusetts",
+      "category": "maps",
+      "variant": "places-addresses",
+      "params": {
+        "region": {
+          "name": "Massachusetts",
+          "bbox": [
+            -73.508,
+            41.187,
+            -69.858,
+            42.887
+          ]
+        }
+      },
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "window": {
+          "start": "01:00",
+          "end": "06:00"
+        },
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-11-19.0",
+      "bytes": 2100000000,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T01:25:00Z",
+      "next_check_at": "2026-12-12T01:00:00Z",
+      "last_restocked_at": "2026-11-21T05:02:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/maps/search",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M274CF3XY6R8S5XWJB",
+      "item_id": "overture-overview",
+      "title": "World overview map (Overture)",
+      "category": "maps",
+      "variant": "z6",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "window": {
+          "start": "01:00",
+          "end": "06:00"
+        },
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "2026-11-19.0",
+      "bytes": 1800000000,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T01:15:00Z",
+      "next_check_at": "2026-12-12T01:00:00Z",
+      "last_restocked_at": "2026-11-21T04:00:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/maps/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2ZP76TJ6951484WPK",
+      "item_id": "ollama-qwen3",
+      "title": "Qwen3 chat model",
+      "category": "ai",
+      "variant": "8b",
+      "params": {},
+      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1W",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "sha256:500a1f067a9f",
+      "bytes": 5230000000,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-04T09:00:00Z",
+      "next_check_at": "2026-12-11T09:00:00Z",
+      "last_restocked_at": "2026-11-20T15:40:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/ask/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
+      "item_id": "stackexchange-computing",
+      "title": "Computing Q&A (Stack Exchange)",
+      "category": "computing",
+      "variant": "standard",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1M",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "failed",
+      "version": "2026-08",
+      "bytes": 8656018432,
+      "freshness": "overdue",
+      "last_checked_at": "2026-12-05T03:10:00Z",
+      "next_check_at": "2026-12-06T01:00:00Z",
+      "last_restocked_at": "2026-11-20T18:10:00Z",
+      "last_result": "failed",
+      "last_error": {
+        "type": "https://atiannicelli.github.io/restock/problems/download_failed",
+        "title": "Download failed",
+        "status": 502,
+        "detail": "The download stopped at 38%: download.kiwix.org closed the connection. Restock tries again at the next window and keeps serving the copy from August.",
+        "code": "download_failed",
+        "job_id": "job_01JEB7Q4M2WA7MK5R5WY111ZDR"
+      },
+      "retired": false,
+      "served": true,
+      "licence_review": false,
+      "portal_path": "/library/stackexchange-computing/",
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M23EH0AFVQFYZF108B",
+      "item_id": "khan-academy",
+      "title": "Khan Academy (Kiwix)",
+      "category": "education",
+      "variant": "all",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1M",
+        "window": {
+          "start": "01:00",
+          "end": "06:00"
+        },
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "pending",
+      "freshness": "unknown",
+      "current_job_id": "job_01JEB7Q4M28WPKPWY0EG1X8JD9",
+      "waiting_reason": "window",
+      "retired": false,
+      "served": false,
+      "licence_review": false,
+      "added_at": "2026-12-05T16:58:00Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2C53FY3Q3WT7R2C2N",
+      "item_id": "runtime-kiwix-tools",
+      "title": "kiwix-serve",
+      "category": "runtime",
+      "variant": "macos-arm64",
+      "params": {},
+      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1D",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "3.8.1",
+      "bytes": 10283222,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T09:00:00Z",
+      "next_check_at": "2026-12-06T09:00:00Z",
+      "last_restocked_at": "2026-11-20T15:05:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": false,
+      "licence_review": false,
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M262Q51RKGB2YB5ZRN",
+      "item_id": "runtime-ollama",
+      "title": "Ollama",
+      "category": "runtime",
+      "variant": "macos-arm64",
+      "params": {},
+      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1D",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "0.13.1",
+      "bytes": 191122583,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T09:00:00Z",
+      "next_check_at": "2026-12-06T09:00:00Z",
+      "last_restocked_at": "2026-11-20T15:06:00Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": false,
+      "licence_review": false,
+      "added_at": "2026-11-20T15:04:10Z"
+    },
+    {
+      "id": "stk_01JEB7Q4M2XNNBRYM2T03WX8Y8",
+      "item_id": "runtime-map-assets",
+      "title": "Map fonts and icons",
+      "category": "runtime",
+      "variant": "macos-arm64",
+      "params": {},
+      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "schedule": {
+        "kind": "on_release",
+        "check_every": "P1D",
+        "source": "catalog",
+        "paused": false
+      },
+      "state": "ready",
+      "version": "1.4.0",
+      "bytes": 6379327,
+      "freshness": "fresh",
+      "last_checked_at": "2026-12-05T09:00:00Z",
+      "next_check_at": "2026-12-06T09:00:00Z",
+      "last_restocked_at": "2026-11-20T15:05:30Z",
+      "last_result": "succeeded",
+      "retired": false,
+      "served": false,
+      "licence_review": false,
+      "added_at": "2026-11-20T15:04:10Z"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job_01JEB7Q4M2R3QQSY2QBMRTVWCK",
+      "stock_id": "stk_01JEB7Q4M2DGZP8K0W0CJR7SX2",
+      "item_id": "medlineplus",
+      "title": "MedlinePlus",
+      "kind": "restock",
+      "trigger": "schedule",
+      "state": "running",
+      "phase": "download",
+      "phases": [
+        {
+          "phase": "check",
+          "state": "done",
+          "started_at": "2026-12-05T17:52:00Z",
+          "finished_at": "2026-12-05T17:52:02Z"
+        },
+        {
+          "phase": "preflight",
+          "state": "done",
+          "started_at": "2026-12-05T17:52:02Z",
+          "finished_at": "2026-12-05T17:52:03Z"
+        },
+        {
+          "phase": "download",
+          "state": "running",
+          "started_at": "2026-12-05T17:52:03Z"
+        },
+        {
+          "phase": "verify",
+          "state": "pending"
+        },
+        {
+          "phase": "activate",
+          "state": "pending"
+        },
+        {
+          "phase": "health",
+          "state": "pending"
+        },
+        {
+          "phase": "cleanup",
+          "state": "pending"
+        }
+      ],
+      "progress": {
+        "fraction": 0.45,
+        "bytes_done": 875178547,
+        "bytes_total": 1944841216,
+        "rate_bps": 11800000,
+        "eta_seconds": 91,
+        "message": "Downloading medlineplus_en_all_2026-11.zim"
+      },
+      "attempt": 1,
+      "from_version": "2026-10",
+      "to_version": "2026-11",
+      "created_at": "2026-12-05T17:52:00Z",
+      "started_at": "2026-12-05T17:52:00Z"
+    },
+    {
+      "id": "job_01JEB7Q4M23A6H69NJ3QYVEAZR",
+      "stock_id": "stk_01JEB7Q4M2FFWJ08N9BJ9MJ4D4",
+      "item_id": "gutenberg",
+      "title": "Project Gutenberg (English)",
+      "kind": "stock",
+      "trigger": "plan",
+      "state": "running",
+      "phase": "download",
+      "phases": [
+        {
+          "phase": "check",
+          "state": "done",
+          "started_at": "2026-12-05T16:58:10Z",
+          "finished_at": "2026-12-05T16:58:12Z"
+        },
+        {
+          "phase": "preflight",
+          "state": "done",
+          "started_at": "2026-12-05T16:58:12Z",
+          "finished_at": "2026-12-05T16:58:13Z"
+        },
+        {
+          "phase": "download",
+          "state": "running",
+          "started_at": "2026-12-05T16:58:13Z"
+        },
+        {
+          "phase": "verify",
+          "state": "pending"
+        },
+        {
+          "phase": "activate",
+          "state": "pending"
+        },
+        {
+          "phase": "health",
+          "state": "pending"
+        },
+        {
+          "phase": "cleanup",
+          "state": "pending"
+        }
+      ],
+      "progress": {
+        "fraction": 0.62,
+        "bytes_done": 16990499840,
+        "bytes_total": 27404032000,
+        "rate_bps": 4400000,
+        "eta_seconds": 2367,
+        "message": "Downloading gutenberg_en_lcc-q_2026-11.zim"
+      },
+      "attempt": 1,
+      "to_version": "2026-11",
+      "plan_id": "pln_01JEB7Q4M2XF6HA2NYZBHB6T00",
+      "created_at": "2026-12-05T16:58:00Z",
+      "started_at": "2026-12-05T16:58:10Z"
+    },
+    {
+      "id": "job_01JEB7Q4M28WPKPWY0EG1X8JD9",
+      "stock_id": "stk_01JEB7Q4M23EH0AFVQFYZF108B",
+      "item_id": "khan-academy",
+      "title": "Khan Academy (Kiwix)",
+      "kind": "stock",
+      "trigger": "plan",
+      "state": "queued",
+      "phases": [],
+      "progress": {
+        "bytes_done": 0,
+        "bytes_total": 180007048192
+      },
+      "waiting_reason": "window",
+      "plan_id": "pln_01JEB7Q4M2XF6HA2NYZBHB6T00",
+      "created_at": "2026-12-05T16:58:00Z"
+    },
+    {
+      "id": "job_01JEB7Q4M2HW7PMKZTRQHS9NDP",
+      "stock_id": "stk_01JEB7Q4M2WQYY11SA4NZYCAW7",
+      "item_id": "ifixit",
+      "title": "iFixit repair guides",
+      "kind": "verify",
+      "trigger": "manual",
+      "state": "succeeded",
+      "phases": [
+        {
+          "phase": "verify",
+          "state": "done",
+          "started_at": "2026-12-05T12:00:00Z",
+          "finished_at": "2026-12-05T12:00:41Z"
+        }
+      ],
+      "progress": {
+        "fraction": 1,
+        "bytes_done": 3570696192,
+        "bytes_total": 3570696192
+      },
+      "created_at": "2026-12-05T12:00:00Z",
+      "started_at": "2026-12-05T12:00:00Z",
+      "finished_at": "2026-12-05T12:00:41Z",
+      "result_message": "Checksums and sizes match."
+    },
+    {
+      "id": "job_01JEB7Q4M2WA7MK5R5WY111ZDR",
+      "stock_id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
+      "item_id": "stackexchange-computing",
+      "title": "Computing Q&A (Stack Exchange)",
+      "kind": "restock",
+      "trigger": "schedule",
+      "state": "failed",
+      "phases": [
+        {
+          "phase": "check",
+          "state": "done",
+          "started_at": "2026-12-05T01:00:00Z",
+          "finished_at": "2026-12-05T01:00:02Z"
+        },
+        {
+          "phase": "preflight",
+          "state": "done",
+          "started_at": "2026-12-05T01:00:02Z",
+          "finished_at": "2026-12-05T01:00:03Z"
+        },
+        {
+          "phase": "download",
+          "state": "failed",
+          "started_at": "2026-12-05T01:00:03Z",
+          "finished_at": "2026-12-05T03:10:00Z"
+        }
+      ],
+      "progress": {
+        "fraction": 0.38,
+        "bytes_done": 3289286983,
+        "bytes_total": 8656018432
+      },
+      "attempt": 3,
+      "from_version": "2026-08",
+      "to_version": "2026-11",
+      "created_at": "2026-12-05T01:00:00Z",
+      "started_at": "2026-12-05T01:00:00Z",
+      "finished_at": "2026-12-05T03:10:00Z",
+      "error": {
+        "type": "https://atiannicelli.github.io/restock/problems/download_failed",
+        "title": "Download failed",
+        "status": 502,
+        "detail": "The download stopped at 38%: download.kiwix.org closed the connection.",
+        "code": "download_failed"
+      }
+    },
+    {
+      "id": "job_01JEB7Q4M2990JY2PPGMNFCK97",
+      "stock_id": "stk_01JEB7Q4M2P5SV42B749953NHN",
+      "item_id": "wikipedia-en",
+      "title": "Wikipedia (English)",
+      "kind": "restock",
+      "trigger": "schedule",
+      "state": "skipped",
+      "phases": [
+        {
+          "phase": "check",
+          "state": "done",
+          "started_at": "2026-12-05T01:10:00Z",
+          "finished_at": "2026-12-05T01:10:01Z"
+        }
+      ],
+      "progress": {
+        "bytes_done": 0
+      },
+      "from_version": "2026-11",
+      "created_at": "2026-12-05T01:10:00Z",
+      "started_at": "2026-12-05T01:10:00Z",
+      "finished_at": "2026-12-05T01:10:01Z",
+      "result_message": "Already up to date (2026-11)."
+    }
+  ],
+  "services": [
+    {
+      "id": "gateway",
+      "title": "Gateway and portal",
+      "kind": "builtin",
+      "phase": "mvp",
+      "state": "running",
+      "port": 80,
+      "path": "/",
+      "version": "0.1.0",
+      "started_at": "2026-12-05T06:12:41Z",
+      "restarts": 0,
+      "last_probe_at": "2026-12-05T17:59:30Z",
+      "last_probe_ok": true,
+      "serving": 0
+    },
+    {
+      "id": "kiwix",
+      "title": "Library (kiwix-serve)",
+      "kind": "supervised",
+      "phase": "mvp",
+      "state": "running",
+      "port": 8701,
+      "path": "/library/",
+      "version": "3.8.1",
+      "pid": 812,
+      "started_at": "2026-12-05T06:12:44Z",
+      "restarts": 0,
+      "last_probe_at": "2026-12-05T17:59:30Z",
+      "last_probe_ok": true,
+      "memory_bytes": 412000000,
+      "serving": 7
+    },
+    {
+      "id": "search",
+      "title": "Place search",
+      "kind": "builtin",
+      "phase": "mvp",
+      "state": "running",
+      "path": "/maps/search",
+      "started_at": "2026-12-05T06:12:41Z",
+      "restarts": 0,
+      "last_probe_at": "2026-12-05T17:59:30Z",
+      "last_probe_ok": true,
+      "serving": 1
+    },
+    {
+      "id": "ollama",
+      "title": "AI models (Ollama)",
+      "kind": "supervised",
+      "phase": "mvp",
+      "state": "running",
+      "port": 8702,
+      "path": "/ask/",
+      "version": "0.13.1",
+      "pid": 815,
+      "started_at": "2026-12-05T06:12:45Z",
+      "restarts": 1,
+      "last_probe_at": "2026-12-05T17:59:30Z",
+      "last_probe_ok": true,
+      "memory_bytes": 7400000000,
+      "serving": 2
+    },
+    {
+      "id": "kolibri",
+      "title": "Courses (Kolibri)",
+      "kind": "supervised",
+      "phase": "2",
+      "state": "unavailable",
+      "state_reason": "Arrives in phase 2.",
+      "restarts": 0
+    },
+    {
+      "id": "open-webui",
+      "title": "Chat (Open WebUI)",
+      "kind": "supervised",
+      "phase": "2",
+      "state": "unavailable",
+      "state_reason": "Arrives in phase 2.",
+      "restarts": 0
+    },
+    {
+      "id": "jellyfin",
+      "title": "Media (Jellyfin)",
+      "kind": "supervised",
+      "phase": "3",
+      "state": "unavailable",
+      "state_reason": "Arrives in phase 3.",
+      "restarts": 0
+    }
+  ],
+  "alerts": [
+    {
+      "id": "alr_01JEB7Q4M2M2CDFA3CYHGV96F2",
+      "code": "restock_failed",
+      "severity": "warning",
+      "title": "Couldn't restock Stack Exchange (computing)",
+      "message": "The download stopped at 38% after 3 attempts. Restock keeps serving the copy from August and tries again tonight.",
+      "state": "open",
+      "created_at": "2026-12-05T03:10:00Z",
+      "last_seen_at": "2026-12-05T03:10:00Z",
+      "count": 1,
+      "subject": {
+        "stock_id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
+        "job_id": "job_01JEB7Q4M2WA7MK5R5WY111ZDR"
+      }
+    },
+    {
+      "id": "alr_01JEB7Q4M2F8VD7YX6XZQAZHP7",
+      "code": "internet_restored",
+      "severity": "info",
+      "title": "Internet is back",
+      "message": "The internet was unreachable for 42 minutes. Sharing stayed on; scheduled checks resumed.",
+      "state": "resolved",
+      "created_at": "2026-12-03T21:42:00Z",
+      "last_seen_at": "2026-12-03T21:42:00Z",
+      "count": 1,
+      "resolved_at": "2026-12-03T21:42:00Z",
+      "subject": {}
+    }
+  ],
+  "lan": {
+    "sharing": false,
+    "port": 80,
+    "urls": [
+      "http://restock.local/",
+      "http://192.168.1.20/"
+    ],
+    "bonjour": {
+      "name": "restock",
+      "registered": false
+    },
+    "interfaces": [
+      {
+        "name": "en0",
+        "kind": "ethernet",
+        "ipv4": "192.168.1.20",
+        "ipv6": [
+          "fe80::1c2b:9aff:fe31:4d07"
+        ],
+        "mac": "a4:fc:14:2e:91:07",
+        "router": "192.168.1.1"
+      }
+    ],
+    "active_clients": 0
+  },
+  "lan_settings": {
+    "auto_enable": true,
+    "offline_minutes": 5,
+    "auto_disable": false,
+    "port": 80,
+    "bonjour_name": "restock"
+  },
+  "connectivity": {
+    "state": "online",
+    "since": "2026-12-03T21:42:00Z",
+    "checked_at": "2026-12-05T17:59:00Z",
+    "probes": [
+      {
+        "id": "apple",
+        "url": "http://captive.apple.com/hotspot-detect.html",
+        "ok": true,
+        "status_code": 200,
+        "latency_ms": 38
+      },
+      {
+        "id": "cloudflare",
+        "url": "https://one.one.one.one/cdn-cgi/trace",
+        "ok": true,
+        "status_code": 200,
+        "latency_ms": 21
+      },
+      {
+        "id": "catalog",
+        "url": "https://atiannicelli.github.io/restock/catalog/v1/catalog.json",
+        "ok": true,
+        "status_code": 200,
+        "latency_ms": 64
+      }
+    ],
+    "dns_ok": true,
+    "router": {
+      "address": "192.168.1.1",
+      "reachable": true
+    }
+  },
+  "readiness_runs": [
+    {
+      "id": "rdy_01JEB7Q4M29Y1Y59XC5SWC1XM9",
+      "level": "full",
+      "state": "warned",
+      "step": "done",
+      "started_at": "2026-12-05T09:30:00Z",
+      "finished_at": "2026-12-05T09:31:12Z",
+      "checks": [
+        {
+          "id": "filevault",
+          "group": "server",
+          "title": "FileVault is off",
+          "result": "pass",
+          "message": "FileVault is Off."
+        },
+        {
+          "id": "autorestart",
+          "group": "server",
+          "title": "Restarts after a power failure",
+          "result": "pass",
+          "message": "autorestart 1"
+        },
+        {
+          "id": "sleep",
+          "group": "server",
+          "title": "Never sleeps",
+          "result": "pass",
+          "message": "sleep 0, disksleep 0, womp 1"
+        },
+        {
+          "id": "automount",
+          "group": "server",
+          "title": "Drives mount before login",
+          "result": "warn",
+          "message": "AutomountDisksWithoutUserLogin isn't set, so Stockpile mounts only after someone logs in.",
+          "fix": "sudo defaults write /Library/Preferences/SystemConfiguration/autodiskmount AutomountDisksWithoutUserLogin -bool true",
+          "fix_action": "automount"
+        },
+        {
+          "id": "ups",
+          "group": "server",
+          "title": "Shuts down cleanly on UPS power",
+          "result": "warn",
+          "message": "No UPS is connected over USB.",
+          "fix": "sudo pmset -u haltlevel 20 haltremain 10",
+          "fix_action": "ups_halt"
+        },
+        {
+          "id": "background_item",
+          "group": "server",
+          "title": "Background item allowed",
+          "result": "pass",
+          "message": "restockd is enabled in Login Items & Extensions."
+        },
+        {
+          "id": "firewall",
+          "group": "server",
+          "title": "Gateway allowed through the firewall",
+          "result": "pass",
+          "message": "restockd is not blocked."
+        },
+        {
+          "id": "volumes",
+          "group": "server",
+          "title": "Stockpile drives mounted",
+          "result": "pass",
+          "message": "Macintosh HD and Stockpile are mounted with ownership on."
+        },
+        {
+          "id": "service-gateway",
+          "group": "services",
+          "title": "Gateway answers",
+          "result": "pass",
+          "subject": {
+            "service_id": "gateway"
+          }
+        },
+        {
+          "id": "service-kiwix",
+          "group": "services",
+          "title": "Library answers",
+          "result": "pass",
+          "subject": {
+            "service_id": "kiwix"
+          }
+        },
+        {
+          "id": "service-search",
+          "group": "services",
+          "title": "Place search answers",
+          "result": "pass",
+          "subject": {
+            "service_id": "search"
+          }
+        },
+        {
+          "id": "service-ollama",
+          "group": "services",
+          "title": "Ollama answers",
+          "result": "pass",
+          "subject": {
+            "service_id": "ollama"
+          }
+        },
+        {
+          "id": "content-files",
+          "group": "content",
+          "title": "Stocked files present",
+          "result": "pass",
+          "message": "13 entries, sizes match."
+        },
+        {
+          "id": "portal-pages",
+          "group": "portal",
+          "title": "Portal pages load",
+          "result": "pass"
+        },
+        {
+          "id": "maps-tiles",
+          "group": "maps",
+          "title": "Maps load tiles at z4, z10 and z14",
+          "result": "pass"
+        },
+        {
+          "id": "search-roundtrip",
+          "group": "search",
+          "title": "A place search returns results",
+          "result": "pass",
+          "message": "\"Boston Public Library\" → 3 results"
+        },
+        {
+          "id": "ask-roundtrip",
+          "group": "ask",
+          "title": "Ask answers from the library",
+          "result": "pass",
+          "message": "qwen3:8b answered in 4.1 s"
+        },
+        {
+          "id": "offline-remote-refs",
+          "group": "offline",
+          "title": "No page loads anything from the internet",
+          "result": "pass"
+        },
+        {
+          "id": "lan-address",
+          "group": "lan",
+          "title": "restock.local resolves on the LAN",
+          "result": "skipped",
+          "message": "Sharing is off."
+        }
+      ],
+      "summary": {
+        "pass": 16,
+        "warn": 2,
+        "fail": 0,
+        "skipped": 1
+      }
+    }
+  ]
+}

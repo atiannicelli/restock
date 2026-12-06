@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  restockd's LaunchDaemon. It is bundled at Contents/Library/LaunchDaemons/ and registered by the app with
+  SMAppService.daemon(plistName:), so it always runs the restockd inside the installed app.
+
+  The _restock user and /Library/Application Support/Restock must exist before registration (restock-helper creates
+  them), because launchd won't start a job whose UserName doesn't exist. restockd writes its own logs to
+  /Library/Logs/Restock.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.atiannicelli.restock.daemon</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/restockd</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>io.github.atiannicelli.restock</string>
+	</array>
+	<key>UserName</key>
+	<string>_restock</string>
+	<key>GroupName</key>
+	<string>_restock</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<!-- Jobs pause at a phase boundary on SIGTERM; give them time before SIGKILL. -->
+	<key>ExitTimeOut</key>
+	<integer>60</integer>
+	<key>ProcessType</key>
+	<string>Standard</string>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>8192</integer>
+	</dict>
+	<key>HardResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key>
+		<integer>8192</integer>
+	</dict>
+</dict>
+</plist>

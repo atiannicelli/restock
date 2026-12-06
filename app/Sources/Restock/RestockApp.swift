@@ -1,0 +1,145 @@
+import AppKit
+import RestockAPI
+import RestockKit
+import RestockUI
+import Sparkle
+import SwiftUI
+
+@main
+struct RestockApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuBarContent(env: delegate.env) { screen in delegate.showMain(screen) }
+        } label: {
+            MenuBarLabel(store: delegate.env.store)
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView(env: delegate.env)
+        }
+    }
+}
+
+private struct MenuBarLabel: View {
+    var store: RestockStore
+
+    var body: some View {
+        Image(systemName: store.healthSymbol)
+            .accessibilityLabel("Restock: \(store.healthSummary)")
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let env: AppEnvironment
+    private var mainWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
+
+    override init() {
+        let inBundle = Bundle.main.bundleURL.pathExtension == "app"
+        let developing = ProcessInfo.processInfo.environment["RESTOCK_ADMIN_SOCKET"] != nil
+        let daemon: any DaemonService = inBundle && !developing ? LaunchDaemonService() : FakeDaemonService(status: .enabled)
+        env = AppEnvironment(
+            api: AdminAPI.client(),
+            daemonService: daemon,
+            updater: SparkleUpdater.make() ?? NoUpdater()
+        )
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        observeOnboarding()
+        Task { await env.start() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { showMain(env.screen) }
+        return true
+    }
+
+    func showMain(_ screen: Screen) {
+        env.screen = screen
+        let window = mainWindow ?? makeWindow(title: "Restock", size: NSSize(width: 1040, height: 720)) {
+            MainWindow(env: self.env)
+        }
+        mainWindow = window
+        present(window)
+    }
+
+    func showOnboarding() {
+        let window = onboardingWindow ?? makeWindow(title: "Set up Restock", size: NSSize(width: 900, height: 660)) {
+            OnboardingView(model: self.env.onboarding) { [weak self] in
+                self?.env.showOnboarding = false
+                self?.onboardingWindow?.close()
+                self?.showMain(.status)
+            }
+        }
+        onboardingWindow = window
+        present(window)
+    }
+
+    private func observeOnboarding() {
+        withObservationTracking {
+            _ = env.showOnboarding
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.env.showOnboarding { self.showOnboarding() }
+                self.observeOnboarding()
+            }
+        }
+    }
+
+    private func makeWindow<Content: View>(title: String, size: NSSize, @ViewBuilder content: () -> Content) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = title
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: content())
+        window.setContentSize(size)
+        window.center()
+        return window
+    }
+
+    private func present(_ window: NSWindow) {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// Sparkle's standard updater, only when the app is bundled with a feed URL and public key.
+@MainActor
+final class SparkleUpdater: AppUpdater {
+    private let controller: SPUStandardUpdaterController
+
+    private init() {
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    }
+
+    static func make() -> SparkleUpdater? {
+        let info = Bundle.main.infoDictionary ?? [:]
+        guard Bundle.main.bundleURL.pathExtension == "app",
+              let feed = info["SUFeedURL"] as? String, !feed.isEmpty,
+              let key = info["SUPublicEDKey"] as? String, !key.isEmpty
+        else { return nil }
+        return SparkleUpdater()
+    }
+
+    var canCheckForUpdates: Bool { controller.updater.canCheckForUpdates }
+
+    var automaticallyChecksForUpdates: Bool {
+        get { controller.updater.automaticallyChecksForUpdates }
+        set { controller.updater.automaticallyChecksForUpdates = newValue }
+    }
+
+    func checkForUpdates() {
+        controller.checkForUpdates(nil)
+    }
+}
