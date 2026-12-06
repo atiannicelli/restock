@@ -1,0 +1,265 @@
+// Package catalog loads, verifies and serves the Restock catalog: items, kits and regions.
+package catalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/atiannicelli/restock/restockd/internal/model"
+)
+
+// Item is one catalog item (catalog/schema.json).
+type Item struct {
+	SchemaVersion  int             `json:"schema_version"`
+	ID             string          `json:"id"`
+	Title          string          `json:"title"`
+	Summary        string          `json:"summary"`
+	Description    string          `json:"description,omitempty"`
+	Category       string          `json:"category"`
+	Tags           []string        `json:"tags,omitempty"`
+	Phase          string          `json:"phase"`
+	Hidden         bool            `json:"hidden,omitempty"`
+	Languages      []string        `json:"languages,omitempty"`
+	Homepage       string          `json:"homepage,omitempty"`
+	Publisher      string          `json:"publisher,omitempty"`
+	Source         Source          `json:"source"`
+	Variants       []Variant       `json:"variants"`
+	DefaultVariant string          `json:"default_variant"`
+	Params         []Param         `json:"params,omitempty"`
+	Licence        Licence         `json:"licence"`
+	Attribution    string          `json:"attribution"`
+	Size           Size            `json:"size"`
+	Schedule       model.Schedule  `json:"schedule"`
+	Serve          Serve           `json:"serve"`
+	Storage        Storage         `json:"storage"`
+	Requires       []string        `json:"requires,omitempty"`
+	Model          *Model          `json:"model,omitempty"`
+	Credentials    json.RawMessage `json:"credentials,omitempty"`
+	Notes          string          `json:"notes,omitempty"`
+}
+
+type Source struct {
+	Adapter string          `json:"adapter"`
+	Config  json.RawMessage `json:"config"`
+}
+
+type Variant struct {
+	ID          string          `json:"id"`
+	Title       string          `json:"title"`
+	Tier        string          `json:"tier"`
+	Summary     string          `json:"summary,omitempty"`
+	ApproxBytes int64           `json:"approx_bytes"`
+	ApproxNote  string          `json:"approx_note,omitempty"`
+	RAMBytes    int64           `json:"ram_bytes,omitempty"`
+	Source      json.RawMessage `json:"source,omitempty"`
+}
+
+type Param struct {
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Required    bool     `json:"required"`
+	Enum        []string `json:"enum,omitempty"`
+	Default     any      `json:"default,omitempty"`
+}
+
+type Licence struct {
+	SPDX   string `json:"spdx"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Varies bool   `json:"varies,omitempty"`
+	Review bool   `json:"review,omitempty"`
+	Notes  string `json:"notes,omitempty"`
+}
+
+type Size struct {
+	Resolver      string   `json:"resolver"`
+	Accuracy      string   `json:"accuracy"`
+	StoredRatio   *float64 `json:"stored_ratio,omitempty"`
+	WorkRatio     *float64 `json:"work_ratio,omitempty"`
+	OverheadBytes int64    `json:"overhead_bytes,omitempty"`
+}
+
+// Stored returns the stored size for a download of d bytes.
+func (s Size) Stored(d int64) int64 {
+	r := 1.0
+	if s.StoredRatio != nil {
+		r = *s.StoredRatio
+	}
+	return int64(float64(d)*r) + s.OverheadBytes
+}
+
+// Transient returns the temporary space needed while stocking a download of d bytes: the download plus work space.
+func (s Size) Transient(d int64) int64 {
+	w := 0.0
+	if s.WorkRatio != nil {
+		w = *s.WorkRatio
+	}
+	return d + int64(float64(d)*w)
+}
+
+type Serve struct {
+	Service string `json:"service"`
+	Section string `json:"section"`
+}
+
+type Storage struct {
+	Dir    string `json:"dir"`
+	Prefer string `json:"prefer,omitempty"`
+}
+
+type Model struct {
+	Family        string   `json:"family"`
+	Capabilities  []string `json:"capabilities"`
+	Roles         []string `json:"roles"`
+	ContextLength int      `json:"context_length,omitempty"`
+}
+
+// Variant returns the variant with id, or the default variant when id is empty.
+func (it *Item) Variant(id string) (*Variant, error) {
+	if id == "" {
+		id = it.DefaultVariant
+	}
+	for i := range it.Variants {
+		if it.Variants[i].ID == id {
+			return &it.Variants[i], nil
+		}
+	}
+	return nil, fmt.Errorf("item %s has no variant %q", it.ID, id)
+}
+
+// ResolvedSource returns the source config for a variant, with the variant's merge patch applied (RFC 7396).
+func (it *Item) ResolvedSource(variant string) (json.RawMessage, error) {
+	v, err := it.Variant(variant)
+	if err != nil {
+		return nil, err
+	}
+	if len(v.Source) == 0 {
+		return it.Source.Config, nil
+	}
+	return MergePatch(it.Source.Config, v.Source)
+}
+
+// IsCustom reports whether the item is a user-defined custom item.
+func (it *Item) IsCustom() bool { return len(it.ID) > 7 && it.ID[:7] == "custom-" }
+
+// Kit is a starter kit (catalog/kit.schema.json).
+type Kit struct {
+	SchemaVersion int        `json:"schema_version"`
+	ID            string     `json:"id"`
+	Title         string     `json:"title"`
+	Summary       string     `json:"summary"`
+	Description   string     `json:"description,omitempty"`
+	Phase         string     `json:"phase"`
+	DriveBytes    int64      `json:"drive_bytes"`
+	TargetBytes   int64      `json:"target_bytes"`
+	Items         []KitEntry `json:"items"`
+}
+
+type KitEntry struct {
+	Item     string          `json:"item"`
+	Variant  string          `json:"variant,omitempty"`
+	Params   map[string]any  `json:"params,omitempty"`
+	Schedule *model.Schedule `json:"schedule,omitempty"`
+}
+
+// RegionEntry is one region in regions.json.
+type RegionEntry struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Subtype    string     `json:"subtype"` // country | region
+	Country    string     `json:"country"`
+	ParentName *string    `json:"parent_name"`
+	BBox       [4]float64 `json:"bbox"`
+}
+
+// File is the published catalog.json.
+type File struct {
+	SchemaVersion int       `json:"schema_version"`
+	Version       string    `json:"version"`
+	BuiltAt       time.Time `json:"built_at"`
+	Commit        string    `json:"commit,omitempty"`
+	Items         []Item    `json:"items"`
+	Kits          []Kit     `json:"kits"`
+}
+
+// RegionsFile is the published regions.json.
+type RegionsFile struct {
+	SchemaVersion int           `json:"schema_version"`
+	Version       string        `json:"version"`
+	BuiltAt       time.Time     `json:"built_at"`
+	Regions       []RegionEntry `json:"regions"`
+}
+
+// VersionLayout is the catalog version format, the UTC build time.
+const VersionLayout = "20060102T150405Z"
+
+// Snapshot is an immutable loaded catalog.
+type Snapshot struct {
+	File    File
+	Regions []RegionEntry
+	Source  string // bundled | synced
+	items   map[string]*Item
+	kits    map[string]*Kit
+}
+
+// NewSnapshot indexes a catalog file.
+func NewSnapshot(f File, regions []RegionEntry, source string) *Snapshot {
+	s := &Snapshot{File: f, Regions: regions, Source: source, items: map[string]*Item{}, kits: map[string]*Kit{}}
+	sort.Slice(s.File.Items, func(i, j int) bool { return s.File.Items[i].ID < s.File.Items[j].ID })
+	for i := range s.File.Items {
+		s.items[s.File.Items[i].ID] = &s.File.Items[i]
+	}
+	for i := range s.File.Kits {
+		s.kits[s.File.Kits[i].ID] = &s.File.Kits[i]
+	}
+	return s
+}
+
+func (s *Snapshot) Item(id string) (*Item, bool) { it, ok := s.items[id]; return it, ok }
+func (s *Snapshot) Kit(id string) (*Kit, bool)   { k, ok := s.kits[id]; return k, ok }
+func (s *Snapshot) Items() []Item                { return s.File.Items }
+func (s *Snapshot) Kits() []Kit                  { return s.File.Kits }
+func (s *Snapshot) Version() string              { return s.File.Version }
+
+// Region returns the region entry with id.
+func (s *Snapshot) Region(id string) (*RegionEntry, bool) {
+	for i := range s.Regions {
+		if s.Regions[i].ID == id {
+			return &s.Regions[i], true
+		}
+	}
+	return nil, false
+}
+
+// WithCustom returns a copy of the snapshot with custom items added.
+func (s *Snapshot) WithCustom(custom []Item) *Snapshot {
+	f := s.File
+	f.Items = append(append([]Item{}, s.File.Items...), custom...)
+	return NewSnapshot(f, s.Regions, s.Source)
+}
+
+// Requires returns the transitive requirements of an item, dependencies first.
+func (s *Snapshot) Requires(id string) []string {
+	var out []string
+	seen := map[string]bool{id: true}
+	var walk func(string)
+	walk = func(id string) {
+		it, ok := s.items[id]
+		if !ok {
+			return
+		}
+		for _, r := range it.Requires {
+			if !seen[r] {
+				seen[r] = true
+				walk(r)
+				out = append(out, r)
+			}
+		}
+	}
+	walk(id)
+	return out
+}

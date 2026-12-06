@@ -1,0 +1,134 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"aead.dev/minisign"
+
+	"github.com/atiannicelli/restock/restockd/internal/catalog"
+)
+
+// catalogCmd implements "restockd catalog build|keygen|verify", used by CI to publish the catalog and by packaging to
+// bundle it.
+func catalogCmd(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: restockd catalog build|keygen|verify [flags]")
+		return 2
+	}
+	switch args[0] {
+	case "build":
+		fs := flag.NewFlagSet("catalog build", flag.ContinueOnError)
+		src := fs.String("src", "catalog", "repository catalog/ directory")
+		out := fs.String("out", "dist/catalog", "output directory")
+		key := fs.String("key", "", "minisign secret key file to sign with (optional)")
+		commit := fs.String("commit", "", "source commit to record")
+		regions := fs.String("regions", "", "regions.json to copy and sign (optional)")
+		if fs.Parse(args[1:]) != nil {
+			return 2
+		}
+		f, err := catalog.LoadDir(*src)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		f.BuiltAt = time.Now().UTC().Truncate(time.Second)
+		f.Version = f.BuiltAt.Format(catalog.VersionLayout)
+		f.Commit = *commit
+		b, err := json.Marshal(f)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		files := map[string][]byte{"catalog.json": b}
+		if *regions != "" {
+			rb, err := os.ReadFile(*regions)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			files["regions.json"] = rb
+		}
+		var sk *minisign.PrivateKey
+		if *key != "" {
+			k, err := minisign.PrivateKeyFromFile(os.Getenv("MINISIGN_PASSWORD"), *key)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			sk = &k
+		}
+		for name, data := range files {
+			if err := os.WriteFile(filepath.Join(*out, name), data, 0o644); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			if sk != nil {
+				sig := minisign.SignWithComments(*sk, data, "restock "+name+" "+f.Version, "")
+				if err := os.WriteFile(filepath.Join(*out, name+".minisig"), sig, 0o644); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					return 1
+				}
+			}
+		}
+		fmt.Printf("catalog %s: %d items, %d kits -> %s\n", f.Version, len(f.Items), len(f.Kits), *out)
+		return 0
+	case "keygen":
+		fs := flag.NewFlagSet("catalog keygen", flag.ContinueOnError)
+		out := fs.String("out", "restock-catalog", "write <out>.key and <out>.pub")
+		if fs.Parse(args[1:]) != nil {
+			return 2
+		}
+		pub, priv, err := minisign.GenerateKey(nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		enc, err := minisign.EncryptKey(os.Getenv("MINISIGN_PASSWORD"), priv)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		pt, _ := pub.MarshalText()
+		if err := os.WriteFile(*out+".key", enc, 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := os.WriteFile(*out+".pub", pt, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Println(pub.String())
+		return 0
+	case "verify":
+		fs := flag.NewFlagSet("catalog verify", flag.ContinueOnError)
+		dir := fs.String("dir", "dist/catalog", "directory with catalog.json and catalog.json.minisig")
+		pub := fs.String("pubkey", "", "minisign public key")
+		if fs.Parse(args[1:]) != nil {
+			return 2
+		}
+		data, err := os.ReadFile(filepath.Join(*dir, "catalog.json"))
+		if err == nil {
+			var sig []byte
+			if sig, err = os.ReadFile(filepath.Join(*dir, "catalog.json.minisig")); err == nil {
+				err = catalog.Verify(*pub, data, sig)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Println("ok")
+		return 0
+	}
+	fmt.Fprintln(os.Stderr, "unknown catalog command", args[0])
+	return 2
+}

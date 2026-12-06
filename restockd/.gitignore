@@ -1,0 +1,5 @@
+/bin/
+/dist/
+*.test
+/internal/web/dist/*
+!/internal/web/dist/index.html
