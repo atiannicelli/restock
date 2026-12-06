@@ -1,0 +1,60 @@
+name: Catalog source
+description: Suggest content for Restock to stock.
+labels: [catalog]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Restock downloads each item straight from its publisher and shares it only on your local network. See [the catalog docs](https://github.com/atiannicelli/restock/blob/main/docs/catalog.md) for what an item needs.
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      placeholder: NHS medicines A to Z
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Download URL
+      description: Where the content comes from. It should be the original publisher or its official mirror.
+    validations:
+      required: true
+  - type: input
+    id: licence
+    attributes:
+      label: Licence
+      description: The licence or terms, with a link to the publisher's own statement of them.
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Approximate size
+      placeholder: 1.2 GB
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it change?
+      options:
+        - Daily
+        - Weekly
+        - Monthly
+        - A few times a year
+        - Yearly or less
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter offline?
+      description: Who would use it when the internet is down, and for what?
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
