@@ -30,6 +30,9 @@ const (
 // Version is set at build time with -ldflags "-X .../config.Version=...".
 var Version = "0.1.0-dev"
 
+// Commit is the source commit, set at build time like Version.
+var Commit = ""
+
 // CatalogPublicKey is the minisign public key the published catalog is signed with, set at build time with
 // -ldflags "-X .../config.CatalogPublicKey=RW...". When empty, only the bundled or local catalog is used.
 var CatalogPublicKey = ""
@@ -184,16 +187,16 @@ func setInt(p *int, v int) {
 	}
 }
 
-func (c *Config) RunDir() string              { return filepath.Join(c.StateDir, "run") }
-func (c *Config) DBPath() string              { return filepath.Join(c.StateDir, "restockd.db") }
-func (c *Config) CatalogDir() string          { return filepath.Join(c.StateDir, "catalog") }
-func (c *Config) KiwixDir() string            { return filepath.Join(c.StateDir, "kiwix") }
-func (c *Config) KiwixLibrary() string        { return filepath.Join(c.KiwixDir(), "library.xml") }
-func (c *Config) MapStylesDir() string        { return filepath.Join(c.StateDir, "maps", "styles") }
-func (c *Config) PidFile(name string) string  { return filepath.Join(c.RunDir(), name+".pid") }
-func (c *Config) LogFile(name string) string  { return filepath.Join(c.LogDir, name+".log") }
-func (c *Config) KiwixAddr() string           { return c.BindHost + ":" + strconv.Itoa(c.KiwixPort) }
-func (c *Config) OllamaAddr() string          { return c.BindHost + ":" + strconv.Itoa(c.OllamaPort) }
+func (c *Config) RunDir() string             { return filepath.Join(c.StateDir, "run") }
+func (c *Config) DBPath() string             { return filepath.Join(c.StateDir, "restockd.db") }
+func (c *Config) CatalogDir() string         { return filepath.Join(c.StateDir, "catalog") }
+func (c *Config) KiwixDir() string           { return filepath.Join(c.StateDir, "kiwix") }
+func (c *Config) KiwixLibrary() string       { return filepath.Join(c.KiwixDir(), "library.xml") }
+func (c *Config) MapStylesDir() string       { return filepath.Join(c.StateDir, "maps", "styles") }
+func (c *Config) PidFile(name string) string { return filepath.Join(c.RunDir(), name+".pid") }
+func (c *Config) LogFile(name string) string { return filepath.Join(c.LogDir, name+".log") }
+func (c *Config) KiwixAddr() string          { return c.BindHost + ":" + strconv.Itoa(c.KiwixPort) }
+func (c *Config) OllamaAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.OllamaPort) }
 
 // EnsureDirs creates the state and log directories.
 func (c *Config) EnsureDirs() error {

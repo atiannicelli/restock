@@ -263,3 +263,29 @@ func (s *Snapshot) Requires(id string) []string {
 	walk(id)
 	return out
 }
+
+// CategoryInfo is a catalog category with its display text.
+type CategoryInfo struct {
+	ID          string
+	Title       string
+	Description string
+}
+
+// Categories lists the catalog categories in display order.
+var Categories = []CategoryInfo{
+	{"reference", "Reference", "Encyclopedias, dictionaries and how-to wikis."},
+	{"medical", "Medical", "First aid, medicine and health references."},
+	{"survival", "Survival", "Preparedness, outdoor skills and emergency guides."},
+	{"food-agriculture", "Food and farming", "Growing, preserving and cooking food."},
+	{"repair-diy", "Repair and DIY", "Fixing, building and maintaining things."},
+	{"education", "Education", "Courses, textbooks and lessons."},
+	{"books", "Books", "Public-domain and openly licensed books."},
+	{"computing", "Computing", "Programming and computing references."},
+	{"communications", "Communications", "Radio and off-grid communications."},
+	{"language", "Language", "Dictionaries and language learning."},
+	{"maps", "Maps", "Offline maps and place search."},
+	{"ai", "AI models", "Local language models for Ask."},
+	{"media", "Media", "Video and audio collections."},
+	{"apps", "Apps", "Self-hosted apps."},
+	{"runtime", "Runtimes", "Programs Restock needs to serve what it stocks."},
+}

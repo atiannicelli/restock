@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -102,29 +104,36 @@ func catalogCmd(args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := os.WriteFile(*out+".pub", pt, 0o644); err != nil {
+		// The usual minisign layout: a comment line, then the key on the last line.
+		pubFile := fmt.Sprintf("untrusted comment: minisign public key %X\n%s\n", pub.ID(), pt)
+		if err := os.WriteFile(*out+".pub", []byte(pubFile), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		fmt.Println(pub.String())
 		return 0
 	case "verify":
-		fs := flag.NewFlagSet("catalog verify", flag.ContinueOnError)
-		dir := fs.String("dir", "dist/catalog", "directory with catalog.json and catalog.json.minisig")
-		pub := fs.String("pubkey", "", "minisign public key")
-		if fs.Parse(args[1:]) != nil {
+		flags := flag.NewFlagSet("catalog verify", flag.ContinueOnError)
+		dir := flags.String("dir", "dist/catalog", "directory with catalog.json, regions.json and their .minisig files")
+		pub := flags.String("pubkey", "", "minisign public key")
+		if flags.Parse(args[1:]) != nil {
 			return 2
 		}
-		data, err := os.ReadFile(filepath.Join(*dir, "catalog.json"))
-		if err == nil {
-			var sig []byte
-			if sig, err = os.ReadFile(filepath.Join(*dir, "catalog.json.minisig")); err == nil {
-				err = catalog.Verify(*pub, data, sig)
+		for _, name := range []string{"catalog.json", "regions.json"} {
+			data, err := os.ReadFile(filepath.Join(*dir, name))
+			if errors.Is(err, fs.ErrNotExist) && name == "regions.json" {
+				continue
 			}
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
+			if err == nil {
+				var sig []byte
+				if sig, err = os.ReadFile(filepath.Join(*dir, name+".minisig")); err == nil {
+					err = catalog.Verify(*pub, data, sig)
+				}
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+				return 1
+			}
 		}
 		fmt.Println("ok")
 		return 0

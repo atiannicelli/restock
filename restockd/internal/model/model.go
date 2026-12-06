@@ -446,7 +446,7 @@ type Volume struct {
 	ID                   string   `json:"id"`
 	Name                 string   `json:"name"`
 	MountPoint           *string  `json:"mount_point"`
-	Kind                 string   `json:"kind"`  // internal | external
+	Kind                 string   `json:"kind"` // internal | external
 	Filesystem           string   `json:"filesystem"`
 	State                string   `json:"state"` // online | offline | readonly
 	Adopted              bool     `json:"adopted"`

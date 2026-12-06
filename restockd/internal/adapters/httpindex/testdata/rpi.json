@@ -1,0 +1,13 @@
+{
+  "imager": {"latest_version": "1.8.5"},
+  "os_list": [
+    {"name": "Raspberry Pi OS (64-bit)", "url": "{{base}}/rpi/full.img.xz", "release_date": "2024-11-19", "image_download_size": 1},
+    {"name": "Raspberry Pi OS (other)", "subitems": [
+      {"name": "Raspberry Pi OS Lite (32-bit)", "url": "{{base}}/rpi/lite32.img.xz", "release_date": "2024-11-19", "image_download_size": 2},
+      {"name": "Raspberry Pi OS Lite (64-bit)", "url": "{{base}}/rpi/2024-07-04-lite.img.xz", "release_date": "2024-07-04", "image_download_size": 3}
+    ]},
+    {"name": "Pi 5 picks", "subitems": [
+      {"name": "Raspberry Pi OS Lite (64-bit)", "url": "{{base}}/rpi/2024-11-19-lite.img.xz", "release_date": "2024-11-19", "image_download_size": 6}
+    ]}
+  ]
+}

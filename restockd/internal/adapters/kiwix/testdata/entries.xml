@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:dc="http://purl.org/dc/terms/"
+      xmlns:opds="https://specs.opds.io/opds-1.2"
+      xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+  <id>8d055218-e613-39cb-5dfe-d8d3f2395cbe</id>
+  <title>Filtered Entries</title>
+  <updated>2026-12-06T01:09:57Z</updated>
+  <totalResults>5</totalResults>
+  <entry>
+    <id>urn:uuid:11111111-0000-0000-0000-000000000001</id>
+    <title>Wikipedia 100</title>
+    <updated>2026-09-01T00:00:00Z</updated>
+    <name>wikipedia_en_100</name>
+    <flavour>mini</flavour>
+    <dc:issued>2026-09-01T00:00:00Z</dc:issued>
+    <link type="text/html" href="https://browse.library.kiwix.org/content/wikipedia_en_100_mini_2026-09" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="{{base}}/zim/wikipedia/wikipedia_en_100_mini_2026-09.zim.meta4" length="2048" />
+  </entry>
+  <entry>
+    <id>urn:uuid:11111111-0000-0000-0000-000000000002</id>
+    <title>Wikipedia 100</title>
+    <updated>2026-11-01T00:00:00Z</updated>
+    <name>wikipedia_en_100</name>
+    <flavour>mini</flavour>
+    <dc:issued>2026-11-01T00:00:00Z</dc:issued>
+    <link rel="http://opds-spec.org/image/thumbnail" href="/catalog/v2/illustration/x/?size=48" type="image/png;width=48;height=48;scale=1"/>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="/zim/wikipedia/wikipedia_en_100_mini_2026-11.zim.meta4" length="2048" />
+  </entry>
+  <entry>
+    <id>urn:uuid:11111111-0000-0000-0000-000000000003</id>
+    <title>Wikipedia 100</title>
+    <updated>2026-12-01T00:00:00Z</updated>
+    <name>wikipedia_en_100</name>
+    <flavour>nopic</flavour>
+    <dc:issued>2026-12-01T00:00:00Z</dc:issued>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="{{base}}/zim/wikipedia/wikipedia_en_100_nopic_2026-12.zim.meta4" length="3072" />
+  </entry>
+  <entry>
+    <id>urn:uuid:11111111-0000-0000-0000-000000000004</id>
+    <title>Wikipedia 100 extra</title>
+    <updated>2026-12-02T00:00:00Z</updated>
+    <name>wikipedia_en_100_extra</name>
+    <flavour>mini</flavour>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="{{base}}/zim/wikipedia/wikipedia_en_100_extra_mini_2026-12.zim.meta4" length="3072" />
+  </entry>
+  <entry>
+    <id>urn:uuid:7b80c338-6d92-949a-dbe1-2cdaefedb943</id>
+    <title>Go Docs</title>
+    <updated>2026-10-02T00:00:00Z</updated>
+    <name>devdocs_en_go</name>
+    <flavour></flavour>
+    <dc:issued>2026-10-02T00:00:00Z</dc:issued>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="{{base}}/zim/devdocs/devdocs_en_go_2026-10.zim.meta4" length="1024" />
+  </entry>
+</feed>

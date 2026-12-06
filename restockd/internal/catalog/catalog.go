@@ -179,6 +179,7 @@ type Store struct {
 	mu       sync.RWMutex
 	snap     *Snapshot
 	custom   []Item
+	merged   *Snapshot
 	lastSync SyncState
 }
 
@@ -255,26 +256,31 @@ func (s *Store) loadSigned(dir, source string) (*Snapshot, error) {
 func (s *Store) set(snap *Snapshot) {
 	s.mu.Lock()
 	s.snap = snap
+	s.merged = nil
 	s.mu.Unlock()
 }
 
 // Snapshot returns the current catalog, including custom items.
 func (s *Store) Snapshot() *Snapshot {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.snap == nil {
-		return NewSnapshot(File{SchemaVersion: 1}, nil, "bundled")
+		s.snap = NewSnapshot(File{SchemaVersion: 1, Items: []Item{}, Kits: []Kit{}}, nil, "bundled")
 	}
-	if len(s.custom) > 0 {
-		return s.snap.WithCustom(s.custom)
+	if len(s.custom) == 0 {
+		return s.snap
 	}
-	return s.snap
+	if s.merged == nil {
+		s.merged = s.snap.WithCustom(s.custom)
+	}
+	return s.merged
 }
 
 // SetCustom replaces the custom items merged into snapshots.
 func (s *Store) SetCustom(items []Item) {
 	s.mu.Lock()
 	s.custom = items
+	s.merged = nil
 	s.mu.Unlock()
 }
 
@@ -339,7 +345,9 @@ func (s *Store) Sync(ctx context.Context, baseURL string) (result string, change
 	if err != nil {
 		return "", nil, err
 	}
-	cur := s.Snapshot()
+	s.mu.RLock()
+	cur := s.snap
+	s.mu.RUnlock()
 	if cur != nil && cur.Version() != "" && !Newer(f.Version, cur.Version()) {
 		if f.Version == cur.Version() {
 			return "not_modified", nil, nil

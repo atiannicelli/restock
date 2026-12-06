@@ -4,14 +4,373 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"sync"
+	"time"
 
+	"github.com/atiannicelli/restock/restockd/internal/adminapi"
+	"github.com/atiannicelli/restock/restockd/internal/alerts"
+	"github.com/atiannicelli/restock/restockd/internal/ask"
+	"github.com/atiannicelli/restock/restockd/internal/catalog"
+	"github.com/atiannicelli/restock/restockd/internal/catalogsvc"
 	"github.com/atiannicelli/restock/restockd/internal/config"
+	"github.com/atiannicelli/restock/restockd/internal/connectivity"
+	"github.com/atiannicelli/restock/restockd/internal/core"
+	"github.com/atiannicelli/restock/restockd/internal/documents"
+	"github.com/atiannicelli/restock/restockd/internal/events"
+	"github.com/atiannicelli/restock/restockd/internal/gateway"
+	"github.com/atiannicelli/restock/restockd/internal/httpx"
+	"github.com/atiannicelli/restock/restockd/internal/lan"
+	"github.com/atiannicelli/restock/restockd/internal/pipeline"
+	"github.com/atiannicelli/restock/restockd/internal/portalapi"
+	"github.com/atiannicelli/restock/restockd/internal/preflight"
+	"github.com/atiannicelli/restock/restockd/internal/readiness"
+	"github.com/atiannicelli/restock/restockd/internal/scheduler"
+	"github.com/atiannicelli/restock/restockd/internal/search"
+	"github.com/atiannicelli/restock/restockd/internal/services/kiwix"
+	"github.com/atiannicelli/restock/restockd/internal/services/maps"
+	"github.com/atiannicelli/restock/restockd/internal/services/ollama"
+	"github.com/atiannicelli/restock/restockd/internal/settings"
+	"github.com/atiannicelli/restock/restockd/internal/store"
+	"github.com/atiannicelli/restock/restockd/internal/supervisor"
+	"github.com/atiannicelli/restock/restockd/internal/volumes"
+	"github.com/atiannicelli/restock/restockd/internal/web"
 )
 
+// ErrRestart is returned by Run when the admin API asked for a restart.
+var ErrRestart = errors.New("restart requested")
+
+// Daemon is a running restockd.
 type Daemon struct {
-	cfg *config.Config
+	cfg     *config.Config
+	log     *slog.Logger
+	logw    io.Closer
+	started time.Time
+
+	db     *store.DB
+	bus    *events.Bus
+	client *http.Client
+	guard  *httpx.Guard
+	set    *settings.Store
+	cat    *catalog.Store
+	csvc   *catalogsvc.Service
+	al     *alerts.Manager
+	vols   *volumes.Manager
+	mon    *connectivity.Monitor
+	gw     *gateway.Gateway
+	lan    *lan.Manager
+	rdy    *readiness.Runner
+	admin  *adminapi.Server
+	portal *portalapi.Server
+	sock   net.Listener
+
+	reg     *core.Registry
+	sup     *supervisor.Supervisor
+	kiwix   *kiwix.Service
+	ollama  *ollama.Service
+	index   *search.Index
+	maps    *maps.Service
+	docs    *documents.Service
+	ask     *ask.Service
+	planner *preflight.Planner
+	pipe    *pipeline.Pipeline
+	sched   *scheduler.Scheduler
+
+	retMu   sync.Mutex
+	retired map[string]catalog.Item
+	retBase *catalog.Snapshot
+	retSnap *catalog.Snapshot
+
+	ctx     context.Context
+	cancel  context.CancelFunc
+	bg      sync.WaitGroup
+	restart chan struct{}
+	closers []func()
 }
 
-func New(cfg *config.Config) (*Daemon, error) { return &Daemon{cfg: cfg}, nil }
+// New returns a daemon for cfg. Start or Run brings it up.
+func New(cfg *config.Config) (*Daemon, error) {
+	return &Daemon{cfg: cfg, restart: make(chan struct{}, 1)}, nil
+}
 
-func (d *Daemon) Run(ctx context.Context) error { return errors.New("not wired yet") }
+// Run starts the daemon and serves until ctx ends or a restart is requested.
+func (d *Daemon) Run(ctx context.Context) error {
+	if err := d.Start(ctx); err != nil {
+		d.Stop()
+		return err
+	}
+	var err error
+	select {
+	case <-ctx.Done():
+	case <-d.restart:
+		err = ErrRestart
+	}
+	d.log.Info("restockd stopping", "restart", err != nil)
+	d.Stop()
+	return err
+}
+
+// Start opens the state, starts every component and returns once the gateway and the admin socket are listening.
+func (d *Daemon) Start(parent context.Context) error {
+	cfg := d.cfg
+	d.started = time.Now().UTC()
+	d.ctx, d.cancel = context.WithCancel(parent)
+	ctx := d.ctx
+	if err := cfg.EnsureDirs(); err != nil {
+		return err
+	}
+	if err := d.openLog(); err != nil {
+		return err
+	}
+	d.log.Info("restockd starting", "version", config.Version, "dev", cfg.Dev, "state_dir", cfg.StateDir,
+		"offline", cfg.Offline)
+
+	db, err := store.Open(cfg.DBPath())
+	if err != nil {
+		return fmt.Errorf("open state: %w", err)
+	}
+	d.db = db
+	d.closers = append(d.closers, func() { db.Close() })
+	d.bus = events.NewBus()
+	d.client, d.guard = httpx.New(cfg)
+	d.al = alerts.New(db, d.bus, d.log)
+
+	if d.set, err = settings.Open(ctx, db, cfg.CatalogURL); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	d.cat = &catalog.Store{Dir: cfg.CatalogDir(), PublicKey: cfg.CatalogPublicKey, BundledDir: cfg.BundledCatalog,
+		LocalDir: cfg.LocalCatalog, Client: d.client}
+	if err := d.cat.Load(); err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+	d.csvc = catalogsvc.New(d.cat, db, d.bus, d.al, d.set, d.log)
+	if err := d.csvc.Load(ctx); err != nil {
+		return fmt.Errorf("catalog: %w", err)
+	}
+
+	if err := d.openVolumes(ctx); err != nil {
+		return err
+	}
+	d.openNetwork()
+	if err := d.openStock(ctx); err != nil {
+		return err
+	}
+	d.openPortal()
+	if err := d.openGateway(ctx); err != nil {
+		return err
+	}
+	if err := d.lan.Start(ctx); err != nil {
+		d.log.Warn("lan sharing could not be restored", "component", "gateway", "err", err)
+	}
+	d.openReadiness(ctx)
+	if err := d.openAdmin(); err != nil {
+		return err
+	}
+	d.goRun(func(ctx context.Context) { d.mon.Run(ctx) })
+	d.goRun(func(ctx context.Context) { d.vols.Run(ctx, time.Minute) })
+	d.goRun(func(ctx context.Context) { d.csvc.Run(ctx) })
+	d.goRun(d.boot)
+	return nil
+}
+
+// Stop shuts every component down. It is safe to call after a failed Start.
+func (d *Daemon) Stop() {
+	if d.cancel != nil {
+		d.cancel()
+	}
+	d.stopStock()
+	if d.lan != nil {
+		d.lan.Stop()
+	}
+	if d.gw != nil {
+		_ = d.gw.Close()
+	}
+	if d.sock != nil {
+		_ = d.sock.Close()
+	}
+	d.bg.Wait()
+	for i := len(d.closers) - 1; i >= 0; i-- {
+		d.closers[i]()
+	}
+	d.closers = nil
+	if d.logw != nil {
+		_ = d.logw.Close()
+		d.logw = nil
+	}
+}
+
+func (d *Daemon) goRun(fn func(ctx context.Context)) {
+	d.bg.Add(1)
+	go func() {
+		defer d.bg.Done()
+		fn(d.ctx)
+	}()
+}
+
+// GatewayURL is the gateway's loopback base URL.
+func (d *Daemon) GatewayURL() string { return d.gw.LoopbackURL() }
+
+// AdminHandler serves the admin API in process (tests).
+func (d *Daemon) AdminHandler() http.Handler { return d.admin.Handler() }
+
+// Guard is the outbound client's guard, which records every external request.
+func (d *Daemon) Guard() *httpx.Guard { return d.guard }
+
+func (d *Daemon) openVolumes(ctx context.Context) error {
+	var disc volumes.Discoverer = &volumes.SystemDiscoverer{}
+	if d.cfg.Dev {
+		for _, dir := range d.cfg.Stockpiles {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return err
+			}
+		}
+		disc = &volumes.DevDiscoverer{Dirs: d.cfg.Stockpiles}
+	}
+	d.vols = volumes.NewManager(disc, d.db, d.bus, d.log, nil, d.set.Reserve)
+	if err := d.vols.Load(ctx); err != nil {
+		return fmt.Errorf("volumes: %w", err)
+	}
+	if err := d.vols.Refresh(ctx); err != nil {
+		d.log.Warn("volume discovery failed", "err", err)
+	}
+	return nil
+}
+
+func (d *Daemon) openNetwork() {
+	var probes []connectivity.Probe
+	if len(d.cfg.ConnectivityProbes) > 0 {
+		probes = connectivity.ProbesFromURLs(d.cfg.ConnectivityProbes)
+	}
+	d.mon = connectivity.New(connectivity.Options{
+		Client:       connectivity.NewProbeClient(),
+		Probes:       probes,
+		ForceOffline: d.cfg.Offline,
+		Bus:          d.bus,
+		Alerts:       d.al,
+		Log:          d.log.With("component", "connectivity"),
+	})
+}
+
+func (d *Daemon) openGateway(ctx context.Context) error {
+	d.gw = gateway.New(gateway.Options{
+		Config:       d.cfg,
+		Portal:       d.portal,
+		MapFile:      d.mapFile,
+		MapAssetsDir: d.mapAssetsDir,
+		FilesDir:     d.filesDir,
+		SPA:          web.FS(),
+		Log:          d.log,
+	})
+	if err := d.gw.Start(ctx); err != nil {
+		return fmt.Errorf("gateway: %w", err)
+	}
+	d.sup.SetBuiltin(supervisor.Builtin{Info: supervisor.Info{ID: "gateway", Title: "Gateway", Phase: "mvp", Path: "/",
+		Port: d.gw.Port()}})
+	d.lan = lan.New(lan.Options{
+		Config:  d.cfg,
+		KV:      d.db,
+		Bus:     d.bus,
+		Alerts:  d.al,
+		Gateway: d.gw,
+		Monitor: d.mon,
+		Log:     d.log.With("component", "gateway"),
+	})
+	d.log.Info("gateway listening", "component", "gateway", "url", d.gw.LoopbackURL())
+	return nil
+}
+
+func (d *Daemon) openAdmin() error {
+	d.admin = adminapi.New(d.adminDeps())
+	mux := d.admin.Mux()
+	lan.Handlers{M: d.lan}.Mount(mux, adminapi.Prefix)
+	connectivity.Handlers{M: d.mon}.Mount(mux, adminapi.Prefix)
+	d.rdy.Mount(mux, adminapi.Prefix)
+	d.mountAdminExtras(mux)
+	l, err := adminapi.Listen(d.cfg.Socket, d.cfg.SocketGroup)
+	if err != nil {
+		return fmt.Errorf("admin socket: %w", err)
+	}
+	d.sock = l
+	d.goRun(func(ctx context.Context) {
+		if err := d.admin.Serve(ctx, l); err != nil {
+			d.log.Error("admin API stopped", "err", err)
+		}
+	})
+	d.log.Info("admin API listening", "socket", d.cfg.Socket)
+	return nil
+}
+
+func (d *Daemon) adminDeps() adminapi.Deps {
+	deps := adminapi.Deps{
+		Config:      d.cfg,
+		DB:          d.db,
+		Bus:         d.bus,
+		Log:         d.log,
+		Catalog:     d.csvc,
+		Volumes:     d.vols,
+		Alerts:      d.al,
+		Settings:    d.set,
+		StartedAt:   d.started,
+		GatewayPort: d.gw.Port,
+		Restart: func() {
+			select {
+			case d.restart <- struct{}{}:
+			default:
+			}
+		},
+	}
+	d.stockDeps(&deps)
+	return deps
+}
+
+func (d *Daemon) openReadiness(ctx context.Context) {
+	d.rdy = readiness.New(ctx, readiness.Config{
+		DB:           d.db,
+		Bus:          d.bus,
+		Log:          d.log.With("component", "readiness"),
+		Server:       &readiness.Server{Dev: d.cfg.Dev},
+		Services:     d.serviceList,
+		Stock:        d.stockList,
+		Volumes:      d.vols.List,
+		VolumeRoot:   d.vols.Root,
+		Gateway:      d.gw.LoopbackURL,
+		HTTP:         loopbackClient(),
+		Endpoints:    d.readinessEndpoints,
+		Portal:       web.FS(),
+		Probes:       d.readinessProbes(),
+		Connectivity: func() string { return d.mon.Status().State },
+		AutoShare: func() (bool, time.Duration) {
+			s := d.lan.Settings()
+			return s.AutoEnable, time.Duration(s.OfflineMinutes) * time.Minute
+		},
+		Sharing: d.lan.Sharing,
+	})
+	if err := d.rdy.Recover(ctx); err != nil {
+		d.log.Warn("readiness recovery failed", "err", err)
+	}
+}
+
+// loopbackClient reaches only this Mac; it never goes through the offline guard.
+func loopbackClient() *http.Client {
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	return &http.Client{
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				host, _, err := net.SplitHostPort(addr)
+				if err != nil {
+					return nil, err
+				}
+				if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+					return nil, fmt.Errorf("refusing non-loopback address %s", addr)
+				}
+				return dialer.DialContext(ctx, network, addr)
+			},
+		},
+	}
+}

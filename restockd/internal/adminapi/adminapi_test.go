@@ -1,0 +1,390 @@
+package adminapi
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/atiannicelli/restock/restockd/internal/alerts"
+	"github.com/atiannicelli/restock/restockd/internal/apitest"
+	"github.com/atiannicelli/restock/restockd/internal/catalog"
+	"github.com/atiannicelli/restock/restockd/internal/catalogsvc"
+	"github.com/atiannicelli/restock/restockd/internal/config"
+	"github.com/atiannicelli/restock/restockd/internal/events"
+	"github.com/atiannicelli/restock/restockd/internal/model"
+	"github.com/atiannicelli/restock/restockd/internal/settings"
+	"github.com/atiannicelli/restock/restockd/internal/store"
+	"github.com/atiannicelli/restock/restockd/internal/volumes"
+)
+
+type fixture struct {
+	srv  *Server
+	http *httptest.Server
+	c    *apitest.Contract
+	cfg  *config.Config
+	al   *alerts.Manager
+	bus  *events.Bus
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	repo, _ := filepath.Abs("../../../catalog")
+	if _, err := os.Stat(filepath.Join(repo, "items")); err != nil {
+		t.Skip("repository catalog not found")
+	}
+	cfg := &config.Config{StateDir: dir, LogDir: filepath.Join(dir, "logs"), GatewayPort: 18080}
+	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(dir, "restockd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	bus := events.NewBus()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	set, err := settings.Open(ctx, db, "https://example.invalid/catalog/v1/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := &catalog.Store{LocalDir: repo, Dir: filepath.Join(dir, "catalog")}
+	if err := cs.Load(); err != nil {
+		t.Fatal(err)
+	}
+	al := alerts.New(db, bus, log)
+	csvc := catalogsvc.New(cs, db, bus, al, set, log)
+	if err := csvc.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	disc := &volumes.DevDiscoverer{Dirs: []string{filepath.Join(dir, "stockpile")}, Capacity: 500e9, Free: 200e9}
+	vm := volumes.NewManager(disc, db, bus, log, nil, set.Reserve)
+	if err := vm.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := vm.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Deps{Config: cfg, DB: db, Bus: bus, Log: log, Catalog: csvc, Volumes: vm, Alerts: al, Settings: set})
+	hs := httptest.NewServer(s.Handler())
+	t.Cleanup(hs.Close)
+	return &fixture{srv: s, http: hs, c: apitest.Admin(t), cfg: cfg, al: al, bus: bus}
+}
+
+func (f *fixture) do(t *testing.T, method, path, body string) (*http.Response, []byte) {
+	t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, _ := http.NewRequest(method, f.http.URL+Prefix+path, rd)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := f.c.Check(t, Prefix, resp)
+	return resp, b
+}
+
+func want(t *testing.T, resp *http.Response, code int, body []byte) {
+	t.Helper()
+	if resp.StatusCode != code {
+		t.Fatalf("%s %s: status %d, want %d: %s", resp.Request.Method, resp.Request.URL.Path, resp.StatusCode, code, body)
+	}
+}
+
+func TestReadOperations(t *testing.T) {
+	f := newFixture(t)
+	for _, p := range []string{"/health", "/system", "/settings", "/volumes", "/catalog", "/catalog/categories",
+		"/catalog/items", "/catalog/items?include_hidden=true", "/catalog/items?category=maps&q=overture",
+		"/catalog/items?stocked=false&phase=mvp", "/catalog/items/overture-region", "/catalog/kits",
+		"/catalog/custom-items", "/regions?q=united", "/alerts", "/alerts?state=all&limit=5"} {
+		resp, b := f.do(t, "GET", p, "")
+		want(t, resp, 200, b)
+	}
+	resp, b := f.do(t, "GET", "/catalog/items/nope", "")
+	want(t, resp, 404, b)
+	resp, b = f.do(t, "GET", "/regions?country=usa", "")
+	want(t, resp, 422, b)
+	resp, b = f.do(t, "PUT", "/catalog/items/overture-region/credentials", `{"password":"x"}`)
+	want(t, resp, 501, b)
+}
+
+func TestKitsSmallestFirst(t *testing.T) {
+	f := newFixture(t)
+	resp, b := f.do(t, "GET", "/catalog/kits", "")
+	want(t, resp, 200, b)
+	var out struct {
+		Kits []kitView `json:"kits"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil || len(out.Kits) == 0 {
+		t.Fatalf("%v %s", err, b)
+	}
+	for i, k := range out.Kits {
+		if k.ApproxBytes <= 0 {
+			t.Errorf("kit %s has no size", k.ID)
+		}
+		if i > 0 && k.DriveBytes < out.Kits[i-1].DriveBytes {
+			t.Errorf("kits out of order: %s before %s", out.Kits[i-1].ID, k.ID)
+		}
+	}
+	resp, b = f.do(t, "GET", "/catalog/kits/"+out.Kits[0].ID, "")
+	want(t, resp, 200, b)
+}
+
+func TestModelFitAndPhases(t *testing.T) {
+	f := newFixture(t)
+	resp, b := f.do(t, "GET", "/catalog/items?include_hidden=true", "")
+	want(t, resp, 200, b)
+	var out struct {
+		Items []itemSummary `json:"items"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	var sawModel bool
+	for _, it := range out.Items {
+		if it.Phase != "mvp" && (it.Status.Available || it.Status.UnavailableReason == nil || *it.Status.UnavailableReason != "later_phase") {
+			t.Errorf("%s: later-phase item status %+v", it.ID, it.Status)
+		}
+		if len(it.Status.ModelFit) > 0 {
+			sawModel = true
+		}
+	}
+	if !sawModel {
+		t.Error("no item reported model_fit")
+	}
+}
+
+func TestSettingsAndVolumes(t *testing.T) {
+	f := newFixture(t)
+	resp, b := f.do(t, "PATCH", "/settings", `{"storage":{"reserve_percent":20}}`)
+	want(t, resp, 200, b)
+	resp, b = f.do(t, "PATCH", "/settings", `{"storage":{"reserve_percent":90}}`)
+	want(t, resp, 422, b)
+	resp, b = f.do(t, "PATCH", "/settings", `{"nope":1}`)
+	want(t, resp, 422, b)
+
+	resp, b = f.do(t, "GET", "/volumes", "")
+	want(t, resp, 200, b)
+	var vs struct {
+		Volumes []model.Volume `json:"volumes"`
+	}
+	_ = json.Unmarshal(b, &vs)
+	if len(vs.Volumes) != 1 {
+		t.Fatalf("volumes: %s", b)
+	}
+	id := vs.Volumes[0].ID
+	if vs.Volumes[0].ReserveBytes != 100e9 {
+		t.Fatalf("reserve after settings change: %d", vs.Volumes[0].ReserveBytes)
+	}
+	resp, b = f.do(t, "PATCH", "/volumes/"+id, `{"reserve_override_bytes":5000000000}`)
+	want(t, resp, 200, b)
+	resp, b = f.do(t, "PATCH", "/volumes/"+id, `{"primary":false}`)
+	want(t, resp, 422, b)
+	resp, b = f.do(t, "POST", "/volumes/"+id+"/adopt", `{"primary":true}`)
+	want(t, resp, 200, b)
+	resp, b = f.do(t, "GET", "/volumes/vol-missing", "")
+	want(t, resp, 404, b)
+}
+
+func TestCustomItems(t *testing.T) {
+	f := newFixture(t)
+	in := `{"title":"Field Manual","category":"survival","adapter":"http-file",
+		"config":{"url":"https://example.org/manual.pdf"},"licence":{"name":"Public domain"},
+		"attribution":"US Army","rights_confirmed":true}`
+	resp, b := f.do(t, "POST", "/catalog/custom-items", in)
+	want(t, resp, 201, b)
+	var d itemDetail
+	_ = json.Unmarshal(b, &d)
+	if d.Item.ID != "custom-field-manual" || !d.Custom {
+		t.Fatalf("created %s", b)
+	}
+	resp, b = f.do(t, "GET", "/catalog/items/custom-field-manual", "")
+	want(t, resp, 200, b)
+	resp, b = f.do(t, "PUT", "/catalog/custom-items/custom-field-manual", strings.Replace(in, "Field Manual", "Field Manual 2", 1))
+	want(t, resp, 200, b)
+	resp, b = f.do(t, "GET", "/catalog/custom-items", "")
+	want(t, resp, 200, b)
+	if !strings.Contains(string(b), "Field Manual 2") {
+		t.Fatalf("list: %s", b)
+	}
+	resp, b = f.do(t, "POST", "/catalog/custom-items", strings.Replace(in, `"rights_confirmed":true`, `"rights_confirmed":false`, 1))
+	want(t, resp, 422, b)
+	resp, b = f.do(t, "DELETE", "/catalog/custom-items/custom-field-manual", "")
+	want(t, resp, 204, b)
+	resp, b = f.do(t, "DELETE", "/catalog/custom-items/custom-field-manual", "")
+	want(t, resp, 404, b)
+}
+
+func TestAlerts(t *testing.T) {
+	f := newFixture(t)
+	a := f.al.Raise(context.Background(), "internet_lost", "warning", "Internet lost", "No internet.", model.Subject{})
+	resp, b := f.do(t, "GET", "/alerts", "")
+	want(t, resp, 200, b)
+	if !strings.Contains(string(b), a.ID) {
+		t.Fatalf("alert missing: %s", b)
+	}
+	resp, b = f.do(t, "POST", "/alerts/"+a.ID+"/ack", "")
+	want(t, resp, 200, b)
+	resp, b = f.do(t, "GET", "/alerts", "")
+	want(t, resp, 200, b)
+	if strings.Contains(string(b), a.ID) {
+		t.Fatalf("acknowledged alert still open: %s", b)
+	}
+}
+
+func TestEventsStream(t *testing.T) {
+	f := newFixture(t)
+	f.bus.Publish(events.CatalogUpdated, map[string]any{"version": "x"})
+	first := f.bus.Seq()
+	f.bus.Publish(events.AlertRaised, map[string]any{"id": "a"})
+
+	req, _ := http.NewRequest("GET", f.http.URL+Prefix+"/events?types=alert,volume.changed", nil)
+	req.Header.Set("Last-Event-ID", "1")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	resp, err := http.DefaultClient.Do(req.WithContext(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content type %q", ct)
+	}
+	rd := bufio.NewReader(resp.Body)
+	next := func() (id, typ, data string) {
+		for {
+			line, err := rd.ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			line = strings.TrimRight(line, "\n")
+			switch {
+			case line == "" && typ != "":
+				return
+			case strings.HasPrefix(line, "id: "):
+				id = line[4:]
+			case strings.HasPrefix(line, "event: "):
+				typ = line[7:]
+			case strings.HasPrefix(line, "data: "):
+				data = line[6:]
+			}
+		}
+	}
+	_, typ, _ := next()
+	if typ != "alert" {
+		t.Fatalf("replayed %s (first seq %d)", typ, first)
+	}
+	f.bus.Publish(events.CatalogUpdated, nil)
+	f.bus.Publish(events.VolumeChanged, map[string]any{"id": "v"})
+	_, typ, data := next()
+	if typ != "volume.changed" || !strings.Contains(data, `"type":"volume.changed"`) {
+		t.Fatalf("got %s %s", typ, data)
+	}
+
+	req, _ = http.NewRequest("GET", f.http.URL+Prefix+"/events", nil)
+	req.Header.Set("Last-Event-ID", "99999")
+	resp2, err := http.DefaultClient.Do(req.WithContext(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	rd = bufio.NewReader(resp2.Body)
+	if _, typ, _ := next(); typ != "resync" {
+		t.Fatalf("want resync, got %s", typ)
+	}
+
+	resp3, b := f.do(t, "GET", "/events?types=bogus", "")
+	want(t, resp3, 422, b)
+}
+
+func TestLogs(t *testing.T) {
+	f := newFixture(t)
+	lines := []string{
+		`time=2026-01-01T00:00:00Z level=INFO msg=old component=gateway`,
+		`time=2026-01-02T00:00:00Z level=INFO msg=boot`,
+		`time=2026-01-03T00:00:00Z level=INFO msg=served component=gateway`,
+	}
+	if err := os.WriteFile(f.cfg.LogFile("restockd"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.cfg.LogFile("kiwix")+".1", []byte("rotated\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.cfg.LogFile("kiwix"), []byte("current\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp, b := f.do(t, "GET", "/logs?source=restockd&tail=2", "")
+	want(t, resp, 200, b)
+	if string(b) != lines[1]+"\n"+lines[2]+"\n" {
+		t.Fatalf("tail: %q", b)
+	}
+	resp, b = f.do(t, "GET", "/logs?source=gateway&since=2026-01-02T00:00:00Z", "")
+	want(t, resp, 200, b)
+	if string(b) != lines[2]+"\n" {
+		t.Fatalf("gateway since: %q", b)
+	}
+	resp, b = f.do(t, "GET", "/logs?source=kiwix", "")
+	want(t, resp, 200, b)
+	if string(b) != "rotated\ncurrent\n" {
+		t.Fatalf("rotated order: %q", b)
+	}
+	resp, b = f.do(t, "GET", "/logs?source=nope", "")
+	want(t, resp, 422, b)
+	resp, b = f.do(t, "GET", "/logs/bundle", "")
+	want(t, resp, 200, b)
+	if len(b) < 100 || string(b[:2]) != "PK" {
+		t.Fatalf("bundle is not a zip: %d bytes", len(b))
+	}
+}
+
+func TestUnixSocket(t *testing.T) {
+	f := newFixture(t)
+	sock := filepath.Join(os.TempDir(), "restock-test-"+time.Now().Format("150405.000")+".sock")
+	t.Cleanup(func() { os.Remove(sock) })
+	l, err := Listen(sock, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(sock); st.Mode().Perm() != 0o600 {
+		t.Fatalf("socket mode %v", st.Mode().Perm())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.srv.d.Config.SocketGroup = "nonexistent-restock-group"
+	done := make(chan error, 1)
+	go func() { done <- f.srv.Serve(ctx, l) }()
+	cl := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+	}}}
+	resp, err := cl.Get("http://localhost/v1/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("own user rejected: %d", resp.StatusCode)
+	}
+	if _, err := Listen(sock, ""); err == nil {
+		t.Fatal("second listener on a live socket")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

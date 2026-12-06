@@ -1,0 +1,52 @@
+name: restockd
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "restockd/**"
+      - "api/**"
+      - "catalog/**"
+      - ".github/workflows/restockd.yml"
+  pull_request:
+    paths:
+      - "restockd/**"
+      - "api/**"
+      - "catalog/**"
+      - ".github/workflows/restockd.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: restockd
+    env:
+      CGO_ENABLED: "1"
+      GOFLAGS: -tags=sqlite_fts5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: restockd/go.mod
+          cache-dependency-path: restockd/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      - name: Build
+        run: make build

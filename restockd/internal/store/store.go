@@ -18,18 +18,19 @@ import (
 
 // Kinds of stored documents.
 const (
-	KindStock      = "stock"
-	KindJob        = "job"
-	KindPlan       = "plan"
-	KindAlert      = "alert"
-	KindHistory    = "history" // id is <stock_id>/<job_id>
-	KindVolume     = "volume"
-	KindCustomItem = "custom_item"
-	KindReadiness  = "readiness"
-	KindAskSession = "ask_session"
-	KindAskMessage = "ask_message"
-	KindDocument   = "document"
-	KindTrend      = "storage_trend" // id is <date>/<volume_id>
+	KindStock       = "stock"
+	KindJob         = "job"
+	KindPlan        = "plan"
+	KindAlert       = "alert"
+	KindHistory     = "history" // id is <stock_id>/<job_id>
+	KindVolume      = "volume"
+	KindCustomItem  = "custom_item"
+	KindReadiness   = "readiness"
+	KindAskSession  = "ask_session"
+	KindAskMessage  = "ask_message"
+	KindDocument    = "document"
+	KindTrend       = "storage_trend" // id is <date>/<volume_id>
+	KindRetiredItem = "retired_item"  // last catalog definition of a stocked item
 )
 
 var ErrNotFound = errors.New("not found")
@@ -308,6 +309,16 @@ type LogLine struct {
 func (d *DB) AppendLog(ctx context.Context, kind, id, level, msg string) error {
 	_, err := d.db.ExecContext(ctx, `INSERT INTO logs(kind, id, at, level, message) VALUES(?, ?, ?, ?, ?)`, kind, id, now(), level, msg)
 	return err
+}
+
+// TailLogs returns the last n log lines for (kind, id), oldest first.
+func (d *DB) TailLogs(ctx context.Context, kind, id string, n int) ([]LogLine, error) {
+	var after int64
+	err := d.db.QueryRowContext(ctx, `SELECT coalesce(min(seq), 0) - 1 FROM (SELECT seq FROM logs WHERE kind = ? AND id = ? ORDER BY seq DESC LIMIT ?)`, kind, id, n).Scan(&after)
+	if err != nil {
+		return nil, err
+	}
+	return d.Logs(ctx, kind, id, after, n)
 }
 
 // Logs returns log lines for (kind, id) after seq, oldest first.

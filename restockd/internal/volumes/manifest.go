@@ -9,21 +9,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
 // ManifestEntry describes one stock entry on a volume, so the volume can be adopted by another Mac.
 type ManifestEntry struct {
-	StockID     string         `json:"stock_id"`
-	ItemID      string         `json:"item_id"`
-	Variant     string         `json:"variant"`
-	Params      map[string]any `json:"params"`
-	Version     string         `json:"version"`
-	Path        string         `json:"path"` // relative to the volume's Restock/ folder
-	Files       []ManifestFile `json:"files"`
-	Bytes       int64          `json:"bytes"`
+	StockID     string          `json:"stock_id"`
+	ItemID      string          `json:"item_id"`
+	Variant     string          `json:"variant"`
+	Params      map[string]any  `json:"params"`
+	Version     string          `json:"version"`
+	Path        string          `json:"path"` // relative to the volume's Restock/ folder
+	Files       []ManifestFile  `json:"files"`
+	Bytes       int64           `json:"bytes"`
 	Licence     ManifestLicence `json:"licence"`
-	ActivatedAt time.Time      `json:"activated_at"`
+	ActivatedAt time.Time       `json:"activated_at"`
 }
 
 type ManifestFile struct {
@@ -107,4 +108,22 @@ func NewUUID() string {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+var manifestLocks sync.Map // root -> *sync.Mutex
+
+// UpdateManifest applies fn to the manifest under root and writes it back, serialising concurrent updates of the
+// same volume within the process. The manifest is created if missing.
+func UpdateManifest(root string, fn func(m *Manifest) error) error {
+	mu, _ := manifestLocks.LoadOrStore(root, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+	m, err := EnsureManifest(root, "")
+	if err != nil {
+		return err
+	}
+	if err := fn(m); err != nil {
+		return err
+	}
+	return WriteManifest(root, m)
 }

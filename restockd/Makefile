@@ -2,7 +2,9 @@ GO ?= go
 GOFLAGS := -tags=sqlite_fts5
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.1.0-dev)
 CATALOG_PUBKEY ?=
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 LDFLAGS := -X github.com/atiannicelli/restock/restockd/internal/config.Version=$(VERSION) \
+	-X github.com/atiannicelli/restock/restockd/internal/config.Commit=$(COMMIT) \
 	-X github.com/atiannicelli/restock/restockd/internal/config.CatalogPublicKey=$(CATALOG_PUBKEY)
 PORTAL_DIST := ../portal/dist
 WEB_DIST := internal/web/dist

@@ -1,0 +1,11 @@
+{
+  "type": "Catalog",
+  "id": "Overture Releases",
+  "stac_version": "1.0.0",
+  "description": "Overture Maps releases",
+  "links": [
+    {"rel": "self", "href": "./catalog.json", "type": "application/json"},
+    {"rel": "child", "href": "./2026-10-22.0/catalog.json", "type": "application/json", "title": "2026-10-22.0"},
+    {"rel": "child", "href": "./2026-11-18.0/catalog.json", "type": "application/json", "title": "2026-11-18.0", "latest": true}
+  ]
+}

@@ -91,13 +91,17 @@ func Newf(status int, code, format string, a ...any) *Error {
 	return New(status, code, fmt.Sprintf(format, a...))
 }
 
-func BadRequest(detail string) *Error   { return New(http.StatusBadRequest, "bad_request", detail) }
-func NotFound(detail string) *Error     { return New(http.StatusNotFound, "not_found", detail) }
-func Internal(detail string) *Error     { return New(http.StatusInternalServerError, "internal", detail) }
-func NotImplemented() *Error            { return New(http.StatusNotImplemented, "not_implemented", "This operation belongs to a later phase.") }
-func Forbidden(detail string) *Error    { return New(http.StatusForbidden, "forbidden", detail) }
-func Offline(detail string) *Error      { return New(http.StatusServiceUnavailable, "offline", detail) }
-func Unreachable(detail string) *Error  { return New(http.StatusBadGateway, "source_unreachable", detail) }
+func BadRequest(detail string) *Error { return New(http.StatusBadRequest, "bad_request", detail) }
+func NotFound(detail string) *Error   { return New(http.StatusNotFound, "not_found", detail) }
+func Internal(detail string) *Error   { return New(http.StatusInternalServerError, "internal", detail) }
+func NotImplemented() *Error {
+	return New(http.StatusNotImplemented, "not_implemented", "This operation belongs to a later phase.")
+}
+func Forbidden(detail string) *Error { return New(http.StatusForbidden, "forbidden", detail) }
+func Offline(detail string) *Error   { return New(http.StatusServiceUnavailable, "offline", detail) }
+func Unreachable(detail string) *Error {
+	return New(http.StatusBadGateway, "source_unreachable", detail)
+}
 func Conflict(code, detail string) *Error { return New(http.StatusConflict, code, detail) }
 
 // InvalidParams makes a 422 invalid_params error with field errors.
