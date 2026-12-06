@@ -86,7 +86,14 @@ Separately, every merge to `main` that touches `catalog/` validates the items, b
 builder, signs it and publishes it to `https://atiannicelli.github.io/restock/catalog/v1/`. The catalog job is skipped
 until `restockd/` is on `main`, because restockd's builder does the signing.
 
-GitHub Pages serves the `gh-pages` branch, which both jobs write to:
+[`.github/workflows/regions.yml`](../.github/workflows/regions.yml) runs twice a week and on manual dispatch. When
+Overture's STAC catalog has a release newer than the published `regions.json`, or that file has no polygons, it runs
+`restockd catalog regions` with geometry (about 4.6 GB of reads), then rebuilds, signs and publishes the catalog with
+it, because `restockd` fetches `regions.json` only when `catalog.json` changes. The catalog job keeps that published
+file unless the committed box-only `catalog/regions.json` has a newer release, so a catalog edit doesn't drop the
+polygons. Dispatch with `force` to rebuild the same release.
+
+GitHub Pages serves the `gh-pages` branch, which all three workflows write to:
 
 ```text
 appcast.xml                 the Sparkle feed (SUFeedURL)

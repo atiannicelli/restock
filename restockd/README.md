@@ -70,12 +70,12 @@ Every helper binds to 127.0.0.1. The gateway is the only listener that can face 
 restockd catalog keygen --out key            # minisign key pair: key.key and key.pub
 restockd catalog build --src ../catalog --out bin/catalog [--key key.key] [--regions ../catalog/regions.json]
 restockd catalog verify --dir bin/catalog --pubkey RW...
-restockd catalog regions [--geometry=false] [--release 2026-11-18.0] [--out ../catalog/regions.json]
+restockd catalog regions [--geometry=false] [--release 2026-11-18.0] [--out ../catalog/regions.json] [--print-release]
 ```
 
 `build` reads `items/*.yaml` and `kits/*.yaml`, writes `catalog.json` (plus a checked copy of `--regions`), and signs each with a `.minisig`. Schema validation is `scripts/validate_catalog.py` (see `docs/catalog.md`). `verify` takes the bare `RW…` public key line.
 
-`regions` (or `make regions`) builds `catalog/regions.json` from the Overture divisions of the latest release in the STAC catalog. It lists the countries and dependencies (listed as `country`) and their first-level regions, with English and local names, admin level, parent and bounding box. Boxes that cross the antimeridian have west > east. With `--geometry` (the default) each entry also gets a simplified polygon (`--tolerance`, 0.01° by default) that regional extracts clip to; this reads every `division_area` geometry, about 4.6 GB for 2026-11-18.0, and needs the DuckDB spatial extension. `--geometry=false` reads only the attribute columns (a few minutes), and extracts then use the box. The committed file is the box-only build. The builder doesn't estimate extract sizes; pre-flight estimates them from the PMTiles directory at plan time.
+`regions` (or `make regions`) builds `catalog/regions.json` from the Overture divisions of the latest release in the STAC catalog. It lists the countries and dependencies (listed as `country`) and their first-level regions, with English and local names, admin level, parent and bounding box. Boxes that cross the antimeridian have west > east. With `--geometry` (the default) each entry also gets a simplified polygon (`--tolerance`, 0.01° by default) that regional extracts clip to; this reads every `division_area` geometry, about 4.6 GB for 2026-11-18.0, and needs the DuckDB spatial extension. `--geometry=false` reads only the attribute columns (a few minutes), and extracts then use the box. The committed file is the box-only build; `.github/workflows/regions.yml` publishes the polygon build to GitHub Pages for each new release. `--print-release` only prints the release that would be used. The builder doesn't estimate extract sizes; pre-flight estimates them from the PMTiles directory at plan time.
 
 ## Layout
 
