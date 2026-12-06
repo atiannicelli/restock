@@ -682,6 +682,7 @@ paths:
       tags: [Ask]
       operationId: getAskSession
       summary: Get a session with its messages and documents
+      description: A session owned by another browser's `restock_client` cookie returns `404 not_found`, the same as an unknown id.
       security:
         - restockClient: []
       responses:

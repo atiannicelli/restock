@@ -580,7 +580,7 @@ completely. The internet is untrusted: everything downloaded is verified, and th
   internet:
 
   ```text
-  default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   ```
 
   `blob:` workers and images are what MapLibre and pmtiles.js need. Responses also carry `X-Frame-Options: DENY`,
