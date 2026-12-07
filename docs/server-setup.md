@@ -10,6 +10,7 @@ of them for you. The commands below are what it runs, for anyone who wants to do
 - [Install Restock](#install-restock)
 - [Unattended recovery checklist](#unattended-recovery-checklist)
 - [Stockpile drives](#stockpile-drives)
+- [Media](#media)
 - [Network](#network)
 - [The offline drill](#the-offline-drill)
 - [Maintenance](#maintenance)
@@ -21,7 +22,7 @@ of them for you. The commands below are what it runs, for anyone who wants to do
 |---|---|
 | **Mac** | Any Apple-silicon Mac running macOS 26 or later. A Mac mini is ideal: small, quiet, about 5–10 W at idle, and it can restart on its own after a power cut. A laptop works but can't restart on its own after a power failure. |
 | **Memory** | 16 GB runs the library, maps and a small AI model (Qwen3 4B). 24 GB runs Qwen3 8B or gpt-oss 20B comfortably. 48 GB or more runs Qwen3 30B. Pre-flight checks each model against your Mac's memory. |
-| **Storage** | The internal SSD for models (they load faster from it), plus one or more external drives for the rest. SSDs over USB-C or Thunderbolt are best. Hard drives are fine for large archives such as Survivor Library or Project Gutenberg. |
+| **Storage** | The internal SSD for models (they load faster from it), plus one or more external drives for the rest. SSDs over USB-C or Thunderbolt are best. Hard drives are fine for large archives such as Survivor Library or Project Gutenberg, and for films and music. |
 | **UPS** | A UPS that reports to macOS over USB, sized to run the Mac, the drives **and the router** for at least 15 minutes. Without the router, nobody can reach the Mac. |
 | **Network** | Ethernet from the Mac to the router. Wi-Fi works, but Ethernet is faster and doesn't depend on Wi-Fi settings after a restart. |
 
@@ -171,6 +172,56 @@ Stealth mode can stay on. Restock only answers HTTP on its gateway port.
 - **Unplugging a drive** takes its items offline. Nothing is deleted, and they come back when the drive does. Eject
   drives from Restock's Storage view first so no restock is writing to them.
 
+## Media
+
+Restock runs [Jellyfin](https://jellyfin.org) for the household's films, TV, music and audiobooks. Add it in **Settings
+› Media**. Restock installs it, sets it up and keeps it updated; you add the files.
+
+- **Put media on an external drive.** Films and TV fill a 256 GB internal disk within a few dozen titles, and the
+  stockpile needs that room too. Restock suggests an external drive when you add Jellyfin. If Jellyfin is on the
+  internal disk and you add an external drive later, Settings › Media offers to move it there. Moving Jellyfin doesn't
+  move your files; move them across in Finder.
+- **The media folders** are `Restock/Media/` on the drive you chose, or `/Users/Shared/Restock/Media/` on the internal
+  disk. Each has `Movies`, `TV`, `Music` and `Audiobooks` folders, one for each Jellyfin library. **Show in Finder** in
+  Settings › Media opens them. Any administrator on the Mac can add, rename and delete files there, and Jellyfin picks
+  them up on its own. Jellyfin finds films and shows most reliably when they follow its
+  [naming guide](https://jellyfin.org/docs/general/server/media/movies/), for example
+  `Movies/Spirited Away (2001)/Spirited Away (2001).mkv` and `TV/Bluey (2018)/Season 01/Bluey S01E01.mkv`.
+- **Accounts.** Restock creates Jellyfin's admin account with a random password; **Save Password to Keychain** in
+  Settings › Media puts it in your login keychain. Add each person under **People** to give them their own account,
+  so Jellyfin remembers where they are in a film. Restock shows their password once, with a QR code that opens Jellyfin
+  on their phone. Anyone on the network can also sign in as **Household**, which has no password.
+- **The Jellyfin apps** for iPhone, Android, Apple TV and other TVs find the server at `http://restock.local/media`,
+  or at the IP address shown in Settings › Media and on the portal's Media page.
+- **Upgrades.** Restock keeps Jellyfin up to date with the other runtimes. Before it switches to another version, it
+  backs up Jellyfin's accounts, libraries and watch history, and keeps the previous version. A new major version waits
+  for you to approve it in Settings › Media. If something's wrong after an upgrade, **Roll Back** goes back to the
+  previous version and its data.
+
+### Time Machine
+
+Restock doesn't back up your media; Time Machine should. Restock checks Time Machine at most once an hour and warns,
+in Settings › Media and with a **Media isn't backed up** alert, when:
+
+- Time Machine has no backup destination (`tmutil destinationinfo`);
+- the last backup finished more than 7 days ago (`tmutil latestbackup`);
+- the media folders or Jellyfin's data are excluded from backups (`tmutil isexcluded`).
+
+Time Machine leaves external drives out of backups by default. If your media is on one, remove that drive from the
+excluded items in **System Settings > General > Time Machine > Options**, and use a backup drive at least as big as
+your media. Restock only reads Time Machine's settings; it never changes them.
+
+### Automatic login for Photos
+
+*Phase 3, planned.* Immich, the photo library, runs in Apple's `container` runtime. If it turns out it can't start
+before anyone logs in, it will run in your login session instead, and the readiness checklist will suggest turning on
+automatic login (**System Settings > Users & Groups > Automatically log in as**) so Photos comes back on its own after
+a power cut. Automatic login needs FileVault off, which step 1 already requires.
+
+The trade-off: after a restart, anyone at the Mac has your logged-in desktop until the screen locks. If you turn
+automatic login on, set the screen to lock soon after (**System Settings > Lock Screen**). Everything else in Restock,
+Jellyfin included, starts at boot without it.
+
 ## Network
 
 - Keep the Mac and the router on the UPS. In an outage, the router still hands out addresses and carries traffic even
@@ -183,11 +234,13 @@ Stealth mode can stay on. Restock only answers HTTP on its gateway port.
   sudo scutil --set LocalHostName restock
   ```
 
-- Sharing is off until you turn it on in the menu bar, or until **Share automatically when the internet is down**
-  turns it on. That setting is on by default and waits for 5 minutes offline, but it only acts on a network you've
-  marked as home: mark yours during setup or with **This is my home network** in **Sharing**. Restock recognises the
-  network by your router, so it needs no Location permission. Restock doesn't create a Wi-Fi network; it uses your
-  router's.
+- **Share on the network** in **Sharing** decides when sharing is on. **Always on home networks**, the default, shares
+  whenever the Mac is on your home network, so the household uses the portal and Jellyfin every day. **Only during an
+  outage** shares once the internet has been down for 5 minutes. **Off** shares only when you switch it on in the menu
+  bar.
+- Restock only shares by itself on a network you've marked as home: mark yours during setup or with **This is my home
+  network** in **Sharing**. Restock recognises the network by your router, so it needs no Location permission. Restock
+  doesn't create a Wi-Fi network; it uses your router's.
 - Restock uses port 80. If something else on the Mac already uses port 80, Restock falls back to 8080 and shows the
   full address, for example `http://restock.local:8080`.
 
@@ -197,8 +250,8 @@ Run the drill after stocking, and again every few months. It proves that everyth
 
 1. In the menu bar, open **Readiness > Offline drill** and click **Start**.
 2. When asked, unplug the cable between your router and your modem, or turn the modem off. Leave the router on.
-3. Restock waits for its connectivity check to report *offline*. If automatic sharing is on and this is your home
-   network, it turns sharing on after the delay you set.
+3. Restock waits for its connectivity check to report *offline*. On your home network, sharing is already on with
+   **Always on home networks**, and turns on after the delay you set with **Only during an outage**.
 4. Restock runs the full readiness check: every service, every portal page, every book, every map, a place search and
    an Ask question, all through the gateway.
 5. Check from a phone on your Wi-Fi: open `http://restock.local`, search the library, open the map, find the nearest
@@ -212,7 +265,7 @@ shut the Mac down, restore power, and check that the portal comes back on its ow
 
 | How often | What |
 |---|---|
-| Weekly | Glance at the menu bar for alerts: failed restocks, drives filling up, services restarting |
+| Weekly | Glance at the menu bar for alerts: failed restocks, drives filling up, services restarting, media not backed up |
 | Monthly | Run the quick readiness check. Look at **Storage > Trend** to see how fast the stockpile is growing |
 | Every few months | Run the offline drill and the power-cut test |
 | Every 3–5 years | Replace the UPS battery. Most UPS units warn when the battery fails its self-test |
@@ -227,6 +280,9 @@ shut the Mac down, restore power, and check that the portal comes back on its ow
 | Items on an external drive are *offline* after a restart | The drive didn't mount before login | Step 4, and check *Allow accessories to connect* if your Mac has it |
 | Phones can't open `restock.local` | The device doesn't resolve `.local` names | Use the IP address or QR code from the Sharing page |
 | Nobody on the LAN can connect, but the portal works on the Mac | Sharing is off, or the firewall is blocking `restockd` | Turn sharing on, and check step 7 |
+| Sharing doesn't turn on by itself at home | The network isn't marked as home, **Share on the network** is **Off**, or you switched sharing off by hand | Mark the network with **This is my home network**, check the setting, or switch sharing on. With **Always on home networks**, switching sharing off by hand keeps it off until you switch it on again or the Mac joins another network |
+| A Jellyfin app can't find the server | The app doesn't resolve `.local` names, or the address is missing `/media` | Enter the IP address with `/media`, for example `http://192.168.1.20/media`, as shown on the portal's Media page |
+| New files don't appear in Jellyfin | They're outside the media folders, or Jellyfin doesn't recognise their names | Check they're under `Restock/Media/`, follow Jellyfin's naming guide, and run **Scan All Libraries** in Jellyfin's dashboard |
 | Restock uses port 8080 | Another app on the Mac uses port 80 | Quit that app, or keep using `:8080` |
 | Ask is very slow | The model is too big for memory, or is running on the CPU | Pick a smaller model (pre-flight shows which fit). Check the Ask status in the menu bar |
 | Restocks show *waiting for internet* | The connectivity check sees no internet | Expected during an outage. They run when it returns |
