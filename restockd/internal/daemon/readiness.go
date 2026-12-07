@@ -9,6 +9,7 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/model"
 	"github.com/atiannicelli/restock/restockd/internal/readiness"
 	"github.com/atiannicelli/restock/restockd/internal/search"
+	"github.com/atiannicelli/restock/restockd/internal/services/jellyfin"
 )
 
 // readinessEndpoints are the portal pages and API endpoints a full run requests through the gateway: the pages
@@ -51,6 +52,12 @@ func (d *Daemon) readinessEndpoints(ctx context.Context) []readiness.Endpoint {
 		eps = append(eps, readiness.Endpoint{ID: "portal.places", Group: "search",
 			Title: "Place categories answer", Path: "/api/v1/places/categories"})
 	}
+	if d.media.Running() {
+		eps = append(eps,
+			readiness.Endpoint{ID: "portal.media", Group: "media", Title: "The media API answers", Path: "/api/v1/media"},
+			readiness.Endpoint{ID: "media.web", Group: "media", Title: "Jellyfin answers through the gateway",
+				Path: "/media/health"})
+	}
 	return eps
 }
 
@@ -59,7 +66,46 @@ func (d *Daemon) readinessProbes() []readiness.Probe {
 		{Level: readiness.Full, Run: d.probeMaps},
 		{Level: readiness.Full, Run: d.probePlaces},
 		{Level: readiness.Full, Run: d.probeAsk},
+		{Level: readiness.Quick, Run: d.probeMedia},
 	}
+}
+
+// probeMedia checks Jellyfin's setup and that Time Machine backs up the media. Time Machine is only ever a warning:
+// Restock doesn't make backups.
+func (d *Daemon) probeMedia(ctx context.Context) []readiness.Check {
+	if !d.media.Stocked() {
+		return nil
+	}
+	st := d.media.Status(ctx)
+	setup := check("media.setup", "media", "Jellyfin is set up", nil, false)
+	switch {
+	case st.Setup.Error != nil:
+		setup.Result = readiness.Fail
+		setup.Message = st.Setup.Error
+		setup.Fix = model.Ptr("Open Settings › Media. Restock tries the setup again while Jellyfin runs.")
+	case !st.Setup.Done:
+		setup.Result = readiness.Warn
+		msg := "Restock sets Jellyfin up once it runs."
+		if st.StateReason != nil {
+			msg = *st.StateReason
+		}
+		setup.Message = &msg
+	}
+	tm := check("media.time_machine", "media", "Time Machine backs up the media", nil, false)
+	if t := st.TimeMachine; t != nil && t.State != jellyfin.TMOK {
+		tm.Result = readiness.Warn
+		tm.Message = &t.Message
+		switch t.State {
+		case jellyfin.TMNoDestination:
+			tm.Fix = model.Ptr("Set up Time Machine in System Settings › General › Time Machine, with a backup drive " +
+				"at least as big as the media drive.")
+		case jellyfin.TMExcluded:
+			tm.Fix = model.Ptr("Remove the media folders from Time Machine's excluded items.")
+		case jellyfin.TMStale:
+			tm.Fix = model.Ptr("Connect the Time Machine drive, or choose Back Up Now.")
+		}
+	}
+	return []readiness.Check{setup, tm}
 }
 
 func check(id, group, title string, err error, skip bool) readiness.Check {

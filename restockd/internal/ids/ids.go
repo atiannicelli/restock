@@ -1,4 +1,4 @@
-// Package ids makes the prefixed ULID identifiers the APIs use (stk_, job_, pln_, alr_, doc_, rdy_, ses_, msg_).
+// Package ids makes the prefixed ULID identifiers the APIs use (stk_, job_, pln_, alr_, doc_, rdy_, ses_, msg_, per_).
 package ids
 
 import (
@@ -20,6 +20,7 @@ const (
 	Session   = "ses_"
 	Message   = "msg_"
 	Change    = "chg_"
+	Person    = "per_"
 )
 
 var (

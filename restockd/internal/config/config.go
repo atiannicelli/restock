@@ -21,10 +21,12 @@ const (
 	DefaultGatewayFallbackPort = 8080
 	DefaultKiwixPort           = 8701
 	DefaultOllamaPort          = 8702
+	DefaultJellyfinPort        = 8704
 
-	DevGatewayPort = 18080
-	DevKiwixPort   = 18701
-	DevOllamaPort  = 18702
+	DevGatewayPort  = 18080
+	DevKiwixPort    = 18701
+	DevOllamaPort   = 18702
+	DevJellyfinPort = 18704
 )
 
 // Version is set at build time with -ldflags "-X .../config.Version=...".
@@ -51,6 +53,7 @@ type Config struct {
 	GatewayFallbackPort int
 	KiwixPort           int
 	OllamaPort          int
+	JellyfinPort        int
 
 	// BindHost is the loopback address helpers and the loopback gateway bind to.
 	BindHost string
@@ -92,6 +95,7 @@ func Parse(args []string) (*Config, error) {
 	fs.IntVar(&c.GatewayFallbackPort, "gateway-fallback-port", 0, "gateway port when the main one can't be bound (default 8080, dev 18081)")
 	fs.IntVar(&c.KiwixPort, "kiwix-port", 0, "kiwix-serve loopback port (default 8701, dev 18701)")
 	fs.IntVar(&c.OllamaPort, "ollama-port", 0, "ollama loopback port (default 8702, dev 18702)")
+	fs.IntVar(&c.JellyfinPort, "jellyfin-port", 0, "jellyfin loopback port (default 8704, dev 18704)")
 	fs.StringVar(&c.CatalogURL, "catalog-url", "", "catalog base URL (default "+DefaultCatalogURL+")")
 	fs.StringVar(&c.CatalogPublicKey, "catalog-pubkey", "", "minisign public key for the catalog (overrides the built-in key)")
 	fs.StringVar(&c.BundledCatalog, "bundled-catalog", "", "directory with the bundled catalog.json and regions.json (default ../Resources/catalog next to the binary)")
@@ -135,6 +139,7 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.GatewayFallbackPort, DevGatewayPort+1)
 		setInt(&c.KiwixPort, DevKiwixPort)
 		setInt(&c.OllamaPort, DevOllamaPort)
+		setInt(&c.JellyfinPort, DevJellyfinPort)
 		if c.VolumeWait == 5*time.Minute {
 			c.VolumeWait = 0
 		}
@@ -152,6 +157,7 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.GatewayFallbackPort, DefaultGatewayFallbackPort)
 		setInt(&c.KiwixPort, DefaultKiwixPort)
 		setInt(&c.OllamaPort, DefaultOllamaPort)
+		setInt(&c.JellyfinPort, DefaultJellyfinPort)
 	}
 	if c.SocketGroup == "none" {
 		c.SocketGroup = ""
@@ -173,7 +179,7 @@ func (c *Config) applyDefaults() error {
 	if c.BindHost == "" {
 		c.BindHost = "127.0.0.1"
 	}
-	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort} {
+	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.JellyfinPort} {
 		if p <= 0 || p > 65535 {
 			return errors.New("ports must be between 1 and 65535")
 		}
@@ -197,6 +203,11 @@ func (c *Config) PidFile(name string) string { return filepath.Join(c.RunDir(), 
 func (c *Config) LogFile(name string) string { return filepath.Join(c.LogDir, name+".log") }
 func (c *Config) KiwixAddr() string          { return c.BindHost + ":" + strconv.Itoa(c.KiwixPort) }
 func (c *Config) OllamaAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.OllamaPort) }
+func (c *Config) JellyfinAddr() string       { return c.BindHost + ":" + strconv.Itoa(c.JellyfinPort) }
+
+// JellyfinDir holds Jellyfin's data and configuration; JellyfinBackupsDir its copies from before a version change.
+func (c *Config) JellyfinDir() string        { return filepath.Join(c.StateDir, "jellyfin") }
+func (c *Config) JellyfinBackupsDir() string { return filepath.Join(c.StateDir, "jellyfin-backups") }
 
 // EnsureDirs creates the state and log directories.
 func (c *Config) EnsureDirs() error {

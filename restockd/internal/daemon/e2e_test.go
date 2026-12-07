@@ -136,7 +136,8 @@ func devConfig(t *testing.T, state, catalogDir string, o *origin, offline bool) 
 		"--bundled-catalog", filepath.Join(state, "no-bundle"),
 		"--catalog-url", o.srv.URL + "/catalog/", "--probe-url", o.srv.URL + "/probe",
 		"--gateway-port", fmt.Sprint(freePort(t)), "--gateway-fallback-port", fmt.Sprint(freePort(t)),
-		"--kiwix-port", fmt.Sprint(freePort(t)), "--ollama-port", fmt.Sprint(freePort(t))}
+		"--kiwix-port", fmt.Sprint(freePort(t)), "--ollama-port", fmt.Sprint(freePort(t)),
+		"--jellyfin-port", fmt.Sprint(freePort(t))}
 	if offline {
 		args = append(args, "--offline")
 	}

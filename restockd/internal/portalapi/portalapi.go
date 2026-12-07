@@ -117,7 +117,7 @@ func (s *Server) routes() {
 	s.Handle("GET /search", s.search)
 	s.Handle("GET /files", s.files)
 	s.Handle("GET /sources", s.sources)
-	for _, p := range []string{"/learn", "/media", "/apps", "/tools"} {
+	for _, p := range []string{"/learn", "/apps", "/tools"} {
 		s.Handle("GET "+p, func(http.ResponseWriter, *http.Request) error { return problem.NotImplemented() })
 	}
 	s.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, r *http.Request) {

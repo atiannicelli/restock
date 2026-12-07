@@ -2,33 +2,34 @@
 schema_version: 1
 id: jellyfin
 title: Jellyfin media server
-summary: Streams photos, music and videos from folders you choose on the Mac to devices on your network.
+summary: Plays your movies, TV, music and audiobooks from the Restock media folders on every TV, phone and computer at home, through the Jellyfin apps or a browser.
 category: media
 tags:
 - video
-- photos
 - music
+- audiobooks
 phase: '2'
 languages:
 - mul
 homepage: https://jellyfin.org/
 publisher: Jellyfin
 source:
-  adapter: http-index
+  adapter: http-file
   config:
-    index_url: https://repo.jellyfin.org/files/server/macos/latest-stable/arm64/
-    format: html
-    link_pattern: jellyfin_(?P<version>\d+(\.\d+)+)-arm64\.tar\.xz$
-    select: newest
+    url: https://repo.jellyfin.org/files/server/macos/stable/v12.4/arm64/jellyfin_12.4-arm64.tar.xz
+    bytes: 85731032
+    version: '12.4'
     checksum:
-      kind: none
+      kind: pinned
+      algorithm: sha256
+      value: c107d4e0d85e8ba12924c9114d2a8ad43e9d83540a67923dbef788b93311fe2d
     unpack: tar.xz
 variants:
 - id: macos-arm64
   title: macOS on Apple silicon
   tier: standard
-  approx_bytes: 120000000
-  approx_note: Rough estimate of the server download; metadata grows with your library.
+  approx_bytes: 85731032
+  approx_note: The server download; Jellyfin's own data grows with your library.
 default_variant: macos-arm64
 licence:
   spdx: GPL-2.0-only
@@ -39,16 +40,22 @@ source_code:
   approx_bytes: 2600000
 attribution: Jellyfin contributors, GPL 2.0.
 size:
-  resolver: http-head
+  resolver: pinned
   accuracy: exact
-  stored_ratio: 2.5
+  stored_ratio: 3
   overhead_bytes: 2000000000
 schedule:
   kind: on_release
-  check_every: P1W
+  check_every: P1D
+requires:
+- runtime-jellyfin-ffmpeg
 serve:
   service: jellyfin
   section: media
 storage:
   dir: runtimes
-notes: Jellyfin only reads folders the admin picks; Restock never copies media into the stockpile.
+notes: >-
+  Pinned in the catalog, so a catalog update is what moves Jellyfin to a new version. Restock backs up Jellyfin's data
+  before switching and keeps the previous version for rollback; a new major version waits for the admin's approval.
+  The server package includes jellyfin-web (GPL-2.0, https://github.com/jellyfin/jellyfin-web). Restock never copies
+  media into the stockpile: people add their own files to the Restock media folders.

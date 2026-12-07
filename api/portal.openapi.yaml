@@ -1123,7 +1123,10 @@ paths:
     get:
       tags: [Phase 2]
       operationId: listMediaLibraries
-      summary: Shared media folders served by Jellyfin
+      summary: Movies, TV, music and audiobooks served by Jellyfin
+      description: |
+        Jellyfin itself is served by the gateway under `/media/` (its web app at `/media/web/`) and has its own
+        accounts. This lists its libraries and the address the Jellyfin apps connect to.
       x-phase: '2'
       responses:
         '200':
@@ -1132,14 +1135,24 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [libraries]
+                required: [libraries, web_url, server_urls]
                 properties:
                   libraries:
                     type: array
                     items:
                       $ref: '#/components/schemas/MediaLibrary'
-        '501':
-          $ref: '#/components/responses/NotImplemented'
+                  web_url:
+                    description: Jellyfin's web app.
+                    type: string
+                    examples: [/media/web/]
+                  server_urls:
+                    description: |
+                      The server addresses to enter in the Jellyfin apps, the Bonjour name first. They work while
+                      sharing is on.
+                    type: array
+                    items:
+                      type: string
+                    examples: [['http://restock.local/media', 'http://192.168.1.20/media']]
         '503':
           $ref: '#/components/responses/SectionUnavailable'
   /apps:
@@ -3123,10 +3136,12 @@ components:
           type: string
         kind:
           type: string
-          enum: [photos, videos, music, mixed]
+          enum: [photos, videos, music, books, mixed]
         item_count:
+          description: Titles in the library (films, series, albums, books), not files.
           type: integer
         url:
+          description: The library in Jellyfin's web app.
           type: string
           examples: ['/media/web/#/list.html?parentId=0123456789abcdef']
     AppDownload:

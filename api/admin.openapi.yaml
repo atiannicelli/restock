@@ -3853,7 +3853,7 @@ components:
           examples: [server.autorestart, content.stk_01JDX0000000000000000000000.files]
         group:
           type: string
-          enum: [server, services, content, portal, maps, search, ask, offline, lan]
+          enum: [server, services, content, portal, maps, search, ask, media, offline, lan]
         title:
           type: string
         result:
@@ -3968,6 +3968,9 @@ components:
             - item_retired
             - credentials_needed
             - readiness_failed
+            - media_upgrade_waiting
+            - media_not_backed_up
+            - media_setup_failed
         severity:
           type: string
           enum: [info, warning, critical]

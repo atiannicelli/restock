@@ -83,6 +83,14 @@ var titles = map[string]string{
 	"document_limit":           "Document limit reached",
 	"queue_full":               "Queue full",
 	"method_not_allowed":       "Method not allowed",
+	"media_not_ready":          "Media server not ready",
+	"media_not_stocked":        "Media server not stocked",
+	"media_rolled_back":        "Media server rolled back",
+	"media_no_backup":          "No media server backup",
+	"media_no_upgrade":         "No media server upgrade waiting",
+	"person_exists":            "Person exists",
+	"account_exists":           "Account exists",
+	"account_missing":          "Account missing",
 }
 
 // New makes an Error.

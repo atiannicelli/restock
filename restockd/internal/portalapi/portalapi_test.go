@@ -183,6 +183,7 @@ func TestSections(t *testing.T) {
 	check("ask", false, "not_stocked", 0)
 	check("files", true, "", 1)
 	check("learn", false, "coming_later", 0)
+	check("media", false, "not_stocked", 0)
 	check("sources", true, "", 3)
 }
 
@@ -296,7 +297,7 @@ func TestSourcesAndPhase2(t *testing.T) {
 	if region == nil || *region != "Rhode Island" {
 		t.Errorf("region = %v", region)
 	}
-	for _, p := range []string{"/learn", "/media", "/apps", "/tools"} {
+	for _, p := range []string{"/learn", "/apps", "/tools"} {
 		f.get(t, p, 501, nil)
 	}
 	resp, err := http.Get(f.http.URL + Prefix + "/nope")

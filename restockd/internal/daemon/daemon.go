@@ -32,6 +32,7 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/readiness"
 	"github.com/atiannicelli/restock/restockd/internal/scheduler"
 	"github.com/atiannicelli/restock/restockd/internal/search"
+	"github.com/atiannicelli/restock/restockd/internal/services/jellyfin"
 	"github.com/atiannicelli/restock/restockd/internal/services/kiwix"
 	"github.com/atiannicelli/restock/restockd/internal/services/maps"
 	"github.com/atiannicelli/restock/restockd/internal/services/ollama"
@@ -75,6 +76,7 @@ type Daemon struct {
 	ollama  *ollama.Service
 	index   *search.Index
 	maps    *maps.Service
+	media   *jellyfin.Service
 	docs    *documents.Service
 	ask     *ask.Service
 	planner *preflight.Planner
@@ -267,8 +269,11 @@ func (d *Daemon) openGateway(ctx context.Context) error {
 		MapAssetsDir: d.mapAssetsDir,
 		FilesDir:     d.filesDir,
 		SourceDir:    d.sourceDir,
-		SPA:          web.FS(),
-		Log:          d.log,
+		Apps: map[string]gateway.App{
+			"/media/": {Addr: d.cfg.JellyfinAddr(), Section: "media", Title: "Media", MaxBody: 64 << 20},
+		},
+		SPA: web.FS(),
+		Log: d.log,
 	})
 	if err := d.gw.Start(ctx); err != nil {
 		return fmt.Errorf("gateway: %w", err)
@@ -294,6 +299,7 @@ func (d *Daemon) openAdmin() error {
 	lan.Handlers{M: d.lan}.Mount(mux, adminapi.Prefix)
 	connectivity.Handlers{M: d.mon}.Mount(mux, adminapi.Prefix)
 	d.rdy.Mount(mux, adminapi.Prefix)
+	d.media.MountAdmin(mux, adminapi.Prefix)
 	d.mountAdminExtras(mux)
 	l, err := adminapi.Listen(d.cfg.Socket, d.cfg.SocketGroup, d.log)
 	if err != nil {

@@ -54,6 +54,7 @@ curl --unix-socket "$STATE/run/admin.sock" http://restock/v1/system
 | `--gateway-fallback-port` | 8080 (dev 18081) | Used when the main port can't be bound. |
 | `--kiwix-port` | 8701 (dev 18701) | kiwix-serve loopback port. |
 | `--ollama-port` | 8702 (dev 18702) | Ollama loopback port. |
+| `--jellyfin-port` | 8704 (dev 18704) | Jellyfin loopback port. |
 | `--catalog-url` | the published catalog | Catalog base URL. |
 | `--catalog-pubkey` | built in | minisign public key that signs the catalog. |
 | `--bundled-catalog` | `../Resources/catalog` next to the binary | Catalog shipped with the app, used until the first sync. |

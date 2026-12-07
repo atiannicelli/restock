@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
 	"github.com/atiannicelli/restock/restockd/internal/core"
@@ -58,6 +59,14 @@ func (p *Pipeline) servedFor(e *model.StockEntry, it *catalog.Item, s served) co
 	return out
 }
 
+// healthTimeout is the configured health-check bound, or longer for a service that asks for it.
+func (p *Pipeline) healthTimeout(svc core.Service) time.Duration {
+	if s, ok := svc.(core.SlowHealth); ok && s.HealthTimeout() > p.cfg.HealthTimeout {
+		return s.HealthTimeout()
+	}
+	return p.cfg.HealthTimeout
+}
+
 func sameLocation(a, b served) bool { return a.VolumeID == b.VolumeID && a.Path == b.Path }
 
 // swapIn runs activate, health and cleanup. Activation is not interrupted by a cancel; a cancel that arrives during
@@ -108,7 +117,7 @@ func (p *Pipeline) swapIn(h *handle, it *catalog.Item, a core.Adapter, env *core
 		if err != nil {
 			return err
 		}
-		hctx, cancel := context.WithTimeout(actx, p.cfg.HealthTimeout)
+		hctx, cancel := context.WithTimeout(actx, p.healthTimeout(svc))
 		defer cancel()
 		if err := svc.Health(hctx, p.servedFor(e, it, sw.Next)); err != nil {
 			p.logf(h.doc.ID, "error", "Health check failed: %v", err)

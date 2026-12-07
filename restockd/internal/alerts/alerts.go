@@ -29,6 +29,9 @@ const (
 	ItemRetired         = "item_retired"
 	CredentialsNeeded   = "credentials_needed"
 	ReadinessFailed     = "readiness_failed"
+	MediaUpgradeWaiting = "media_upgrade_waiting"
+	MediaNotBackedUp    = "media_not_backed_up"
+	MediaSetupFailed    = "media_setup_failed"
 
 	Info     = "info"
 	Warning  = "warning"
