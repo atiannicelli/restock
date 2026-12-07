@@ -611,7 +611,10 @@ completely. The internet is untrusted: everything downloaded is verified, and th
 - **Least privilege.** `restockd` runs as `_restock`, which owns only the Restock folders. `restock-helper` runs as
   root only for the setup actions listed above, only when the app asks over XPC, and checks the app's code signature.
 - **Admin socket.** `/Library/Application Support/Restock/run/admin.sock` is owned by `_restock` with group `admin`
-  and mode `0660`. `restockd` also checks the caller's user with `getpeereid` and accepts only members of `admin`.
+  and mode `0660`. `_restock` isn't a member of `admin`, so `restock-helper` gives the `run/` folder (mode `0750`) the
+  `admin` group and the socket inherits it. If the folder has another group, `restockd` logs a warning and makes the
+  socket `0666`. Either way `restockd` checks the caller's credentials (`LOCAL_PEERCRED`) and accepts only root, its
+  own user and members of `admin`.
 - **LAN hardening.** The LAN side is read-only. Every helper listens on loopback. Upload size limits and per-client
   rate limits apply to Ask (20 new sessions and 10 messages a minute). The `restock_client` cookie is `HttpOnly` and
   `SameSite=Strict`. `POST`, `PATCH` and `DELETE` requests need an `Origin` whose host matches the `Host` (or

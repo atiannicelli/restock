@@ -66,7 +66,7 @@ public struct ScreenView: View {
     public var body: some View {
         Group {
             if case .unreachable = env.store.connection {
-                ConnectionBanner(store: env.store)
+                ConnectionBanner(store: env.store, openSettings: env.openSettings)
             } else {
                 switch screen {
                 case .status: StatusView(env: env)

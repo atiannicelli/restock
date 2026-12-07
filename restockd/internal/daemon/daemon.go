@@ -101,6 +101,9 @@ func New(cfg *config.Config) (*Daemon, error) {
 // Run starts the daemon and serves until ctx ends or a restart is requested.
 func (d *Daemon) Run(ctx context.Context) error {
 	if err := d.Start(ctx); err != nil {
+		if d.log != nil {
+			d.log.Error("restockd failed to start", "err", err)
+		}
 		d.Stop()
 		return err
 	}
@@ -292,7 +295,7 @@ func (d *Daemon) openAdmin() error {
 	connectivity.Handlers{M: d.mon}.Mount(mux, adminapi.Prefix)
 	d.rdy.Mount(mux, adminapi.Prefix)
 	d.mountAdminExtras(mux)
-	l, err := adminapi.Listen(d.cfg.Socket, d.cfg.SocketGroup)
+	l, err := adminapi.Listen(d.cfg.Socket, d.cfg.SocketGroup, d.log)
 	if err != nil {
 		return fmt.Errorf("admin socket: %w", err)
 	}

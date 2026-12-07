@@ -26,12 +26,14 @@ func daemonController(
     _ status: DaemonStatus = .enabled,
     helperStatus: DaemonStatus? = nil,
     helper: any PrivilegedHelper = FakePrivilegedHelper(),
+    bundleProblem: DaemonBundleProblem? = nil,
     defaults: UserDefaults
 ) -> DaemonController {
     DaemonController(
         service: FakeDaemonService(status: status),
         helperService: FakeDaemonService(status: helperStatus ?? status),
         helper: helper,
+        bundleProblem: bundleProblem,
         defaults: defaults
     )
 }
@@ -41,4 +43,48 @@ func scratchDefaults(_ name: String = #function) -> UserDefaults {
     let defaults = UserDefaults(suiteName: suite)!
     defaults.removePersistentDomain(forName: suite)
     return defaults
+}
+
+@MainActor
+final class Flag {
+    var value = false
+}
+
+/// A helper whose `prepareService` waits until `open()` and then fails with `error`.
+final class GatedHelper: PrivilegedHelper, @unchecked Sendable {
+    private let lock = NSLock()
+    private var gate: CheckedContinuation<Void, Never>?
+    private var opened = false
+    let error: any Error
+
+    init(error: any Error) {
+        self.error = error
+    }
+
+    var waiting: Bool { lock.withLock { gate != nil } }
+
+    func open() {
+        let gate = lock.withLock {
+            opened = true
+            defer { self.gate = nil }
+            return self.gate
+        }
+        gate?.resume()
+    }
+
+    func prepareService() async throws {
+        await withCheckedContinuation { continuation in
+            let resumeNow = lock.withLock {
+                if opened { return true }
+                gate = continuation
+                return false
+            }
+            if resumeNow { continuation.resume() }
+        }
+        throw error
+    }
+
+    func prepareVolume(mountPoint: String) async throws {}
+
+    func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {}
 }

@@ -229,6 +229,15 @@ public final class RestockStore {
         connection == .connected && system != nil && system?.setupCompletedAt == nil
     }
 
+    /// Waits until restockd answers, then reports whether setup is unfinished. restockd may still be starting when the
+    /// app opens, for example just after it was installed or updated.
+    public func needsSetupOnceConnected(poll: Duration = .seconds(1)) async -> Bool {
+        while connection != .connected {
+            do { try await Task.sleep(for: poll) } catch { return false }
+        }
+        return needsSetup
+    }
+
     public var runningJobs: [Schemas.Job] { queue?.running ?? [] }
     public var queuedJobs: [Schemas.Job] { queue?.queued ?? [] }
 

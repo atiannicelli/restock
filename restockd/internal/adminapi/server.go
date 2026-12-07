@@ -4,6 +4,7 @@ package adminapi
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -115,8 +116,9 @@ func (s *Server) Handler() http.Handler {
 }
 
 // Listen creates the Unix socket, replacing a stale one. With a group the socket is mode 0660 and owned by the group,
-// otherwise 0600.
-func Listen(path, group string) (net.Listener, error) {
+// otherwise 0600. The socket inherits its folder's group, which restock-helper sets; when restockd can't change the
+// group itself (it isn't a member), the socket is 0666 and the peer check alone limits access.
+func Listen(path, group string, log *slog.Logger) (net.Listener, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -135,8 +137,13 @@ func Listen(path, group string) (net.Listener, error) {
 		if g, err := user.LookupGroup(group); err == nil {
 			gid, _ := strconv.Atoi(g.Gid)
 			if err := os.Chown(path, -1, gid); err != nil {
-				l.Close()
-				return nil, err
+				if !errors.Is(err, fs.ErrPermission) {
+					l.Close()
+					return nil, err
+				}
+				log.Warn("admin socket group not set; the peer check alone limits access", "socket", path,
+					"group", group, "err", err)
+				mode = 0o666
 			}
 		}
 	}

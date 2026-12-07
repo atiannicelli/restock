@@ -11,6 +11,9 @@ private let stateDirCommands = [
     "/bin/mkdir -p /Library/Logs/Restock",
     "/usr/sbin/chown -R _restock:_restock /Library/Logs/Restock",
     "/bin/chmod -h 0755 /Library/Logs/Restock",
+    "/bin/mkdir -p '/Library/Application Support/Restock/run'",
+    "/usr/sbin/chown -R _restock:admin '/Library/Application Support/Restock/run'",
+    "/bin/chmod -h 0750 '/Library/Application Support/Restock/run'",
 ]
 
 @Suite struct CommandTests {

@@ -217,7 +217,8 @@ The LaunchDaemon runs as `_restock`, which the privileged helper creates before 
 before restockd, then asks it over XPC to:
 
 - **prepare the service:** create the hidden `_restock` user and group (a free ID in 400–499, the same number for both
-  when it can), then `/Library/Application Support/Restock` and `/Library/Logs/Restock` owned by them;
+  when it can), then `/Library/Application Support/Restock` and `/Library/Logs/Restock` owned by them, with the state
+  folder's `run/` in group `admin` so restockd's admin socket inherits it. The app asks again after each update;
 - **adopt a volume:** for `/` that's `/Users/Shared/Restock`, for `/Volumes/<name>` it's `/Volumes/<name>/Restock`. It
   turns off "Ignore ownership on this volume", creates `Restock/staging/` owned by `_restock`, keeps `staging/` out of
   Spotlight and Time Machine, and refuses network, read-only, non-APFS/HFS+ volumes and symbolic links;

@@ -17,11 +17,15 @@ public enum PrivilegedHelperError: LocalizedError, Equatable, Sendable {
     case unavailable(String)
     /// The helper ran the action and it failed.
     case failed(String)
+    /// macOS took the call but never started the helper.
+    case noAnswer
 
     public var errorDescription: String? {
         switch self {
         case .unavailable:
             "Restock's setup helper isn't available. Check that Restock is allowed in System Settings › General › Login Items & Extensions, then try again."
+        case .noAnswer:
+            "Restock's setup helper didn't start. macOS sometimes won't start a background service that was just installed again until the Mac restarts. Restart this Mac, then open Restock and try again."
         case .failed(let message):
             message
         }
@@ -34,9 +38,12 @@ public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     public typealias ConnectionFactory = @Sendable () -> NSXPCConnection
 
     let makeConnection: ConnectionFactory
+    /// How long to wait for the helper's first answer before deciding macOS didn't start it.
+    let startTimeout: TimeInterval
 
-    public init(makeConnection: @escaping ConnectionFactory = XPCPrivilegedHelper.machService) {
+    public init(makeConnection: @escaping ConnectionFactory = XPCPrivilegedHelper.machService, startTimeout: TimeInterval = 20) {
         self.makeConnection = makeConnection
+        self.startTimeout = startTimeout
     }
 
     /// The helper's Mach service, held to the helper's identifier and, in Developer ID builds, the app's own team.
@@ -47,7 +54,9 @@ public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     }
 
     public func version() async throws -> String {
-        try await call { helper, done in helper.getVersion { done(.success($0)) } }
+        let connection = connect()
+        defer { connection.invalidate() }
+        return try await send(on: connection, timeout: startTimeout, Self.getVersion)
     }
 
     public func prepareService() async throws {
@@ -69,15 +78,37 @@ public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
         message.map { .failure(PrivilegedHelperError.failed($0)) } ?? .success(())
     }
 
-    private func call<Value: Sendable>(
-        _ body: (any RestockHelperProtocol, @escaping @Sendable (Result<Value, any Error>) -> Void) -> Void
-    ) async throws -> Value {
+    private static func getVersion(_ helper: any RestockHelperProtocol, _ done: @escaping @Sendable (Result<String, any Error>) -> Void) {
+        helper.getVersion { done(.success($0)) }
+    }
+
+    private func connect() -> NSXPCConnection {
         let connection = makeConnection()
         connection.remoteObjectInterface = HelperIdentity.interface()
         connection.resume()
+        return connection
+    }
+
+    /// launchd can accept a call and never start the helper, so the first answer has a time limit; the action itself can
+    /// take as long as it needs.
+    private func call<Value: Sendable>(
+        _ body: (any RestockHelperProtocol, @escaping @Sendable (Result<Value, any Error>) -> Void) -> Void
+    ) async throws -> Value {
+        let connection = connect()
         defer { connection.invalidate() }
-        return try await withCheckedThrowingContinuation { continuation in
+        _ = try await send(on: connection, timeout: startTimeout, Self.getVersion)
+        return try await send(on: connection, timeout: nil, body)
+    }
+
+    private func send<Value: Sendable>(
+        on connection: NSXPCConnection, timeout: TimeInterval?,
+        _ body: (any RestockHelperProtocol, @escaping @Sendable (Result<Value, any Error>) -> Void) -> Void
+    ) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
             let once = ResumeOnce(continuation)
+            if let timeout {
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { once.resume(.failure(PrivilegedHelperError.noAnswer)) }
+            }
             let proxy = connection.remoteObjectProxyWithErrorHandler { error in
                 once.resume(.failure(PrivilegedHelperError.unavailable(error.localizedDescription)))
             }

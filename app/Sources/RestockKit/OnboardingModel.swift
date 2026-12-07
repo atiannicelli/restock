@@ -191,6 +191,9 @@ public final class OnboardingModel {
         case .requiresApproval:
             return ChecklistItem(id: "background_item", title: title, detail: "Allow Restock in System Settings › General › Login Items & Extensions.", result: .fail, fix: .backgroundItem)
         case .notRegistered, .notFound:
+            if let problem = daemon.bundleProblem {
+                return ChecklistItem(id: "background_item", title: title, detail: problem.message, result: .fail)
+            }
             return ChecklistItem(id: "background_item", title: title, detail: "restockd isn't registered to start at boot.", result: .fail, fix: .backgroundItem)
         }
     }

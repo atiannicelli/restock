@@ -24,7 +24,7 @@ public struct MenuBarContent: View {
                 Spacer()
             }
             if case .unreachable = store.connection {
-                Button("Open Settings…") { openMain(.status) }
+                Button("Open Settings…") { env.openSettings() }
             } else {
                 if let connectivity = store.connectivity {
                     HStack(spacing: 6) {
@@ -76,6 +76,8 @@ public struct MenuBarContent: View {
             HStack {
                 Button("Open Restock") { openMain(.status) }
                     .keyboardShortcut("o")
+                Button("Settings…") { env.openSettings() }
+                    .keyboardShortcut(",")
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
@@ -163,24 +165,26 @@ public struct OnboardingView: View {
             Text("restockd does the downloading and serving. It runs at boot, before anyone logs in, so your stock stays available after a power cut.")
             GroupBox {
                 HStack {
-                    Image(systemName: model.daemon.status == .enabled ? "checkmark.circle.fill" : "exclamationmark.circle")
-                        .foregroundStyle(model.daemon.status == .enabled ? .green : .orange)
+                    Image(systemName: daemonHealthy ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .foregroundStyle(daemonHealthy ? .green : .orange)
                     Text(daemonText)
                     Spacer()
-                    switch model.daemon.status {
-                    case .enabled:
-                        EmptyView()
-                    case .requiresApproval:
-                        Button("Open Login Items…") { model.daemon.openLoginItemsSettings() }
-                    case .notRegistered, .notFound:
-                        Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
+                    if let progress = model.daemon.progress {
+                        ProgressView().controlSize(.small)
+                        Text(progress).foregroundStyle(.secondary)
+                    } else {
+                        daemonAction
                     }
                 }
                 .padding(6)
             }
             if let error = model.daemon.error { Text(error).foregroundStyle(.red) }
             if model.daemon.status == .enabled, model.store.connection != .connected {
-                HStack { ProgressView().controlSize(.small); Text("Waiting for restockd to answer…") }
+                if let stall = model.daemon.stall {
+                    DaemonStallNotice(stall: stall)
+                } else {
+                    HStack { ProgressView().controlSize(.small); Text("Waiting for restockd to answer…") }
+                }
             }
         }
         .task(id: model.daemon.status) {
@@ -188,12 +192,30 @@ public struct OnboardingView: View {
         }
     }
 
+    @ViewBuilder
+    private var daemonAction: some View {
+        switch model.daemon.status {
+        case .enabled:
+            EmptyView()
+        case .requiresApproval:
+            Button("Open Login Items…") { model.daemon.openLoginItemsSettings() }
+        case .notRegistered, .notFound:
+            if model.daemon.bundleProblem == nil {
+                Button("Install") { Task { await model.installDaemon() } }.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private var daemonHealthy: Bool { model.daemon.status == .enabled && model.daemon.stall == nil }
+
     private var daemonText: String {
         switch model.daemon.status {
-        case .enabled: "restockd is installed and running."
+        case .enabled:
+            if model.store.connection == .connected { "restockd is installed and running." }
+            else if model.daemon.stall == nil { "restockd is installed and starting." }
+            else { "restockd is installed but isn't answering." }
         case .requiresApproval: "Allow Restock in System Settings › General › Login Items & Extensions."
-        case .notRegistered: "restockd isn't installed yet."
-        case .notFound: "This copy of Restock is missing restockd. Reinstall Restock from the disk image."
+        case .notRegistered, .notFound: model.daemon.bundleProblem?.message ?? "restockd isn't installed yet."
         }
     }
 
@@ -250,7 +272,10 @@ public struct OnboardingView: View {
         case .automatic:
             Button(busy ? "Fixing…" : "Fix") { Task { await model.applyFix(item) } }.disabled(busy)
         case .backgroundItem:
-            Button(model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install") { Task { await model.applyFix(item) } }
+            Button(model.daemon.progress ?? (model.daemon.status == .requiresApproval ? "Open Login Items…" : "Install")) {
+                Task { await model.applyFix(item) }
+            }
+            .disabled(model.daemon.progress != nil)
         case .confirmFixedAddress:
             Button(busy ? "Confirming…" : "I've reserved it") { Task { await model.applyFix(item) } }.disabled(busy)
         case .markHomeNetwork:
@@ -385,15 +410,18 @@ public struct SettingsView: View {
                     LabeledContent("Running since", value: Format.relative(system.startedAt))
                 }
                 HStack {
-                    switch env.daemon.status {
-                    case .enabled:
-                        Button("Restart") { Task { await env.store.restartDaemon() } }
-                        Button("Uninstall…", role: .destructive) { Task { await env.daemon.uninstall() } }
-                    case .requiresApproval:
-                        Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
-                    case .notRegistered, .notFound:
-                        Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
+                    if let progress = env.daemon.progress {
+                        ProgressView().controlSize(.small)
+                        Text(progress).foregroundStyle(.secondary)
+                    } else {
+                        daemonActions
                     }
+                }
+                if env.daemon.status != .enabled, let problem = env.daemon.bundleProblem {
+                    Text(problem.message).foregroundStyle(.secondary)
+                }
+                if env.daemon.status == .enabled, env.store.connection != .connected, let stall = env.daemon.stall {
+                    DaemonStallNotice(stall: stall)
                 }
                 if let error = env.daemon.error { Text(error).foregroundStyle(.red) }
             }
@@ -414,12 +442,26 @@ public struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    @ViewBuilder
+    private var daemonActions: some View {
+        switch env.daemon.status {
+        case .enabled:
+            Button("Restart") { Task { await env.store.restartDaemon() } }
+            Button("Uninstall…", role: .destructive) { Task { await env.daemon.uninstall() } }
+        case .requiresApproval:
+            Button("Open Login Items…") { env.daemon.openLoginItemsSettings() }
+        case .notRegistered, .notFound:
+            if env.daemon.bundleProblem == nil {
+                Button("Install") { Task { await env.daemon.install(appVersion: env.appVersion) } }
+            }
+        }
+    }
+
     private var daemonText: String {
         switch env.daemon.status {
         case .enabled: env.store.connection == .connected ? "Running" : "Installed, not answering"
         case .requiresApproval: "Waiting for approval"
-        case .notRegistered: "Not installed"
-        case .notFound: "Missing from the app"
+        case .notRegistered, .notFound: env.daemon.bundleProblem == nil ? "Not installed" : "Can't install from this copy"
         }
     }
 

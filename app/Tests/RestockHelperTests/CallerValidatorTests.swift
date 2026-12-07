@@ -121,9 +121,11 @@ final class LockedClock: @unchecked Sendable {
             listener.resume()
         }
 
-        var client: XPCPrivilegedHelper {
+        var client: XPCPrivilegedHelper { client() }
+
+        func client(startTimeout: TimeInterval = 20) -> XPCPrivilegedHelper {
             let endpoint = listener.endpoint
-            return XPCPrivilegedHelper(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) })
+            return XPCPrivilegedHelper(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) }, startTimeout: startTimeout)
         }
 
         deinit { listener.invalidate() }
@@ -155,6 +157,25 @@ final class LockedClock: @unchecked Sendable {
             try await client.apply(.backgroundItem)
         }
         #expect(server.runner.changes.isEmpty)
+    }
+
+    // A listener that never resumes stands in for a helper launchd never starts.
+    @Test func aHelperThatNeverStartsIsReportedInsteadOfWaitingForever() async {
+        let listener = NSXPCListener.anonymous()
+        defer { listener.invalidate() }
+        let endpoint = listener.endpoint
+        let client = XPCPrivilegedHelper(makeConnection: { NSXPCConnection(listenerEndpoint: endpoint) }, startTimeout: 0.2)
+        await #expect(throws: PrivilegedHelperError.noAnswer) { try await client.prepareService() }
+    }
+
+    @Test func theStartTimeoutDoesNotLimitTheActionItself() async throws {
+        let answer = directory(uid: 401, gid: 401)
+        let server = Server(runner: RecordingRunner { command in
+            Thread.sleep(forTimeInterval: 0.1)
+            return answer(command)
+        })
+        try await server.client(startTimeout: 0.3).prepareService()
+        #expect(server.runner.commands.count > 3)
     }
 
     @Test func aRejectedCallerSeesTheHelperAsUnavailable() async {
