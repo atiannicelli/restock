@@ -170,14 +170,21 @@ Jellyfin answers, `restockd` completes its setup through Jellyfin's own API:
 - an admin account, whose generated password the app saves in the admin's Keychain (`restockd` keeps a copy in its
   database, because `_restock` can't write to anyone's Keychain);
 - a Movies, TV, Music and Audiobooks library, each on its own media folder;
-- a passwordless **Household** account for TVs and shared devices, which can't change settings or delete anything;
+- a passwordless **Household** account for TVs and shared devices, which can't change settings or delete anything
+  (Jellyfin 12 asks every account for a password at sign-in, so people leave it empty);
 - the server name **Restock**, the plugin repository and plugin auto-updates off, because Restock decides what changes
   on the server, and hardware transcoding with VideoToolbox on.
 
 Setup runs again if a step fails or the media drive changes; it repoints the libraries at the folders on the new drive
 and never moves files. Libraries the admin deletes in Jellyfin stay deleted. The **People** list in Settings › Media
-creates and removes Jellyfin accounts through the same API; each person can have accounts in more than one app, so
+creates Jellyfin accounts through the same API, and removing someone turns their account off rather than deleting it,
+so their watch history is still there if they're added again. Each person can have accounts in more than one app, so
 Immich accounts can join the list later.
+
+Jellyfin watches the media folders for new files, but only the folders of libraries it has already found something
+in. So while a Restock library is empty, `restockd` checks its folder every 30 seconds, and once files have arrived
+and stopped changing it asks Jellyfin to scan the libraries, once for each set of files. After that scan Jellyfin
+watches the folder itself.
 
 **Jellyfin upgrades.** Jellyfin rewrites its database when a new version first starts, so `restockd` never switches
 versions with Jellyfin running on its data. Before activating another version it stops Jellyfin and copies its data

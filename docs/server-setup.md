@@ -183,14 +183,14 @@ Restock runs [Jellyfin](https://jellyfin.org) for the household's films, TV, mus
   move your files; move them across in Finder.
 - **The media folders** are `Restock/Media/` on the drive you chose, or `/Users/Shared/Restock/Media/` on the internal
   disk. Each has `Movies`, `TV`, `Music` and `Audiobooks` folders, one for each Jellyfin library. **Show in Finder** in
-  Settings › Media opens them. Any administrator on the Mac can add, rename and delete files there, and Jellyfin picks
-  them up on its own. Jellyfin finds films and shows most reliably when they follow its
-  [naming guide](https://jellyfin.org/docs/general/server/media/movies/), for example
+  Settings › Media opens them. Any administrator on the Mac can add, rename and delete files there, and they appear
+  in Jellyfin a minute or two after they finish copying. Jellyfin finds films and shows most reliably when they follow
+  its [naming guide](https://jellyfin.org/docs/general/server/media/movies/), for example
   `Movies/Spirited Away (2001)/Spirited Away (2001).mkv` and `TV/Bluey (2018)/Season 01/Bluey S01E01.mkv`.
 - **Accounts.** Restock creates Jellyfin's admin account with a random password; **Save Password to Keychain** in
   Settings › Media puts it in your login keychain. Add each person under **People** to give them their own account,
   so Jellyfin remembers where they are in a film. Restock shows their password once, with a QR code that opens Jellyfin
-  on their phone. Anyone on the network can also sign in as **Household**, which has no password.
+  on their phone. Anyone on the network can also sign in as **Household** and leave the password empty.
 - **The Jellyfin apps** for iPhone, Android, Apple TV and other TVs find the server at `http://restock.local/media`,
   or at the IP address shown in Settings › Media and on the portal's Media page.
 - **Upgrades.** Restock keeps Jellyfin up to date with the other runtimes. Before it switches to another version, it

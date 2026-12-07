@@ -125,8 +125,8 @@ export function Media(_: PageProps) {
       <section class="section" aria-labelledby="media-accounts-title">
         <h2 id="media-accounts-title">Signing in</h2>
         <p>
-          Anyone on this network can sign in as <strong>Household</strong>, which has no password. For your own account,
-          so Jellyfin remembers where you are in a film or show, ask whoever looks after this Mac.
+          Anyone on this network can sign in as <strong>Household</strong> and leave the password empty. For your own
+          account, so Jellyfin remembers where you are in a film or show, ask whoever looks after this Mac.
         </p>
       </section>
     </>

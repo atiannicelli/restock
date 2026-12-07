@@ -38,6 +38,9 @@ type fakeJellyfin struct {
 	triggersOff bool
 	hwAccel     string
 	nextID      int
+	// items holds the item counts of libraries by id; others hold 3.
+	items     map[string]int
+	refreshes int
 }
 
 type fakeUser struct {
@@ -181,7 +184,14 @@ func (f *fakeJellyfin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	case route == "GET /Items":
-		writeJSON(w, map[string]any{"TotalRecordCount": 3})
+		n, ok := f.items[r.URL.Query().Get("ParentId")]
+		if !ok {
+			n = 3
+		}
+		writeJSON(w, map[string]any{"TotalRecordCount": n})
+	case route == "POST /Library/Refresh":
+		f.refreshes++
+		w.WriteHeader(http.StatusNoContent)
 	case route == "GET /Users":
 		out := []any{}
 		for _, u := range f.users {
@@ -471,6 +481,57 @@ func TestSetup(t *testing.T) {
 	}
 }
 
+func TestScansFilesAddedToEmptyLibraries(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	ctx := context.Background()
+	f := h.fake
+	f.mu.Lock()
+	f.items = map[string]int{"lib-Movies": 0, "lib-TV": 0}
+	f.mu.Unlock()
+	movies := filepath.Join(h.dir, "vol", "vol_a", "Restock", "Media", "Movies")
+	write := func(name, data string) {
+		t.Helper()
+		p := filepath.Join(movies, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rounds := func(n, want int) {
+		t.Helper()
+		for range n {
+			h.svc.scanNewFiles(ctx)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.refreshes != want {
+			t.Fatalf("%d scans, want %d", f.refreshes, want)
+		}
+	}
+
+	write(".DS_Store", "x")
+	rounds(2, 0)
+
+	// A film still being copied waits for the copy to finish.
+	write("Film (2026)/Film (2026).mkv", "part")
+	rounds(1, 0)
+	write("Film (2026)/Film (2026).mkv", "partial copy")
+	rounds(1, 0)
+	rounds(1, 1)
+	// The same files don't cause another scan, even if Jellyfin finds nothing in them.
+	rounds(2, 1)
+
+	// Once Jellyfin has found something, it watches the folder itself.
+	f.mu.Lock()
+	f.items["lib-Movies"] = 1
+	f.mu.Unlock()
+	write("Other (2025)/Other (2025).mkv", "film")
+	rounds(2, 1)
+}
+
 func TestLibrariesFollowTheMediaDrive(t *testing.T) {
 	h := newHarness(t)
 	h.start()
@@ -629,14 +690,21 @@ func TestPortalLibraries(t *testing.T) {
 		t.Fatalf("urls: %+v", out)
 	}
 	kinds := map[string]string{}
+	urls := map[string]string{}
 	for _, l := range out.Libraries {
 		kinds[l.Title] = l.Kind
-		if !strings.HasPrefix(l.URL, "/media/web/#/list.html?parentId=") || l.ItemCount != 3 {
+		urls[l.Title] = l.URL
+		if l.ItemCount != 3 {
 			t.Errorf("library %+v", l)
 		}
 	}
 	if kinds["Movies"] != "videos" || kinds["TV"] != "videos" || kinds["Music"] != "music" || kinds["Audiobooks"] != "books" {
 		t.Fatalf("kinds = %v", kinds)
+	}
+	if urls["Movies"] != "/media/web/#/movies?topParentId=lib-Movies&collectionType=movies" ||
+		urls["TV"] != "/media/web/#/tv?topParentId=lib-TV&collectionType=tvshows" ||
+		urls["Audiobooks"] != "/media/web/#/books?topParentId=lib-Audiobooks&collectionType=books" {
+		t.Fatalf("urls = %v", urls)
 	}
 }
 

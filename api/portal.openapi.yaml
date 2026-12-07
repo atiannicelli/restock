@@ -3143,7 +3143,7 @@ components:
         url:
           description: The library in Jellyfin's web app.
           type: string
-          examples: ['/media/web/#/list.html?parentId=0123456789abcdef']
+          examples: ['/media/web/#/movies?topParentId=0123456789abcdef&collectionType=movies']
     AppDownload:
       type: object
       required: [stock_id, item_id, title, platform, version, filename, bytes, url, sha256, licence]

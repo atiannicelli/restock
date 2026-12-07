@@ -289,7 +289,7 @@ public struct MediaSettings: View {
         } header: {
             Text("People")
         } footer: {
-            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show. Anyone on the network can also sign in as \(model.status?.setup.householdUser ?? "Household"), which has no password.")
+            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show. Anyone on the network can also sign in as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

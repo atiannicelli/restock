@@ -135,6 +135,16 @@ func portalKind(collectionType string) string {
 	return "mixed"
 }
 
+// libraryURL links to a library's page in Jellyfin's web app, the way Jellyfin's own web app does.
+func libraryURL(id, collectionType string) string {
+	page := map[string]string{"movies": "movies", "tvshows": "tv", "music": "music", "books": "books",
+		"musicvideos": "musicvideos"}[collectionType]
+	if page == "" {
+		return basePath + "/web/#/list?parentId=" + url.QueryEscape(id)
+	}
+	return basePath + "/web/#/" + page + "?topParentId=" + url.QueryEscape(id) + "&collectionType=" + collectionType
+}
+
 // MountPortal registers the portal GET /media route under prefix, for example "/api/v1". section reports whether
 // the portal's media section can serve, and why not.
 func (s *Service) MountPortal(mux *http.ServeMux, prefix string, section func(ctx context.Context) (bool, string, error),
@@ -152,7 +162,7 @@ func (s *Service) MountPortal(mux *http.ServeMux, prefix string, section func(ct
 		libs := []PortalLibrary{}
 		for _, l := range s.Libraries(r.Context()) {
 			libs = append(libs, PortalLibrary{ID: l.ID, Title: l.Name, Kind: portalKind(l.Kind), ItemCount: l.ItemCount,
-				URL: basePath + "/web/#/list.html?parentId=" + url.QueryEscape(l.ID)})
+				URL: libraryURL(l.ID, l.Kind)})
 		}
 		api.OK(w, map[string]any{"libraries": libs, "web_url": basePath + "/web/", "server_urls": s.ServerURLs()})
 	})

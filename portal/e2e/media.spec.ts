@@ -11,7 +11,7 @@ test('media lists the libraries and how to connect the Jellyfin apps', async ({ 
   await expect(page.getByRole('link', { name: 'Open Jellyfin' })).toHaveAttribute('href', '/media/web/');
   await expect(page.getByRole('link', { name: /^Movies/ })).toHaveAttribute(
     'href',
-    '/media/web/#/list.html?parentId=f137a2dd21bbc1b99aa5c0f6bf02a805',
+    '/media/web/#/movies?topParentId=f137a2dd21bbc1b99aa5c0f6bf02a805&collectionType=movies',
   );
   await expect(page.getByText('42 titles')).toBeVisible();
   await expect(page.getByRole('img', { name: 'QR code for http://192.168.1.20/media' })).toBeVisible();

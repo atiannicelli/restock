@@ -95,6 +95,9 @@ type Service struct {
 	now     func() time.Time
 	kick    chan struct{}
 
+	// filesSeen and filesAsked are scanNewFiles' memory of the empty libraries' folders.
+	filesSeen, filesAsked map[string]folderFiles
+
 	// switchMu serialises version switches, rollbacks and the data step of Activate.
 	switchMu sync.Mutex
 	// setupMu serialises setup runs and account changes.
@@ -108,7 +111,6 @@ type Service struct {
 	ffmpeg    *ffmpegEntry
 	st        *state
 	setupErr  string
-	setupAt   time.Time
 	usage     usageCache
 	tm        tmCache
 	lastAlert time.Time
@@ -164,6 +166,9 @@ func New(o Options) *Service {
 		log:     o.Log.With("service", ServiceID),
 		now:     o.Now,
 		kick:    make(chan struct{}, 1),
+
+		filesSeen:  map[string]folderFiles{},
+		filesAsked: map[string]folderFiles{},
 	}
 	s.proc = o.Supervisor.Register(supervisor.Info{ID: ServiceID, Title: "Jellyfin", Phase: "2", Path: basePath, Port: o.Config.JellyfinPort})
 	return s
@@ -420,7 +425,8 @@ func (s *Service) Kick() {
 }
 
 // Run completes Jellyfin's setup whenever it runs and something is left to do, keeps the libraries pointed at the
-// media folders, and checks the media is backed up. It returns when ctx ends.
+// media folders, has Jellyfin scan files added to empty libraries, and checks the media is backed up. It returns
+// when ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
@@ -428,6 +434,7 @@ func (s *Service) Run(ctx context.Context) {
 		if s.proc.State() == supervisor.Running {
 			sctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 			s.ensureSetup(sctx)
+			s.scanNewFiles(sctx)
 			cancel()
 		}
 		s.checkBackups(ctx)

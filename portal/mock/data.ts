@@ -479,19 +479,27 @@ export function sections(state: MockState): Section[] {
 }
 
 export function mediaInfo(host: string): MediaInfo {
-  const lib = (id: string, title: string, kind: MediaInfo['libraries'][number]['kind'], item_count: number) => ({
+  // Jellyfin's web app has a page per collection type: movies, tv (tvshows), music and books.
+  const lib = (
+    id: string,
+    title: string,
+    kind: MediaInfo['libraries'][number]['kind'],
+    item_count: number,
+    page: string,
+    collectionType: string,
+  ) => ({
     id,
     title,
     kind,
     item_count,
-    url: `/media/web/#/list.html?parentId=${id}`,
+    url: `/media/web/#/${page}?topParentId=${id}&collectionType=${collectionType}`,
   });
   return {
     libraries: [
-      lib('f137a2dd21bbc1b99aa5c0f6bf02a805', 'Movies', 'videos', 42),
-      lib('a656b907eb3a73532e40e44b968d0225', 'TV', 'videos', 7),
-      lib('7e64e319657a9516ec78490da03edccb', 'Music', 'music', 118),
-      lib('4b3d0f1e8a2c4e6f9a1b2c3d4e5f6a7b', 'Audiobooks', 'books', 1),
+      lib('f137a2dd21bbc1b99aa5c0f6bf02a805', 'Movies', 'videos', 42, 'movies', 'movies'),
+      lib('a656b907eb3a73532e40e44b968d0225', 'TV', 'videos', 7, 'tv', 'tvshows'),
+      lib('7e64e319657a9516ec78490da03edccb', 'Music', 'music', 118, 'music', 'music'),
+      lib('4b3d0f1e8a2c4e6f9a1b2c3d4e5f6a7b', 'Audiobooks', 'books', 1, 'books', 'books'),
     ],
     web_url: '/media/web/',
     server_urls: [`http://${host}/media`, 'http://restock.local/media', 'http://192.168.1.20/media'].filter(

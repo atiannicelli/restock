@@ -1710,7 +1710,7 @@ export type components = {
             item_count: number;
             /**
              * @description The library in Jellyfin's web app.
-             * @example /media/web/#/list.html?parentId=0123456789abcdef
+             * @example /media/web/#/movies?topParentId=0123456789abcdef&collectionType=movies
              */
             url: string;
         };

@@ -35,8 +35,8 @@ var libraries = []library{
 	{"Audiobooks", "Audiobooks", "books"},
 }
 
-// ensureSetup runs setup if Jellyfin is new, a step failed before, or the media folders moved. It records the
-// outcome for GET /media.
+// ensureSetup runs setup and records the outcome for GET /media. Run calls it every 30 seconds while Jellyfin runs;
+// once Jellyfin is set up, a run only checks the API key and the libraries.
 func (s *Service) ensureSetup(ctx context.Context) {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
@@ -98,6 +98,9 @@ func (s *Service) setup(ctx context.Context) error {
 	}
 	if err := s.ensureHousehold(ctx, key); err != nil {
 		return err
+	}
+	if st := s.state(ctx); st.SetupAt != nil {
+		return nil
 	}
 	now := s.now().UTC()
 	_, err = s.update(ctx, func(x *state) { x.SetupAt = &now })

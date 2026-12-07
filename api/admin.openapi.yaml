@@ -4551,6 +4551,7 @@ components:
         done:
           type: boolean
         at:
+          description: When Restock first finished setting Jellyfin up.
           $ref: '#/components/schemas/NullableTimestamp'
         error:
           description: Why the last setup attempt failed. Restock tries again while Jellyfin runs.

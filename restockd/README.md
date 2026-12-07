@@ -29,7 +29,8 @@ In dev mode restockd:
 
 - keeps its state in a temporary directory (or `--state-dir`) and its logs under it,
 - uses a temporary stockpile volume unless `--stockpile` names one or more directories,
-- listens on unprivileged ports: the gateway on 18080 (fallback 18081), kiwix-serve on 18701 and Ollama on 18702,
+- listens on unprivileged ports: the gateway on 18080 (fallback 18081), kiwix-serve on 18701, Ollama on 18702 and
+  Jellyfin on 18704,
 - puts the admin socket at `<state-dir>/run/admin.sock` with no group check,
 - loads the unsigned repository catalog when given `--local-catalog`.
 

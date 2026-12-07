@@ -21,7 +21,7 @@ type state struct {
 	Libraries map[string]string `json:"libraries,omitempty"`
 	// Configured is set once the one-time server settings (plugin updates off, VideoToolbox) are applied.
 	Configured bool `json:"configured,omitempty"`
-	// SetupAt is when setup last completed.
+	// SetupAt is when setup first completed.
 	SetupAt *time.Time `json:"setup_at,omitempty"`
 	// DataVersion is the Jellyfin version that last ran on the data folder.
 	DataVersion string `json:"data_version,omitempty"`
