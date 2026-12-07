@@ -676,7 +676,11 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Shared media folders served by Jellyfin */
+        /**
+         * Movies, TV, music and audiobooks served by Jellyfin
+         * @description Jellyfin itself is served by the gateway under `/media/` (its web app at `/media/web/`) and has its own
+         *     accounts. This lists its libraries and the address the Jellyfin apps connect to.
+         */
         get: operations["listMediaLibraries"];
         put?: never;
         post?: never;
@@ -1701,9 +1705,13 @@ export type components = {
             id: string;
             title: string;
             /** @enum {string} */
-            kind: "photos" | "videos" | "music" | "mixed";
+            kind: "photos" | "videos" | "music" | "books" | "mixed";
+            /** @description Titles in the library (films, series, albums, books), not files. */
             item_count: number;
-            /** @example /media/web/#/list.html?parentId=0123456789abcdef */
+            /**
+             * @description The library in Jellyfin's web app.
+             * @example /media/web/#/list.html?parentId=0123456789abcdef
+             */
             url: string;
         };
         AppDownload: {
@@ -2864,10 +2872,23 @@ export interface operations {
                 content: {
                     "application/json": {
                         libraries: components["schemas"]["MediaLibrary"][];
+                        /**
+                         * @description Jellyfin's web app.
+                         * @example /media/web/
+                         */
+                        web_url: string;
+                        /**
+                         * @description The server addresses to enter in the Jellyfin apps, the Bonjour name first. They work while
+                         *     sharing is on.
+                         * @example [
+                         *       "http://restock.local/media",
+                         *       "http://192.168.1.20/media"
+                         *     ]
+                         */
+                        server_urls: string[];
                     };
                 };
             };
-            501: components["responses"]["NotImplemented"];
             503: components["responses"]["SectionUnavailable"];
         };
     };

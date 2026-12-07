@@ -6,7 +6,7 @@ import { useStatus } from '../status';
 
 export function ComingLater({ route }: PageProps) {
   const { section } = useStatus();
-  const id = route.path.slice(1) as 'learn' | 'media' | 'apps' | 'tools';
+  const id = route.path.slice(1) as 'learn' | 'apps' | 'tools';
   const info = section(id);
   const title = info?.title ?? id.charAt(0).toUpperCase() + id.slice(1);
   useDocumentTitle(title);

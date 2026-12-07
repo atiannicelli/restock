@@ -15,6 +15,7 @@ import type {
   LibrarySuggestion,
   MapsInfo,
   MapStyleDocument,
+  MediaInfo,
   MessageCreate,
   NearestResults,
   Place,
@@ -247,6 +248,7 @@ export const api = {
     signal?: AbortSignal,
   ) => getJSON<FileList>('/files', query, signal),
   sources: (signal?: AbortSignal) => getJSON<{ sources: Source[] }>('/sources', undefined, signal),
+  media: (signal?: AbortSignal) => getJSON<MediaInfo>('/media', undefined, signal),
 };
 
 /** Fetches a style by the URL `GET /maps` lists, which may be relative to the API or absolute. */

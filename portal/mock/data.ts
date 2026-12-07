@@ -4,6 +4,7 @@ import type {
   Document,
   FileEntry,
   MapSource,
+  MediaInfo,
   OvertureTheme,
   Section,
   Source,
@@ -435,6 +436,7 @@ export interface MockState {
   connectivity: Status['connectivity']['state'];
   askAvailable: boolean;
   uploadsAllowed: boolean;
+  mediaAvailable: boolean;
 }
 
 export function status(state: MockState, host: string): Status {
@@ -469,11 +471,33 @@ export function sections(state: MockState): Section[] {
     s('ask', 'Ask', 1, 'mvp', state.askAvailable ? null : 'service_down'),
     s('files', 'Files', FILES.length),
     s('learn', 'Learn', 0, '2', 'coming_later'),
-    s('media', 'Media', 0, '2', 'coming_later'),
+    s('media', 'Media', 1, '2', state.mediaAvailable ? null : 'service_down'),
     s('apps', 'Apps', 0, '2', 'coming_later'),
     s('tools', 'Tools', 0, '2', 'coming_later'),
     s('sources', 'Sources', SOURCES.length),
   ];
+}
+
+export function mediaInfo(host: string): MediaInfo {
+  const lib = (id: string, title: string, kind: MediaInfo['libraries'][number]['kind'], item_count: number) => ({
+    id,
+    title,
+    kind,
+    item_count,
+    url: `/media/web/#/list.html?parentId=${id}`,
+  });
+  return {
+    libraries: [
+      lib('f137a2dd21bbc1b99aa5c0f6bf02a805', 'Movies', 'videos', 42),
+      lib('a656b907eb3a73532e40e44b968d0225', 'TV', 'videos', 7),
+      lib('7e64e319657a9516ec78490da03edccb', 'Music', 'music', 118),
+      lib('4b3d0f1e8a2c4e6f9a1b2c3d4e5f6a7b', 'Audiobooks', 'books', 1),
+    ],
+    web_url: '/media/web/',
+    server_urls: [`http://${host}/media`, 'http://restock.local/media', 'http://192.168.1.20/media'].filter(
+      (u, i, all) => all.indexOf(u) === i,
+    ),
+  };
 }
 
 export function askInfo(state: MockState): AskInfo {

@@ -849,6 +849,11 @@ a.tile:hover {
   align-items: center;
 }
 
+.share > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
 .share ul {
   margin: 0;
   padding-left: 1.2em;

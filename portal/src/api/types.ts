@@ -62,3 +62,6 @@ export type Document = S['Document'];
 export type FileList = S['FileList'];
 export type FileEntry = S['FileEntry'];
 export type Source = S['Source'];
+
+export type MediaLibrary = S['MediaLibrary'];
+export type MediaInfo = { libraries: MediaLibrary[]; web_url: string; server_urls: string[] };

@@ -16,12 +16,12 @@ const SECTION_INFO: Record<SectionId, { icon: IconName; blurb: string }> = {
   files: { icon: 'files', blurb: 'Textbooks and other downloads' },
   sources: { icon: 'sources', blurb: 'Publishers and licences' },
   learn: { icon: 'spark', blurb: 'Courses and exercises' },
-  media: { icon: 'doc', blurb: 'Shared photos and videos' },
+  media: { icon: 'play', blurb: 'Films, TV, music and audiobooks' },
   apps: { icon: 'download', blurb: 'Offline apps for phones and laptops' },
   tools: { icon: 'tool', blurb: 'Calculators and reference tools' },
 };
 
-const ORDER: SectionId[] = ['library', 'maps', 'ask', 'files', 'sources', 'learn', 'media', 'apps', 'tools'];
+const ORDER: SectionId[] = ['library', 'maps', 'ask', 'files', 'media', 'sources', 'learn', 'apps', 'tools'];
 
 function Hero({ status }: { status: Status }) {
   const now = useNow();
@@ -106,7 +106,7 @@ function SectionTile({ section }: { section: Section }) {
         {section.available ? (
           section.id === 'sources' ? (
             pluralize(section.item_count, 'stocked item')
-          ) : section.id === 'ask' ? (
+          ) : section.id === 'ask' || section.id === 'media' ? (
             'Ready'
           ) : (
             pluralize(section.item_count, 'item')
@@ -223,8 +223,8 @@ export function Home(_: PageProps) {
     return <Loading />;
   }
   const sorted = [...sections].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
-  const now = sorted.filter((s) => s.phase === 'mvp');
-  const later = sorted.filter((s) => s.phase !== 'mvp');
+  const later = sorted.filter((s) => s.reason === 'coming_later');
+  const now = sorted.filter((s) => s.reason !== 'coming_later');
   return (
     <>
       {error !== undefined && <ErrorView error={error} retry={reload} title="Lost touch with the Mac" />}

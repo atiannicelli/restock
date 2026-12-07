@@ -30,6 +30,7 @@ import {
   findArticle,
   iso,
   mapSources,
+  mediaInfo,
   minimalPdf,
   RELEASE,
   sections,
@@ -46,7 +47,7 @@ type Res = ServerResponse;
 
 const API = '/api/v1';
 
-export const defaultState = (): MockState => ({ connectivity: 'offline', askAvailable: true, uploadsAllowed: true });
+export const defaultState = (): MockState => ({ connectivity: 'offline', askAvailable: true, uploadsAllowed: true, mediaAvailable: true });
 
 class HttpProblem extends Error {
   constructor(
@@ -826,7 +827,13 @@ export function createMockApi(): MockApi {
       });
     }
     if (p === '/sources') return json(res, { sources: SOURCES });
-    if (['/learn', '/media', '/apps', '/tools'].includes(p)) {
+    if (p === '/media') {
+      if (!state.mediaAvailable) {
+        throw new HttpProblem(503, 'section_unavailable', 'Media is not available right now', { section: 'media', reason: 'service_down' });
+      }
+      return json(res, mediaInfo(host));
+    }
+    if (['/learn', '/apps', '/tools'].includes(p)) {
       throw new HttpProblem(501, 'not_implemented', 'This arrives in a later version');
     }
     throw notFound();
