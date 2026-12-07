@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/atiannicelli/restock/restockd/internal/apitest"
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
 	"github.com/atiannicelli/restock/restockd/internal/config"
 	"github.com/atiannicelli/restock/restockd/internal/core"
@@ -553,10 +554,14 @@ func TestAdminAPI(t *testing.T) {
 	h := newHarness(t)
 	mux := http.NewServeMux()
 	h.svc.MountAdmin(mux, "/v1")
+	contract := apitest.Admin(t)
 	do := func(method, path, body string) (int, map[string]any) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
+		if err := contract.Validate(method, strings.TrimPrefix(path, "/v1"), w.Code, w.Header().Get("Content-Type"), w.Body.Bytes()); err != nil {
+			t.Error(err)
+		}
 		var out map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
 		return w.Code, out
@@ -606,6 +611,9 @@ func TestPortalLibraries(t *testing.T) {
 		func(section, reason string) error { return problem.New(503, "section_unavailable", reason) })
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/media", nil))
+	if err := apitest.Portal(t).Validate("GET", "/media", w.Code, w.Header().Get("Content-Type"), w.Body.Bytes()); err != nil {
+		t.Error(err)
+	}
 	var out struct {
 		Libraries []struct {
 			Title, Kind, URL string

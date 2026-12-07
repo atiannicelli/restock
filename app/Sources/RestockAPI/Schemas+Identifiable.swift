@@ -24,6 +24,9 @@ extension Schemas.PlanIssue: Identifiable { public var id: String { "\(code.rawV
 extension Schemas.PlanModel: Identifiable { public var id: String { changeId ?? "\(itemId):\(variant)" } }
 extension Schemas.LanState.InterfacesPayloadPayload: Identifiable { public var id: String { name } }
 extension Schemas.Variant: Identifiable {}
+extension Schemas.Person: Identifiable {}
+extension Schemas.MediaFolder: Identifiable { public var id: String { path } }
+extension Schemas.MediaLibraryCount: Identifiable {}
 extension Schemas.CatalogItemSummary.VariantsPayloadPayload: Identifiable {}
 
 extension Schemas.CatalogCategory: Identifiable {

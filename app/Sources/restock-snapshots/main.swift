@@ -203,6 +203,18 @@ func run() async throws {
     try await snap.capture("main-sharing", width: 1180, height: 800) { SnapshotWindow(env: env) }
 
     try await snap.capture("menu-bar", width: 340) { MenuBarContent(env: env) { _ in } }
+
+    // Settings › Media with someone on the People list, and the password shown once after adding them.
+    await env.media.load()
+    await env.media.addPerson("Sam")
+    let credentials = env.media.credentials
+    env.media.credentials = nil
+    try await snap.capture("settings-media", width: 560, height: 1250) { MediaSettings(env: env) }
+    if let credentials {
+        try await snap.capture("settings-media-person", width: 480) {
+            MediaCredentialsSheet(credentials: credentials, serverURL: env.media.serverURL, qrURL: env.media.qrURL) {}
+        }
+    }
     try await snap.capture("menu-bar-marks", width: 824, settle: .milliseconds(200)) { MarkStates() }
 
     // The storage plan sheet: a kit that fits, and the same size kit forced onto the boot drive.
