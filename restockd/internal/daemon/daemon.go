@@ -350,7 +350,13 @@ func (d *Daemon) openReadiness(ctx context.Context) {
 		Connectivity: func() string { return d.mon.Status().State },
 		AutoShare: func() (bool, time.Duration) {
 			s := d.lan.Settings()
-			return s.AutoEnable, time.Duration(s.OfflineMinutes) * time.Minute
+			switch s.ShareMode {
+			case lan.ModeHome:
+				return true, 0
+			case lan.ModeOutage:
+				return true, time.Duration(s.OfflineMinutes) * time.Minute
+			}
+			return false, 0
 		},
 		HomeNetwork: d.lan.OnHomeNetwork,
 		Sharing:     d.lan.Sharing,

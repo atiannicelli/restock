@@ -46,6 +46,9 @@ func (g *Gateway) handler() http.Handler {
 	for prefix, h := range g.o.Extra {
 		mux.Handle(prefix, h)
 	}
+	for prefix, a := range g.o.Apps {
+		mux.Handle(prefix, g.appProxy(a))
+	}
 	mux.Handle("/", readOnly(newSPA(g.o.SPA)))
 	return g.rules(mux)
 }
@@ -84,11 +87,13 @@ func (g *Gateway) contentPath(p string) bool {
 			return true
 		}
 	}
-	return false
+	_, app := g.app(p)
+	return app
 }
 
 // rules applies the gateway's request rules before routing: the LAN gate, the host check, the LAN method rule, the
-// same-origin rule, OPTIONS, security headers, the client cookie, body limits and the access log.
+// same-origin rule, OPTIONS, security headers, the client cookie, body limits and the access log. App paths (see
+// App) skip the same-origin rule and the client cookie, pass OPTIONS through and have their own body limit.
 func (g *Gateway) rules(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -105,6 +110,7 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
 		defer func() { g.logRequest(r, rec, lan, start) }()
 		w = rec
+		app, isApp := g.app(r.URL.Path)
 
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -118,7 +124,7 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", appCSP)
 			h.Set("X-Frame-Options", "DENY")
 		}
-		if ClientID(r) == "" {
+		if !isApp && ClientID(r) == "" {
 			http.SetCookie(w, clientCookie(newClientID()))
 		}
 
@@ -131,9 +137,9 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 			methodNotAllowed(w, r, g.policy.allow(r.URL.Path, r.RemoteAddr))
 			return
 		}
-		switch r.Method {
-		case http.MethodGet, http.MethodHead:
-		case http.MethodOptions:
+		switch {
+		case isApp, r.Method == http.MethodGet, r.Method == http.MethodHead:
+		case r.Method == http.MethodOptions:
 			w.Header().Set("Allow", g.policy.allow(r.URL.Path, r.RemoteAddr))
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -146,7 +152,10 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 		}
 		if r.ContentLength != 0 && r.Body != nil && r.Body != http.NoBody {
 			limit := g.o.MaxBodyBytes
-			if isUpload(r) {
+			switch {
+			case isApp && app.MaxBody > 0:
+				limit = app.MaxBody
+			case isUpload(r):
 				limit = g.o.MaxUploadBytes
 			}
 			if r.ContentLength > limit {

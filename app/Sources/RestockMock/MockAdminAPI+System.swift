@@ -329,12 +329,21 @@ extension MockAdminAPI {
     }
 
     /// Automatic sharing only happens on a network marked as home.
-    var autoShares: Bool { state.lanSettings.autoEnable && state.lan.network?.value1.home == true }
+    var autoShares: Bool { state.lanSettings.shareMode != .off && state.lan.network?.value1.home == true }
 
     func updateAutoShareAt() {
         let offline = state.connectivity.state == .offline
-        state.connectivity.autoShareAt = !offline || !autoShares || state.lan.sharing
-            ? nil : state.connectivity.since.addingTimeInterval(Double(state.lanSettings.offlineMinutes) * 60)
+        switch state.lanSettings.shareMode {
+        case .home:
+            state.connectivity.autoShareAt = nil
+            if autoShares && !state.lan.sharing { share(true, by: .auto) }
+        case .outage:
+            state.connectivity.autoShareAt = !offline || !autoShares || state.lan.sharing
+                ? nil : state.connectivity.since.addingTimeInterval(Double(state.lanSettings.offlineMinutes) * 60)
+        case .off:
+            state.connectivity.autoShareAt = nil
+            if state.lan.enabledBy == .auto { share(false, by: .auto) }
+        }
     }
 
     public func getLanSettings(_ input: Operations.GetLanSettings.Input) async throws -> Operations.GetLanSettings.Output {
@@ -367,7 +376,7 @@ extension MockAdminAPI {
             }
             settings.bonjourName = name
         }
-        if let autoEnable = patch.autoEnable { settings.autoEnable = autoEnable }
+        if let shareMode = patch.shareMode { settings.shareMode = shareMode }
         if let autoDisable = patch.autoDisable { settings.autoDisable = autoDisable }
         switch patch.fixedAddressConfirmed {
         case true?:

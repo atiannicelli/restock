@@ -1,5 +1,5 @@
-// Package lan manages LAN sharing: the switch, automatic sharing when the internet is down on a home network, the
-// settings, and the gateway's LAN side and Bonjour names that follow them.
+// Package lan manages LAN sharing: the switch, automatic sharing on home networks (always, or only while the internet
+// is down), the settings, and the gateway's LAN side and Bonjour names that follow them.
 package lan
 
 import (
@@ -26,6 +26,17 @@ import (
 const (
 	ByUser = "user"
 	ByAuto = "auto"
+)
+
+// Share modes (LanSettings.share_mode): when sharing turns on by itself. Networks not marked as home never share by
+// themselves.
+const (
+	// ModeHome shares whenever the Mac is on a network marked as home.
+	ModeHome = "home"
+	// ModeOutage shares on a home network once the internet has been down for offline_minutes.
+	ModeOutage = "outage"
+	// ModeOff shares only when the user turns sharing on.
+	ModeOff = "off"
 )
 
 // KV keys.
@@ -66,7 +77,7 @@ type KV interface {
 
 // Settings is the admin LanSettings schema.
 type Settings struct {
-	AutoEnable     bool   `json:"auto_enable"`
+	ShareMode      string `json:"share_mode"`
 	OfflineMinutes int    `json:"offline_minutes"`
 	AutoDisable    bool   `json:"auto_disable"`
 	Port           int    `json:"port"`
@@ -78,11 +89,30 @@ type Settings struct {
 
 // DefaultSettings returns the contract defaults with the configured gateway port.
 func DefaultSettings(cfg *config.Config) Settings {
-	s := Settings{AutoEnable: true, OfflineMinutes: 5, Port: 80, BonjourName: "restock"}
+	s := Settings{ShareMode: ModeHome, OfflineMinutes: 5, Port: 80, BonjourName: "restock"}
 	if cfg != nil && cfg.GatewayPort > 0 {
 		s.Port = cfg.GatewayPort
 	}
 	return s
+}
+
+// storedSettings reads saved settings, including auto_enable from before share_mode. auto_enable was on by default
+// and meant "share on home networks during an outage"; the new default for that case is to share on home networks
+// all the time, so true becomes ModeHome and false becomes ModeOff.
+type storedSettings struct {
+	Settings
+	AutoEnable *bool `json:"auto_enable,omitempty"`
+}
+
+func (s storedSettings) migrate() Settings {
+	out := s.Settings
+	if out.ShareMode == "" {
+		out.ShareMode = ModeHome
+		if s.AutoEnable != nil && !*s.AutoEnable {
+			out.ShareMode = ModeOff
+		}
+	}
+	return out
 }
 
 // HomeNetwork is a network the user marked as home. Automatic sharing only happens on these.
@@ -118,6 +148,9 @@ type sharing struct {
 	EnabledAt *time.Time `json:"enabled_at,omitempty"`
 	// NetworkID is the home network automatic sharing was turned on for.
 	NetworkID string `json:"network_id,omitempty"`
+	// HeldOff is the home network the user turned sharing off on in ModeHome. Sharing stays off there until the
+	// user turns it on, the Mac joins another network, or the share mode changes.
+	HeldOff string `json:"held_off,omitempty"`
 }
 
 // Options configures a Manager. Gateway is required.
@@ -203,11 +236,16 @@ func (m *Manager) Start(ctx context.Context) error {
 	}
 	m.started = true
 	if m.o.KV != nil {
-		s := m.settings
+		s := storedSettings{Settings: m.settings}
+		s.ShareMode = ""
 		if ok, err := m.o.KV.GetKV(ctx, settingsKey, &s); err != nil {
 			m.o.Log.Warn("lan: load settings", "err", err)
-		} else if ok && validate(s) == nil {
-			m.settings = s
+		} else if ok {
+			if next := s.migrate(); validate(next) == nil {
+				m.settings = next
+			} else {
+				m.o.Log.Warn("lan: saved settings aren't valid; using the defaults")
+			}
 		}
 		var sh sharing
 		if ok, err := m.o.KV.GetKV(ctx, sharingKey, &sh); err != nil {
@@ -339,17 +377,26 @@ func (m *Manager) Publish(ctx context.Context) {
 	}
 }
 
-// SetSharing is the user's switch (PUT /lan/sharing).
+// SetSharing is the user's switch (PUT /lan/sharing). Turning it off while automatic sharing would turn it back on
+// holds it off: until the outage ends in ModeOutage, and until the Mac changes network in ModeHome.
 func (m *Manager) SetSharing(ctx context.Context, on bool) (State, error) {
 	m.mu.Lock()
 	var err error
 	if on {
+		if m.sh.HeldOff != "" {
+			m.sh.HeldOff = ""
+			m.persistLocked(ctx)
+		}
 		err = m.enableLocked(ctx, ByUser)
 	} else {
 		if m.sh.On && m.conn.State == connectivity.Offline {
 			m.suppress = m.conn.Since
 		}
 		err = m.disableLocked(ctx, "turned off")
+		if err == nil && m.settings.ShareMode == ModeHome && m.homeLocked() {
+			m.sh.HeldOff = m.network.ID
+			m.persistLocked(ctx)
+		}
 		m.evaluateLocked(ctx)
 	}
 	m.mu.Unlock()
@@ -360,8 +407,8 @@ func (m *Manager) SetSharing(ctx context.Context, on bool) (State, error) {
 	return m.State(ctx), nil
 }
 
-// SetHome marks or unmarks the current network as home (PUT /lan/network/home). Marking it while the Mac has been
-// offline for longer than offline_minutes turns sharing on at once.
+// SetHome marks or unmarks the current network as home (PUT /lan/network/home). Marking it turns sharing on at once
+// in ModeHome, and in ModeOutage when the Mac has been offline for longer than offline_minutes.
 func (m *Manager) SetHome(ctx context.Context, home bool) (State, error) {
 	network := m.lookupNetwork(ctx)
 	m.mu.Lock()
@@ -427,12 +474,24 @@ func (m *Manager) AutoShareAt(st connectivity.Status) *time.Time {
 }
 
 func (m *Manager) autoAtLocked(st connectivity.Status) *time.Time {
-	if !m.settings.AutoEnable || m.sh.On || st.State != connectivity.Offline || st.Since.IsZero() ||
-		st.Since.Equal(m.suppress) || !m.homeLocked() {
+	if m.sh.On || !m.homeLocked() {
 		return nil
 	}
-	at := st.Since.Add(time.Duration(m.settings.OfflineMinutes) * time.Minute)
-	return &at
+	switch m.settings.ShareMode {
+	case ModeHome:
+		if m.sh.HeldOff == m.network.ID {
+			return nil
+		}
+		now := m.o.Clock.Now()
+		return &now
+	case ModeOutage:
+		if st.State != connectivity.Offline || st.Since.IsZero() || st.Since.Equal(m.suppress) {
+			return nil
+		}
+		at := st.Since.Add(time.Duration(m.settings.OfflineMinutes) * time.Minute)
+		return &at
+	}
+	return nil
 }
 
 func (m *Manager) onConnectivity(_, cur connectivity.Status) {
@@ -462,6 +521,10 @@ func (m *Manager) onConnectivity(_, cur connectivity.Status) {
 func (m *Manager) evaluateLocked(ctx context.Context) bool {
 	m.stopTimerLocked()
 	st := m.conn
+	if m.sh.HeldOff != "" && (m.settings.ShareMode != ModeHome || (m.network != nil && m.network.ID != m.sh.HeldOff)) {
+		m.sh.HeldOff = ""
+		m.persistLocked(ctx)
+	}
 	if at := m.autoAtLocked(st); at != nil {
 		if d := at.Sub(m.o.Clock.Now()); d > 0 {
 			m.gen++
@@ -480,7 +543,11 @@ func (m *Manager) evaluateLocked(ctx context.Context) bool {
 	case !m.sh.On || m.sh.EnabledBy != ByAuto:
 	case m.network != nil && m.sh.NetworkID != "" && m.network.ID != m.sh.NetworkID:
 		why = "left the home network"
-	case st.Up() && m.settings.AutoDisable:
+	case m.network != nil && !m.homeLocked():
+		why = "network no longer marked as home"
+	case m.settings.ShareMode == ModeOff:
+		why = "share mode off"
+	case m.settings.ShareMode == ModeOutage && st.Up() && m.settings.AutoDisable:
 		why = "internet back"
 	}
 	if why == "" {
@@ -548,7 +615,7 @@ func (m *Manager) enableLocked(ctx context.Context, by string) error {
 	m.persistLocked(ctx)
 	m.advertiseLocked(m.conn.Interfaces)
 	m.o.Log.Info("lan: sharing on", "by", by, "port", m.o.Gateway.Port())
-	if by == ByAuto && m.o.Alerts != nil {
+	if by == ByAuto && m.settings.ShareMode == ModeOutage && m.o.Alerts != nil {
 		name := bonjour.Host(m.settings.BonjourName)
 		if st := m.o.Bonjour.Status(); st.Name != "" {
 			name = st.Name

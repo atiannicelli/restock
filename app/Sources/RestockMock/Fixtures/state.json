@@ -955,7 +955,7 @@
     }
   },
   "lan_settings": {
-    "auto_enable": true,
+    "share_mode": "home",
     "offline_minutes": 5,
     "auto_disable": false,
     "port": 80,

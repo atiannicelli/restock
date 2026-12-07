@@ -311,6 +311,13 @@ func homeKV() *fakeKV {
 	return &fakeKV{m: map[string][]byte{homeKey: b}}
 }
 
+// outageKV is homeKV with share_mode outage, the mode most tests here exercise.
+func outageKV() *fakeKV {
+	kv := homeKV()
+	kv.m[settingsKey] = []byte(`{"share_mode":"outage"}`)
+	return kv
+}
+
 func (r *rig) setNetwork(n connectivity.Network, err error) {
 	r.netMu.Lock()
 	defer r.netMu.Unlock()
@@ -323,11 +330,11 @@ func (r *rig) lookup(context.Context) (connectivity.Network, error) {
 	return r.network, r.netErr
 }
 
-// newRig starts a Manager on homeNet. A nil kv is a fresh store with homeNet marked as home.
+// newRig starts a Manager on homeNet. A nil kv is outageKV.
 func newRig(t *testing.T, kv *fakeKV) *rig {
 	t.Helper()
 	if kv == nil {
-		kv = homeKV()
+		kv = outageKV()
 	}
 	r := &rig{
 		clock:   &fakeClock{now: t0},
@@ -637,6 +644,105 @@ func TestAutoShareOnlyOnHomeNetworks(t *testing.T) {
 	}
 }
 
+func TestShareModeHome(t *testing.T) {
+	kv := homeKV()
+	r := newRig(t, kv)
+	ifs := r.net.ifs
+	st := r.m.State(context.Background())
+	if !st.Sharing || *st.EnabledBy != ByAuto || !r.gw.on() {
+		t.Fatalf("home mode didn't share on a home network at start: %+v", st)
+	}
+	if _, ok := r.alerts.get(alerts.SharingAutoEnabled); ok {
+		t.Fatal("home mode raised the outage alert")
+	}
+	for _, state := range []string{connectivity.Online, connectivity.Offline, connectivity.Online} {
+		r.clock.Advance(time.Hour)
+		r.mon.push(state, r.clock.Now(), ifs)
+		if !r.m.Sharing() {
+			t.Fatalf("home mode stopped sharing when %s", state)
+		}
+	}
+
+	r.do(t, "PUT", "/v1/lan/sharing", `{"enabled":false}`)
+	r.mon.push(connectivity.Offline, r.clock.Now(), ifs)
+	if r.m.Sharing() || r.autoAt() != nil {
+		t.Fatal("turned back on after the user turned it off")
+	}
+	r.m.Stop()
+	r = newRig(t, kv)
+	if r.m.Sharing() {
+		t.Fatal("the user's off didn't survive a restart")
+	}
+
+	r.setNetwork(awayNet, nil)
+	r.mon.push(connectivity.Online, r.clock.Now(), ifs)
+	if r.m.Sharing() {
+		t.Fatal("shared on a network not marked as home")
+	}
+	r.setNetwork(homeNet, nil)
+	r.mon.push(connectivity.Online, r.clock.Now(), ifs)
+	if !r.m.Sharing() {
+		t.Fatal("not shared on coming back to the home network")
+	}
+
+	r.do(t, "PUT", "/v1/lan/network/home", `{"home":false}`)
+	if r.m.Sharing() {
+		t.Fatal("automatic sharing stayed on after unmarking the network")
+	}
+	r.do(t, "PUT", "/v1/lan/network/home", `{"home":true}`)
+	if !r.m.Sharing() {
+		t.Fatal("marking home didn't share at once")
+	}
+
+	r.do(t, "PUT", "/v1/lan/sharing", `{"enabled":false}`)
+	r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"outage"}`)
+	r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"home"}`)
+	if !r.m.Sharing() {
+		t.Fatal("changing the mode didn't release the user's off")
+	}
+}
+
+func TestShareModeOff(t *testing.T) {
+	r := newRig(t, homeKV())
+	if !r.m.Sharing() {
+		t.Fatal("not shared in home mode")
+	}
+	if resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"off"}`); resp.StatusCode != 200 ||
+		!strings.Contains(string(body), `"share_mode":"off"`) || r.m.Sharing() || r.gw.on() {
+		t.Fatalf("off didn't stop automatic sharing: %d %s", resp.StatusCode, body)
+	}
+	r.mon.push(connectivity.Offline, t0, r.net.ifs)
+	r.clock.Advance(time.Hour)
+	if r.m.Sharing() || r.autoAt() != nil {
+		t.Fatal("shared by itself in off mode")
+	}
+	r.do(t, "PUT", "/v1/lan/sharing", `{"enabled":true}`)
+	r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"home"}`)
+	r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"off"}`)
+	if !r.m.Sharing() {
+		t.Fatal("off mode stopped sharing the user turned on")
+	}
+}
+
+func TestShareModeMigration(t *testing.T) {
+	for saved, want := range map[string]string{
+		`{"auto_enable":true,"offline_minutes":9}`:    ModeHome,
+		`{"auto_enable":false}`:                       ModeOff,
+		`{"offline_minutes":9}`:                       ModeHome,
+		`{"share_mode":"outage","auto_enable":false}`: ModeOutage,
+	} {
+		kv := &fakeKV{m: map[string][]byte{settingsKey: []byte(saved)}}
+		r := newRig(t, kv)
+		if s := r.m.Settings(); s.ShareMode != want {
+			t.Errorf("%s: share_mode %q, want %q", saved, s.ShareMode, want)
+		}
+		_, body := r.do(t, "GET", "/v1/lan/settings", "")
+		if strings.Contains(string(body), "auto_enable") {
+			t.Errorf("%s: auto_enable still reported: %s", saved, body)
+		}
+	}
+}
+
 func TestHomeNetworkErrors(t *testing.T) {
 	r := newRig(t, nil)
 	for _, body := range []string{`{}`, `{"home":"yes"}`, `not json`} {
@@ -678,15 +784,15 @@ func TestSettingsChangesReschedule(t *testing.T) {
 	r := newRig(t, nil)
 	ifs := r.net.ifs
 	r.mon.push(connectivity.Offline, t0, ifs)
-	r.do(t, "PATCH", "/v1/lan/settings", `{"auto_enable":false}`)
+	r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"off"}`)
 	if r.autoAt() != nil {
-		t.Fatal("auto_share_at with auto_enable off")
+		t.Fatal("auto_share_at with share_mode off")
 	}
 	r.clock.Advance(10 * time.Minute)
 	if r.m.Sharing() {
-		t.Fatal("shared with auto_enable off")
+		t.Fatal("shared with share_mode off")
 	}
-	r.do(t, "PATCH", "/v1/lan/settings", `{"auto_enable":true,"offline_minutes":30}`)
+	r.do(t, "PATCH", "/v1/lan/settings", `{"share_mode":"outage","offline_minutes":30}`)
 	if at := r.autoAt(); at == nil || !at.Equal(t0.Add(30*time.Minute)) {
 		t.Fatalf("auto_share_at = %v", at)
 	}
@@ -697,16 +803,17 @@ func TestSettingsChangesReschedule(t *testing.T) {
 }
 
 func TestSettingsPatch(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, &fakeKV{m: map[string][]byte{}})
 	resp, body := r.do(t, "GET", "/v1/lan/settings", "")
-	if resp.StatusCode != 200 || string(body) != `{"auto_enable":true,"offline_minutes":5,"auto_disable":false,"port":18080,"bonjour_name":"restock","fixed_address_confirmed":false,"fixed_address_ipv4":null}`+"\n" {
+	if resp.StatusCode != 200 || string(body) != `{"share_mode":"home","offline_minutes":5,"auto_disable":false,"port":18080,"bonjour_name":"restock","fixed_address_confirmed":false,"fixed_address_ipv4":null}`+"\n" {
 		t.Fatalf("defaults: %s", body)
 	}
 	if resp, body := r.do(t, "PATCH", "/v1/lan/settings", `{}`); resp.StatusCode != 200 || !strings.Contains(string(body), `"offline_minutes":5`) {
 		t.Fatalf("empty patch: %d %s", resp.StatusCode, body)
 	}
 	for _, b := range []string{
-		``, `null`, `[]`, `{"auto_enable":null}`, `{"auto_enable":"yes"}`, `{"offline_minutes":0}`, `{"offline_minutes":121}`,
+		``, `null`, `[]`, `{"share_mode":null}`, `{"share_mode":"always"}`, `{"share_mode":true}`, `{"auto_enable":true}`,
+		`{"offline_minutes":0}`, `{"offline_minutes":121}`,
 		`{"offline_minutes":1.5}`, `{"port":0}`, `{"port":65536}`, `{"bonjour_name":"Restock"}`, `{"bonjour_name":"-x"}`,
 		`{"bonjour_name":"x-"}`, `{"bonjour_name":"` + strings.Repeat("a", 64) + `"}`, `{"bonjour_name":null}`, `{"extra":1}`,
 		`{"fixed_address_confirmed":null}`, `{"fixed_address_confirmed":"yes"}`, `{"fixed_address_ipv4":"192.168.1.20"}`,
@@ -875,7 +982,7 @@ func TestWithRealMonitor(t *testing.T) {
 	mon := connectivity.New(connectivity.Options{Net: nt, ForceOffline: true, Clock: clock, Bus: bus,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	gw := &fakeGW{port: 18080}
-	m := New(Options{KV: homeKV(), Gateway: gw, Bonjour: &fakeAdv{}, Monitor: mon, Net: nt, Clock: clock, Bus: bus,
+	m := New(Options{KV: outageKV(), Gateway: gw, Bonjour: &fakeAdv{}, Monitor: mon, Net: nt, Clock: clock, Bus: bus,
 		Network: func(context.Context) (connectivity.Network, error) { return homeNet, nil },
 		Log:     slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err := m.Start(context.Background()); err != nil {

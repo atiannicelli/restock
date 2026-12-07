@@ -16,7 +16,7 @@ var bonjourName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Patch is a validated LanSettingsPatch; nil fields are left alone.
 type Patch struct {
-	AutoEnable     *bool
+	ShareMode      *string
 	OfflineMinutes *int
 	AutoDisable    *bool
 	Port           *int
@@ -26,8 +26,8 @@ type Patch struct {
 }
 
 func (p Patch) apply(s Settings, addr string) Settings {
-	if p.AutoEnable != nil {
-		s.AutoEnable = *p.AutoEnable
+	if p.ShareMode != nil {
+		s.ShareMode = *p.ShareMode
 	}
 	if p.OfflineMinutes != nil {
 		s.OfflineMinutes = *p.OfflineMinutes
@@ -77,10 +77,18 @@ func ParsePatch(r *http.Request) (Patch, error) {
 		}
 		return &n
 	}
+	str := func(k string, v json.RawMessage) *string {
+		var s string
+		if isNull(v) || json.Unmarshal(v, &s) != nil {
+			fe = append(fe, problem.FieldError{Pointer: "/" + k, Message: "must be a string"})
+			return nil
+		}
+		return &s
+	}
 	for k, v := range raw {
 		switch k {
-		case "auto_enable":
-			p.AutoEnable = boolean(k, v)
+		case "share_mode":
+			p.ShareMode = str(k, v)
 		case "auto_disable":
 			p.AutoDisable = boolean(k, v)
 		case "fixed_address_confirmed":
@@ -90,12 +98,7 @@ func ParsePatch(r *http.Request) (Patch, error) {
 		case "port":
 			p.Port = integer(k, v)
 		case "bonjour_name":
-			var s string
-			if isNull(v) || json.Unmarshal(v, &s) != nil {
-				fe = append(fe, problem.FieldError{Pointer: "/bonjour_name", Message: "must be a string"})
-				continue
-			}
-			p.BonjourName = &s
+			p.BonjourName = str(k, v)
 		default:
 			fe = append(fe, problem.FieldError{Pointer: "/" + k, Message: "unknown field"})
 		}
@@ -110,6 +113,11 @@ func isNull(v json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(v), []b
 
 func validate(s Settings) error {
 	var fe []problem.FieldError
+	switch s.ShareMode {
+	case ModeHome, ModeOutage, ModeOff:
+	default:
+		fe = append(fe, problem.FieldError{Pointer: "/share_mode", Message: "must be home, outage or off"})
+	}
 	if s.OfflineMinutes < 1 || s.OfflineMinutes > 120 {
 		fe = append(fe, problem.FieldError{Pointer: "/offline_minutes", Message: "must be 1..120"})
 	}

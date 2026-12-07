@@ -51,6 +51,8 @@ type Options struct {
 	SourceDir func(stockID string) (dir string, ok bool)
 	// Extra mounts more handlers by path prefix, such as "/learn/" for Phase 2 services.
 	Extra map[string]http.Handler
+	// Apps mounts web apps with their own accounts by path prefix, such as "/media/" for Jellyfin. See App.
+	Apps map[string]App
 	// SPA is the portal's static files. By default, web.FS().
 	SPA fs.FS
 	// LANWritable lists more path prefixes LAN clients may send POST, PUT, PATCH and DELETE to, besides
@@ -125,9 +127,13 @@ func New(o Options) *Gateway {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
+	writable := append(append([]string{}, DefaultPolicy.Writable...), o.LANWritable...)
+	for prefix := range o.Apps {
+		writable = append(writable, prefix)
+	}
 	g := &Gateway{
 		o: o, log: o.Log.With("component", "gateway"), wantPort: o.Config.GatewayPort,
-		policy:   Policy{Writable: append(append([]string{}, DefaultPolicy.Writable...), o.LANWritable...)},
+		policy:   Policy{Writable: writable},
 		lanConns: map[*trackedConn]struct{}{}, seen: map[string]time.Time{}, now: time.Now,
 	}
 	g.h = g.handler()

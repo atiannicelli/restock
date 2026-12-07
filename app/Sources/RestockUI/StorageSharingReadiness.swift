@@ -144,7 +144,10 @@ struct SharingView: View {
     private func sharingDetail(_ lan: Schemas.LanState) -> String {
         guard lan.sharing else { return "Turn sharing on so phones, tablets and laptops on your network can reach your stock." }
         var parts: [String] = []
-        if lan.enabledBy == .auto { parts.append("Turned on automatically when the internet went down") }
+        if lan.enabledBy == .auto {
+            parts.append(store.lanSettings?.shareMode == .outage
+                ? "Turned on automatically when the internet went down" : "Turned on automatically on your home network")
+        }
         if let at = lan.enabledAt { parts.append("since \(Format.relative(at))") }
         parts.append(lan.activeClients == 1 ? "1 device connected" : "\(lan.activeClients) devices connected")
         return parts.joined(separator: " · ")
@@ -177,30 +180,49 @@ struct SharingView: View {
     }
 
     private func autoSettings(_ settings: Schemas.LanSettings) -> some View {
-        GroupBox("When the internet goes down") {
+        GroupBox("Share on the network") {
             VStack(alignment: .leading, spacing: 10) {
-                Toggle("Turn sharing on automatically", isOn: Binding(
-                    get: { settings.autoEnable },
-                    set: { value in Task { await store.updateLanSettings(.init(autoEnable: value)) } }
-                ))
-                homeNetwork
-                Stepper(value: Binding(
-                    get: { settings.offlineMinutes },
-                    set: { value in Task { await store.updateLanSettings(.init(offlineMinutes: value)) } }
-                ), in: 1...120) {
-                    Text("After \(settings.offlineMinutes) minutes offline")
+                Picker("Share on the network", selection: Binding(
+                    get: { settings.shareMode },
+                    set: { value in Task { await store.updateLanSettings(.init(shareMode: value)) } }
+                )) {
+                    Text("Always on home networks").tag(Schemas.ShareMode.home)
+                    Text("Only during an outage").tag(Schemas.ShareMode.outage)
+                    Text("Off").tag(Schemas.ShareMode.off)
                 }
-                .disabled(!settings.autoEnable)
-                Toggle("Turn it off again when the internet comes back", isOn: Binding(
-                    get: { settings.autoDisable },
-                    set: { value in Task { await store.updateLanSettings(.init(autoDisable: value)) } }
-                ))
-                .disabled(!settings.autoEnable)
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                Text(shareModeDetail(settings.shareMode)).font(.caption).foregroundStyle(.secondary)
+                homeNetwork
+                if settings.shareMode == .outage {
+                    Stepper(value: Binding(
+                        get: { settings.offlineMinutes },
+                        set: { value in Task { await store.updateLanSettings(.init(offlineMinutes: value)) } }
+                    ), in: 1...120) {
+                        Text("After \(settings.offlineMinutes) minutes offline")
+                    }
+                    Toggle("Turn it off again when the internet comes back", isOn: Binding(
+                        get: { settings.autoDisable },
+                        set: { value in Task { await store.updateLanSettings(.init(autoDisable: value)) } }
+                    ))
+                }
                 LabeledContent("Name on the network", value: "\(settings.bonjourName).local")
                 LabeledContent("Port", value: String(settings.port))
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func shareModeDetail(_ mode: Schemas.ShareMode) -> String {
+        switch mode {
+        case .home:
+            "Movies, music and your stock are on the network whenever this Mac is on a home network. If you turn "
+                + "sharing off, it stays off on this network until you turn it back on."
+        case .outage:
+            "Sharing turns on by itself on a home network once the internet has been down for a while."
+        case .off:
+            "Sharing only turns on when you switch it on."
         }
     }
 

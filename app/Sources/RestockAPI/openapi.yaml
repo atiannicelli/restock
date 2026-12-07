@@ -1510,7 +1510,9 @@ paths:
 
         The network is identified by its default router''s MAC address and the subnet (see `LanNetwork`). Marking
 
-        the network while the Mac has already been `offline` for `offline_minutes` turns sharing on at once.
+        the network turns sharing on at once in the `home` share mode, and in the `outage` mode when the Mac has
+
+        already been `offline` for `offline_minutes`. Unmarking it turns off sharing that turned on by itself.
 
         '
       requestBody:
@@ -4221,34 +4223,45 @@ components:
         home:
           description: The user marked this network as home, so automatic sharing can happen on it.
           type: boolean
+    ShareMode:
+      description: "When sharing turns on by itself. It only ever does on a network marked as home (see\n`PUT /lan/network/home`);\
+        \ with no home network marked, sharing never turns on by itself. Sharing that\nturned on by itself turns off again\
+        \ when the Mac moves to another network or the network is unmarked.\n\n- `home`: share whenever the Mac is on a home\
+        \ network, so Jellyfin and the portal work every day. If the\n  user turns sharing off, it stays off on that network\
+        \ until they turn it on again, the Mac joins another\n  network, or the mode changes.\n- `outage`: share on a home\
+        \ network once connectivity has been `offline` for `offline_minutes`.\n- `off`: only the user's switch (`PUT /lan/sharing`)\
+        \ turns sharing on. Changing to `off` turns off sharing\n  that turned on by itself.\n\nSettings saved before this\
+        \ field existed become `home` if `auto_enable` was on, and `off` if it wasn't.\n"
+      type: string
+      enum:
+      - home
+      - outage
+      - 'off'
+      default: home
     LanSettings:
       type: object
       required:
-      - auto_enable
+      - share_mode
       - offline_minutes
       - auto_disable
       - port
       - bonjour_name
       - fixed_address_confirmed
       properties:
-        auto_enable:
-          description: 'Turn sharing on when connectivity has been `offline` for `offline_minutes` on a network marked as
-            home
-
-            (see `PUT /lan/network/home`). With no home network marked, sharing never turns on by itself. Sharing
-
-            that turned on by itself turns off again if the Mac moves to another network.
-
-            '
-          type: boolean
-          default: true
+        share_mode:
+          $ref: '#/components/schemas/ShareMode'
         offline_minutes:
+          description: How long the internet must be down before sharing turns on in the `outage` mode.
           type: integer
           minimum: 1
           maximum: 120
           default: 5
         auto_disable:
-          description: Turn sharing off again when the internet returns, if it was turned on automatically.
+          description: 'In the `outage` mode, turn sharing off again when the internet returns, if it was turned on
+
+            automatically.
+
+            '
           type: boolean
           default: false
         port:
@@ -4285,8 +4298,8 @@ components:
     LanSettingsPatch:
       type: object
       properties:
-        auto_enable:
-          type: boolean
+        share_mode:
+          $ref: '#/components/schemas/ShareMode'
         offline_minutes:
           type: integer
           minimum: 1
@@ -4369,10 +4382,10 @@ components:
             reachable:
               type: boolean
         auto_share_at:
-          description: 'When automatic sharing will turn on if the Mac stays offline. `null` when it won''t, including on
-            networks
+          description: 'When automatic sharing will turn on: the end of `offline_minutes` in the `outage` share mode, or now
+            in the
 
-            not marked as home.
+            `home` mode. `null` when it won''t, including on networks not marked as home.
 
             '
           $ref: '#/components/schemas/NullableTimestamp'
