@@ -387,6 +387,13 @@ func (p *Pipeline) runRestock(h *handle) error {
 	if v == nil {
 		return problem.Internal("resumed job lost its version; restock it again")
 	}
+	if e.Version != nil && *e.Version != v.ID {
+		if g, ok := p.cfg.Services.For(it).(core.UpgradeGate); ok {
+			if why := g.HoldUpgrade(p.servedFor(e, it, p.servedOf(e)), *e.Version, v.ID); why != "" {
+				return skip{why}
+			}
+		}
+	}
 
 	// preflight
 	err = p.phase(h, model.PhasePreflight, gateLocal, func() error { return p.preflight(h, e, req, v) })

@@ -44,12 +44,18 @@ info:
     \ | 409 | A readiness run is already in progress (`run_id` is set) |\n| `readiness_not_waiting` | 409 | The offline drill\
     \ isn't waiting for the user to confirm a step |\n| `readiness_finished` | 409 | The readiness run has already ended |\n\
     | `embedding_model_missing` | 409 | Documents need a stocked embedding model |\n| `network_unknown` | 409 | The current\
-    \ network can't be identified (no default router, or its MAC address isn't known) |\n| `file_too_large` | 413 | The upload\
-    \ is over the size limit |\n| `unsupported_media_type` | 415 | The upload's format can't be read |\n| `internal` | 500\
-    \ | An unexpected error, or a component the operation needs isn't running; details are in the daemon log |\n| `not_implemented`\
-    \ | 501 | The operation belongs to a later phase |\n| `source_unreachable` | 502 | The publisher or catalog host couldn't\
-    \ be reached or returned an error |\n| `offline` | 503 | The work needs the internet and the Mac is offline; reported\
-    \ in sync, size and job errors |\n"
+    \ network can't be identified (no default router, or its MAC address isn't known) |\n| `media_not_stocked` | 409 | Jellyfin\
+    \ isn't stocked |\n| `media_no_upgrade` | 409 | No Jellyfin upgrade to that version is waiting for approval |\n| `media_no_backup`\
+    \ | 409 | There's no backed-up earlier Jellyfin version to roll back to |\n| `media_rolled_back` | 409 | Jellyfin is already\
+    \ rolled back |\n| `person_exists` | 409 | The People list already has that name, or it is an account Restock creates\
+    \ itself |\n| `account_exists` | 409 | Jellyfin already has an enabled account with that name |\n| `account_missing` |\
+    \ 409 | The person's Jellyfin account was deleted in Jellyfin |\n| `file_too_large` | 413 | The upload is over the size\
+    \ limit |\n| `unsupported_media_type` | 415 | The upload's format can't be read |\n| `internal` | 500 | An unexpected\
+    \ error, or a component the operation needs isn't running; details are in the daemon log |\n| `not_implemented` | 501\
+    \ | The operation belongs to a later phase |\n| `source_unreachable` | 502 | The publisher or catalog host couldn't be\
+    \ reached or returned an error |\n| `offline` | 503 | The work needs the internet and the Mac is offline; reported in\
+    \ sync, size and job errors |\n| `media_not_ready` | 503 | Jellyfin isn't running or Restock hasn't finished setting it\
+    \ up |\n"
 servers:
 - url: http://localhost/v1
   description: Unix domain socket /Library/Application Support/Restock/run/admin.sock
@@ -87,6 +93,8 @@ tags:
   description: Models, Ask settings and recommendations
 - name: Documents
   description: Library documents that Ask can search
+- name: Media
+  description: The Jellyfin media server, its media folders and the people who have accounts
 - name: Logs
   description: Daemon and service logs
 paths:
@@ -1510,7 +1518,9 @@ paths:
 
         The network is identified by its default router''s MAC address and the subnet (see `LanNetwork`). Marking
 
-        the network while the Mac has already been `offline` for `offline_minutes` turns sharing on at once.
+        the network turns sharing on at once in the `home` share mode, and in the `outage` mode when the Mac has
+
+        already been `offline` for `offline_minutes`. Unmarking it turns off sharing that turned on by itself.
 
         '
       requestBody:
@@ -1946,6 +1956,203 @@ paths:
           description: Deleted
         '404':
           $ref: '#/components/responses/NotFound'
+  /media:
+    get:
+      tags:
+      - Media
+      operationId: getMedia
+      summary: Media server status
+      description: 'Jellyfin''s state, the media drive and its folders, how far Restock got with Jellyfin''s setup, a version
+        change
+
+        waiting for approval, the backup taken before the last version switch, and whether Time Machine backs up the
+
+        media. The media drive is the volume the `jellyfin` stock entry is on; move the entry to change it. The
+
+        libraries are repointed at the new drive''s folders; media files are never moved.
+
+        '
+      responses:
+        '200':
+          description: Media status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaStatus'
+  /media/admin:
+    get:
+      tags:
+      - Media
+      operationId: getMediaAdmin
+      summary: Jellyfin's administrator account
+      description: 'Restock creates Jellyfin''s administrator account during setup. The app stores this password in the admin''s
+
+        login Keychain so they can sign in to Jellyfin''s dashboard.
+
+        '
+      responses:
+        '200':
+          description: The administrator account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAdmin'
+        '503':
+          $ref: '#/components/responses/MediaNotReady'
+  /media/people:
+    get:
+      tags:
+      - Media
+      operationId: listMediaPeople
+      summary: List the people with media accounts
+      responses:
+        '200':
+          description: The People list, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - people
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Person'
+    post:
+      tags:
+      - Media
+      operationId: addMediaPerson
+      summary: Add a person and create their Jellyfin account
+      description: 'Creates a Jellyfin account named after the person with a new random password, which is returned only in
+        this
+
+        response. If Jellyfin has a disabled account with the same name (someone removed earlier), that account is
+
+        enabled again with the new password, keeping its watch history.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              additionalProperties: false
+              properties:
+                name:
+                  description: Also the Jellyfin user name. Letters, digits, spaces and `- ' . _ @ +`.
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '201':
+          description: The person and their password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonCredentials'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+        '503':
+          $ref: '#/components/responses/MediaNotReady'
+  /media/people/{person_id}:
+    parameters:
+    - $ref: '#/components/parameters/PersonIdParam'
+    delete:
+      tags:
+      - Media
+      operationId: removeMediaPerson
+      summary: Remove a person
+      description: Disables the person's Jellyfin account, keeping their watch history, and takes them off the list.
+      responses:
+        '204':
+          description: Removed
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/MediaNotReady'
+  /media/people/{person_id}/password:
+    parameters:
+    - $ref: '#/components/parameters/PersonIdParam'
+    post:
+      tags:
+      - Media
+      operationId: resetMediaPersonPassword
+      summary: Give a person a new password
+      description: The new password is returned only in this response.
+      responses:
+        '200':
+          description: The person and their new password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonCredentials'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/MediaNotReady'
+  /media/upgrade/approve:
+    post:
+      tags:
+      - Media
+      operationId: approveMediaUpgrade
+      summary: Approve a Jellyfin version
+      description: 'Approves the major upgrade in `upgrade.pending`, which restocks Jellyfin to it, or, after a rollback,
+        the
+
+        stocked version in `upgrade.rolled_back.from`, which backs up the rolled-back data and runs that version again.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - version
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+      responses:
+        '200':
+          description: The media status after approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaStatus'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+  /media/rollback:
+    post:
+      tags:
+      - Media
+      operationId: rollBackMedia
+      summary: Go back to the previous Jellyfin version
+      description: 'Stops Jellyfin, restores the data backed up before the last version switch and runs the server kept with
+
+        that backup. Later versions wait for approval until the admin approves one.
+
+        '
+      responses:
+        '200':
+          description: The media status after the rollback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaStatus'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /logs:
     get:
       tags:
@@ -2032,6 +2239,12 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/DocumentId'
+    PersonIdParam:
+      name: person_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/PersonId'
     ServiceIdParam:
       name: service_id
       in: path
@@ -2119,6 +2332,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    MediaNotReady:
+      description: Jellyfin isn't running or isn't set up yet (`media_not_ready`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Internal:
       description: An unexpected error (`internal`); details are in the daemon log
       content:
@@ -2169,6 +2388,9 @@ components:
     ReadinessRunId:
       type: string
       pattern: ^rdy_[0-9A-HJKMNP-TV-Z]{26}$
+    PersonId:
+      type: string
+      pattern: ^per_[0-9A-HJKMNP-TV-Z]{26}$
     VolumeId:
       description: The APFS (or HFS+) volume UUID.
       type: string
@@ -4221,34 +4443,45 @@ components:
         home:
           description: The user marked this network as home, so automatic sharing can happen on it.
           type: boolean
+    ShareMode:
+      description: "When sharing turns on by itself. It only ever does on a network marked as home (see\n`PUT /lan/network/home`);\
+        \ with no home network marked, sharing never turns on by itself. Sharing that\nturned on by itself turns off again\
+        \ when the Mac moves to another network or the network is unmarked.\n\n- `home`: share whenever the Mac is on a home\
+        \ network, so Jellyfin and the portal work every day. If the\n  user turns sharing off, it stays off on that network\
+        \ until they turn it on again, the Mac joins another\n  network, or the mode changes.\n- `outage`: share on a home\
+        \ network once connectivity has been `offline` for `offline_minutes`.\n- `off`: only the user's switch (`PUT /lan/sharing`)\
+        \ turns sharing on. Changing to `off` turns off sharing\n  that turned on by itself.\n\nSettings saved before this\
+        \ field existed become `home` if `auto_enable` was on, and `off` if it wasn't.\n"
+      type: string
+      enum:
+      - home
+      - outage
+      - 'off'
+      default: home
     LanSettings:
       type: object
       required:
-      - auto_enable
+      - share_mode
       - offline_minutes
       - auto_disable
       - port
       - bonjour_name
       - fixed_address_confirmed
       properties:
-        auto_enable:
-          description: 'Turn sharing on when connectivity has been `offline` for `offline_minutes` on a network marked as
-            home
-
-            (see `PUT /lan/network/home`). With no home network marked, sharing never turns on by itself. Sharing
-
-            that turned on by itself turns off again if the Mac moves to another network.
-
-            '
-          type: boolean
-          default: true
+        share_mode:
+          $ref: '#/components/schemas/ShareMode'
         offline_minutes:
+          description: How long the internet must be down before sharing turns on in the `outage` mode.
           type: integer
           minimum: 1
           maximum: 120
           default: 5
         auto_disable:
-          description: Turn sharing off again when the internet returns, if it was turned on automatically.
+          description: 'In the `outage` mode, turn sharing off again when the internet returns, if it was turned on
+
+            automatically.
+
+            '
           type: boolean
           default: false
         port:
@@ -4285,8 +4518,8 @@ components:
     LanSettingsPatch:
       type: object
       properties:
-        auto_enable:
-          type: boolean
+        share_mode:
+          $ref: '#/components/schemas/ShareMode'
         offline_minutes:
           type: integer
           minimum: 1
@@ -4369,10 +4602,10 @@ components:
             reachable:
               type: boolean
         auto_share_at:
-          description: 'When automatic sharing will turn on if the Mac stays offline. `null` when it won''t, including on
-            networks
+          description: 'When automatic sharing will turn on: the end of `offline_minutes` in the `outage` share mode, or now
+            in the
 
-            not marked as home.
+            `home` mode. `null` when it won''t, including on networks not marked as home.
 
             '
           $ref: '#/components/schemas/NullableTimestamp'
@@ -4414,6 +4647,7 @@ components:
           - maps
           - search
           - ask
+          - media
           - offline
           - lan
         title:
@@ -4567,6 +4801,9 @@ components:
           - item_retired
           - credentials_needed
           - readiness_failed
+          - media_upgrade_waiting
+          - media_not_backed_up
+          - media_setup_failed
         severity:
           type: string
           enum:
@@ -4916,6 +5153,274 @@ components:
           type: string
         uploaded_at:
           $ref: '#/components/schemas/Timestamp'
+    MediaStatus:
+      type: object
+      required:
+      - state
+      - path
+      - server_urls
+      - folders
+      - setup
+      - upgrade
+      - libraries
+      properties:
+        state:
+          $ref: '#/components/schemas/ServiceState'
+        state_reason:
+          type: string
+        stock_id:
+          type: string
+        version:
+          description: The Jellyfin version running, or the backed-up one while rolled back.
+          type: string
+        path:
+          description: Where the gateway serves Jellyfin.
+          type: string
+          examples:
+          - /media/
+        server_urls:
+          description: The addresses to enter in the Jellyfin apps, the Bonjour name first. They answer only while sharing
+            is on.
+          type: array
+          items:
+            type: string
+          examples:
+          - - http://restock.local/media
+            - http://192.168.1.20/media
+        drive:
+          $ref: '#/components/schemas/MediaDrive'
+        folders:
+          description: The media folders, empty while the drive is offline.
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaFolder'
+        setup:
+          $ref: '#/components/schemas/MediaSetup'
+        upgrade:
+          $ref: '#/components/schemas/MediaUpgrade'
+        backup:
+          $ref: '#/components/schemas/MediaBackup'
+        time_machine:
+          $ref: '#/components/schemas/TimeMachine'
+        libraries:
+          description: Jellyfin's libraries, empty while it isn't running.
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaLibraryCount'
+    MediaDrive:
+      type: object
+      required:
+      - volume_id
+      - name
+      - kind
+      - online
+      - capacity_bytes
+      - free_bytes
+      properties:
+        volume_id:
+          $ref: '#/components/schemas/VolumeId'
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - internal
+          - external
+        online:
+          type: boolean
+        capacity_bytes:
+          $ref: '#/components/schemas/Bytes'
+        free_bytes:
+          $ref: '#/components/schemas/Bytes'
+        media_bytes:
+          description: The size of the media folders; null until counted.
+          type: integer
+          format: int64
+        media_files:
+          type: integer
+    MediaFolder:
+      type: object
+      required:
+      - library
+      - path
+      properties:
+        library:
+          type: string
+          examples:
+          - Movies
+        path:
+          type: string
+          examples:
+          - /Volumes/Media/Restock/Media/Movies
+    MediaSetup:
+      type: object
+      required:
+      - done
+      properties:
+        done:
+          type: boolean
+        at:
+          description: When Restock first finished setting Jellyfin up.
+          $ref: '#/components/schemas/NullableTimestamp'
+        error:
+          description: Why the last setup attempt failed. Restock tries again while Jellyfin runs.
+          type: string
+        admin_user:
+          type: string
+        household_user:
+          description: The passwordless account everyone on the network can use.
+          type: string
+    MediaUpgrade:
+      type: object
+      properties:
+        pending:
+          description: A major upgrade waiting for approval.
+          type: object
+          required:
+          - from
+          - to
+          - since
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+            since:
+              $ref: '#/components/schemas/Timestamp'
+        rolled_back:
+          description: Set while the admin has gone back to the backed-up version.
+          type: object
+          required:
+          - from
+          - to
+          - at
+          properties:
+            from:
+              type: string
+            to:
+              type: string
+            at:
+              $ref: '#/components/schemas/Timestamp'
+    MediaBackup:
+      description: The copy of Jellyfin's data and server taken before the last version switch.
+      type: object
+      required:
+      - version
+      - at
+      - can_roll_back
+      properties:
+        version:
+          type: string
+        at:
+          $ref: '#/components/schemas/Timestamp'
+        can_roll_back:
+          type: boolean
+    TimeMachine:
+      description: 'Whether Time Machine backs up the media and Jellyfin''s data; null in MediaStatus while Jellyfin isn''t
+        stocked.
+
+        Restock only reads Time Machine''s settings.
+
+        '
+      type: object
+      required:
+      - state
+      - excluded
+      - message
+      - checked_at
+      properties:
+        state:
+          type: string
+          enum:
+          - ok
+          - no_destination
+          - stale
+          - excluded
+          - unknown
+        latest_backup:
+          $ref: '#/components/schemas/NullableTimestamp'
+        excluded:
+          description: Folders Time Machine skips.
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+        checked_at:
+          $ref: '#/components/schemas/Timestamp'
+    MediaLibraryCount:
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - item_count
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          description: Jellyfin's collection type, such as `movies`, `tvshows`, `music` or `books`.
+          type: string
+        item_count:
+          type: integer
+    MediaAdmin:
+      type: object
+      required:
+      - username
+      - password
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    Person:
+      description: 'Someone in the household with their own media accounts. Restock has no accounts of its own: each person
+        gets
+
+        an account in each media app, created from the Mac app.
+
+        '
+      type: object
+      required:
+      - id
+      - name
+      - created_at
+      - accounts
+      properties:
+        id:
+          $ref: '#/components/schemas/PersonId'
+        name:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        accounts:
+          type: object
+          properties:
+            jellyfin:
+              $ref: '#/components/schemas/MediaAccount'
+    MediaAccount:
+      type: object
+      required:
+      - user_id
+      - username
+      properties:
+        user_id:
+          type: string
+        username:
+          type: string
+    PersonCredentials:
+      type: object
+      required:
+      - person
+      - password
+      properties:
+        person:
+          $ref: '#/components/schemas/Person'
+        password:
+          description: Shown once; Restock can't show it again.
+          type: string
     EventType:
       type: string
       enum:

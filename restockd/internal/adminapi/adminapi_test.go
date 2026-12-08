@@ -191,9 +191,17 @@ func TestModelFitAndPhases(t *testing.T) {
 	if err := json.Unmarshal(b, &out); err != nil {
 		t.Fatal(err)
 	}
-	var sawModel bool
+	var sawModel, sawShipped bool
 	for _, it := range out.Items {
-		if it.Phase != "mvp" && (it.Status.Available || it.Status.UnavailableReason == nil || *it.Status.UnavailableReason != "later_phase") {
+		item, _ := f.srv.d.Catalog.Store.Snapshot().Item(it.ID)
+		shipped := catalog.ServiceShipped(item)
+		if shipped && it.Phase != "mvp" {
+			sawShipped = true
+			if !it.Status.Available {
+				t.Errorf("%s: an item whose service ships should be available, got %+v", it.ID, it.Status)
+			}
+		}
+		if it.Phase != "mvp" && !shipped && (it.Status.Available || it.Status.UnavailableReason == nil || *it.Status.UnavailableReason != "later_phase") {
 			t.Errorf("%s: later-phase item status %+v", it.ID, it.Status)
 		}
 		if len(it.Status.ModelFit) > 0 {
@@ -202,6 +210,9 @@ func TestModelFitAndPhases(t *testing.T) {
 	}
 	if !sawModel {
 		t.Error("no item reported model_fit")
+	}
+	if !sawShipped {
+		t.Error("no later-phase item with a shipped service")
 	}
 }
 

@@ -139,6 +139,13 @@ type Serve struct {
 	Section string `json:"section"`
 }
 
+// ShippedServices are serving backends from a later phase that this restockd already has. Their items can be stocked
+// before the rest of their phase.
+var ShippedServices = map[string]bool{"jellyfin": true}
+
+// ServiceShipped reports whether the item is served by a backend in ShippedServices.
+func ServiceShipped(it *Item) bool { return it != nil && ShippedServices[it.Serve.Service] }
+
 type Storage struct {
 	Dir    string `json:"dir"`
 	Prefer string `json:"prefer,omitempty"`

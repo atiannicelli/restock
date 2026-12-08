@@ -47,7 +47,7 @@ flowchart LR
     D --> DB[("State DB")]
     SUP --> K["kiwix-serve"]
     SUP --> O["ollama"]
-    SUP --> P2["Kolibri, Jellyfin<br/>Phase 2"]
+    SUP --> P2["Jellyfin, Kolibri<br/>Phase 2"]
     PL --> SP[("Stockpile<br/>volumes")]
     K & O & P2 --> SP
   end
@@ -71,7 +71,9 @@ menu-bar app is a thin admin client. The portal is a web app embedded in `restoc
 | `kiwix-serve` | C++ (official arm64 build) | Child of `restockd` | Serves ZIM files and their full-text search |
 | `ollama` | Go (official arm64 build) | Child of `restockd` | Runs the AI models on the Apple GPU |
 | `textutil` | macOS | Run by `restockd` | Converts uploaded DOCX and RTF documents to text for Ask |
-| Kolibri, Jellyfin, Open WebUI | Python, .NET, Python | Children of `restockd` (Phase 2) | Learning platform, media server, optional chat UI |
+| Jellyfin | .NET (official macOS arm64 build), with `ffmpeg` | Child of `restockd` (Phase 2) | Media server for movies, TV, music and audiobooks, with its own accounts and apps |
+| Kolibri, Open WebUI | Python | Children of `restockd` (Phase 2) | Learning platform, optional chat UI |
+| Immich | Node.js, Python, PostgreSQL, Valkey (official arm64 images) | Apple `container` VMs started by `restockd` (Phase 3, planned) | Photo library and phone photo backup |
 
 Inside `restockd`:
 
@@ -123,15 +125,16 @@ on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
 | `kiwix-serve` | 8701 | `--library <state>/kiwix/library.xml --monitorLibrary --urlRootLocation /library --nodatealiases --blockexternal` |
 | `ollama` | 8702 | `OLLAMA_HOST=127.0.0.1:8702`, `OLLAMA_MODELS` on the models volume, `OLLAMA_MAX_LOADED_MODELS=2` |
 | Kolibri | 8703 | Phase 2 |
-| Jellyfin | 8704 | Phase 2, base URL `/media` |
+| Jellyfin | 8704 | Phase 2, base URL `/media`, served on the LAN at `/media` through the gateway |
 | Open WebUI | 8705 | Phase 2, add-on |
+| Immich server | 8706 | Phase 3, planned. Served on the LAN at port `2283` through the gateway. Its Postgres, Valkey and machine learning stay inside their containers |
 
 A non-default port keeps Restock's Ollama separate from any Ollama the user runs. `--nodatealiases` also serves each
 book under its name without the date (`wikipedia_en_all_maxi`), so links, bookmarks and Ask citations keep working
 after a restock replaces the file. `--blockexternal` stops pages from linking out to the internet.
 
 Each service has a health check: an HTTP probe every 30 seconds (kiwix-serve `/library/catalog/v2/root.xml`, Ollama
-`/api/version`). Its state moves through:
+`/api/version`, Jellyfin `/media/health`). Its state moves through:
 
 ```mermaid
 stateDiagram-v2
@@ -158,6 +161,45 @@ stateDiagram-v2
 
 Logs go to `/Library/Logs/Restock/<service>.log`, rotated at 10 MB with five files kept.
 
+**Jellyfin.** `restockd` runs Jellyfin as `_restock`, like the other helpers, with its data and configuration in
+`<state>/jellyfin`, its cache on the media drive and `ffmpeg` from its own runtime entry (the macOS build of Jellyfin
+has none). It writes `network.xml` before each start: base URL `/media`, bound to `127.0.0.1:8704`, `127.0.0.1` as a
+known proxy so Jellyfin takes client addresses from `X-Forwarded-For`, and no UPnP or auto-discovery. The first time
+Jellyfin answers, `restockd` completes its setup through Jellyfin's own API:
+
+- an admin account, whose generated password the app saves in the admin's Keychain (`restockd` keeps a copy in its
+  database, because `_restock` can't write to anyone's Keychain);
+- a Movies, TV, Music and Audiobooks library, each on its own media folder;
+- a passwordless **Household** account for TVs and shared devices, which can't change settings or delete anything
+  (Jellyfin 12 asks every account for a password at sign-in, so people leave it empty);
+- the server name **Restock**, the plugin repository and plugin auto-updates off, because Restock decides what changes
+  on the server, and hardware transcoding with VideoToolbox on.
+
+Setup runs again if a step fails or the media drive changes; it repoints the libraries at the folders on the new drive
+and never moves files. Libraries the admin deletes in Jellyfin stay deleted. The **People** list in Settings › Media
+creates Jellyfin accounts through the same API, and removing someone turns their account off rather than deleting it,
+so their watch history is still there if they're added again. Each person can have accounts in more than one app, so
+Immich accounts can join the list later.
+
+Jellyfin watches the media folders for new files, but only the folders of libraries it has already found something
+in. So while a Restock library is empty, `restockd` checks its folder every 30 seconds, and once files have arrived
+and stopped changing it asks Jellyfin to scan the libraries, once for each set of files. After that scan Jellyfin
+watches the folder itself.
+
+**Jellyfin upgrades.** Jellyfin rewrites its database when a new version first starts, so `restockd` never switches
+versions with Jellyfin running on its data. Before activating another version it stops Jellyfin and copies its data
+and configuration, with the server files of the version that ran on them, to `<state>/jellyfin-backups/<version>`.
+Only the latest copy is kept. A new major version waits for the admin's approval in Settings › Media. **Roll back**
+stops Jellyfin, restores the copy and runs the server files saved with it; every newer version then waits for approval.
+
+**Immich (Phase 3, planned).** Immich officially runs only in containers. `restockd` would run its official arm64
+images (server, machine learning, PostgreSQL with VectorChord, and Valkey) on Apple's `container` runtime, which runs
+each container in a lightweight VM, without Docker. The images are saved on the stockpile so Immich can be recreated
+with no internet. Starting the containers before anyone logs in is still to be proved. If it can't be done, Immich runs
+in the admin's login session instead, and the readiness checklist suggests automatic login (see
+[server-setup.md](server-setup.md#automatic-login-for-photos)). The rest of Restock, Jellyfin included, still starts at
+boot.
+
 ## State and the stockpile layout
 
 Restock keeps its own state on the internal disk:
@@ -174,7 +216,7 @@ Restock keeps its own state on the internal disk:
 ```
 
 Content lives on one or more **stockpile volumes**: the internal disk, external drives or both. Each volume holds a
-self-describing `Restock/` folder:
+self-describing `Restock/` folder (on the internal disk, `/Users/Shared/Restock`):
 
 ```
 <Volume>/Restock/
@@ -184,8 +226,18 @@ self-describing `Restock/` folder:
   search/<stock_id>/<version>/search.sqlite
   models/              # OLLAMA_MODELS (one models volume per Mac)
   books/ files/ learn/ apps/ tools/
-  runtimes/<stock_id>/<version>/   # kiwix-serve, ollama, map fonts and sprites, Python and uv (Phase 2)
+  runtimes/<stock_id>/<version>/   # kiwix-serve, ollama, Jellyfin, ffmpeg, map fonts and sprites, Python and uv
+  Media/Movies/ Media/TV/ Media/Music/ Media/Audiobooks/   # the household's media (on the media drive only)
+  cache/jellyfin/      # Jellyfin's image and transcoding cache (on the media drive only)
   staging/<job_id>/    # in-flight downloads and builds
+```
+
+Jellyfin's own state stays on the internal disk:
+
+```
+/Library/Application Support/Restock/
+  jellyfin/{data,config,log}/
+  jellyfin-backups/<version>/{data,config,server}/   # the copy taken before the last version change
 ```
 
 - Every stock entry has its own folder, and each version its own subfolder. Activating a version is a rename inside
@@ -199,6 +251,10 @@ self-describing `Restock/` folder:
   faster from it). Pre-flight enforces this.
 - If a volume disappears (a drive unplugged), its entries are marked `offline`, the services stop serving them, and
   nothing is deleted. They come back when the drive does.
+- The **media drive** is the volume the Jellyfin entry is on. Its `Media/` folders hold the household's own files,
+  which Restock never moves or deletes. They aren't stocked content, so they aren't in `stockpile.json`. Restock creates
+  them owned by `_restock` with an ACL that lets members of `admin` add, rename and delete files in Finder. Moving
+  Jellyfin to another drive is an ordinary plan move; the admin moves the files themselves.
 
 `restock-helper` *adopts* a volume by creating `Restock/` owned by `_restock`, turning off "Ignore ownership on this
 volume" for external drives, and excluding `staging/` from Spotlight and Time Machine.
@@ -491,8 +547,8 @@ flowchart LR
   GW --> KX["/library"]
   GW --> MP["/maps/data"]
   GW --> FL["/files"]
-  GW --> P2["/learn, /media<br/>Phase 2"]
-  CON["Connectivity<br/>monitor"] -- "offline 5 min" --> LST
+  GW --> P2["/media, /learn<br/>Phase 2"]
+  CON["Connectivity<br/>monitor"] -- "share mode" --> LST
   BJ["Bonjour<br/>restock.local"] -.-> DEV
 ```
 
@@ -518,7 +574,8 @@ Routes:
 | `/maps/assets/*` | Fonts and sprites |
 | `/files/*` | Stocked files such as OpenStax PDFs, firmware and installers |
 | `/files/{stock_id}/source/*` | Source code stocked with a GPL, LGPL or AGPL item of any kind, such as `kiwix-serve` (see [Source code for copyleft items](catalog.md#source-code-for-copyleft-items)) |
-| `/learn/*`, `/media/*`, `/tools/*` | Kolibri, Jellyfin and static tools (Phase 2) |
+| `/media/*` | Jellyfin, an app route (Phase 2) |
+| `/learn/*`, `/tools/*` | Kolibri and static tools (Phase 2) |
 
 The portal is a single-page app with hash routes (`/#/library`, `/#/maps`, `/#/ask`), so its pages never collide with
 proxied paths. The Mac app and Ask citations link straight to portal views with these routes; they are listed under
@@ -526,8 +583,24 @@ proxied paths. The Mac app and Ask citations link straight to portal views with 
 proxied port.
 
 The LAN side is read-only. The gateway allows only `GET`, `HEAD` and `OPTIONS`, apart from the portal API's Ask and
-upload endpoints and the Phase 2 services that need `POST` for their own sessions. The admin API is never reachable over
-TCP.
+upload endpoints and app routes. The admin API is never reachable over TCP.
+
+**App routes.** An app route passes a path prefix to a web app with its own accounts on loopback, which runs with the
+prefix as its base URL. Jellyfin at `/media` is the first. Under an app route:
+
+- LAN clients may use any method, including `POST`, `PUT` and `DELETE`, and WebSocket upgrades reach the app, which
+  Jellyfin's apps use for remote control and playback sync.
+- The same-origin rule doesn't apply, because the apps' native clients send no `Origin` and the app authenticates
+  every request itself. `OPTIONS` goes to the app. The `restock_client` cookie isn't set or passed on.
+- Request bodies are limited per app (64 MiB for `/media`).
+- The gateway sets `X-Forwarded-For` and passes the `Host` the client used. The LAN gate, the `Host` check and the
+  framing headers apply as everywhere else. Responses stream without buffering.
+- While the app is down, pages get a short "isn't available right now" page that retries every 30 seconds, and API
+  calls get `503 section_unavailable`.
+
+The gateway stays the only listener on the network. Immich (Phase 3, planned) can't run under a path prefix, so the
+gateway will pass LAN port `2283` to Immich on `127.0.0.1:8706`. Phone backup needs `POST`, `PUT`, `DELETE` and large
+uploads, so that port will be exempt from the read-only rule and the upload size limit.
 
 **Names.** `restockd` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
 It also registers address records for `restock.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
@@ -556,12 +629,23 @@ It reports one of:
 | `offline` | No probe passes but the router answers |
 | `no_network` | The Mac has no LAN connection at all |
 
-**Automatic sharing.** When `auto_enable` is on (the default), the Mac is on a network the user marked as home, and
-the state has been `offline` for `offline_minutes` (default 5), the monitor turns sharing on and raises an alert. When
-the internet comes back, sharing stays on unless `auto_disable` is set. Automatic sharing never starts from
-`no_network`, because there's nobody to share with, and never on a network that isn't marked as home, so a laptop
-that loses its connection at a café or on a work network doesn't open its library to strangers. Turning sharing on by
-hand works on any network.
+**Sharing modes.** The `share_mode` setting (**Share on the network** in the app) decides when sharing turns on by
+itself:
+
+| Mode | What happens |
+|---|---|
+| `home` (the default) | Sharing is on whenever the Mac is on a network the user marked as home |
+| `outage` | On a home network, sharing turns on when the state has been `offline` for `offline_minutes` (default 5), and raises an alert. When the internet comes back, sharing stays on unless `auto_disable` is set |
+| `off` | Sharing turns on only by hand |
+
+- Automatic sharing never starts on a network that isn't marked as home, so a laptop at a café or on a work network
+  doesn't open its library to strangers, and never from `no_network`, because there's nobody to share with.
+- Turning sharing on by hand works on any network and in every mode.
+- In `home` mode, turning sharing off by hand holds it off until it's turned on again, the Mac joins another network or
+  the mode changes.
+- Switching to `off`, or unmarking the home network, turns off sharing that turned on by itself. Sharing turned on by
+  hand stays on.
+- Settings saved before the modes existed migrate: `auto_enable` on becomes `home`, off becomes `off`.
 
 **Home networks.** The app marks or unmarks the current network with `PUT /lan/network/home`, and onboarding offers it
 as a checklist item. `GET /lan` reports the current network and whether it's home. restockd identifies a network by
@@ -653,7 +737,7 @@ The **readiness check** proves it. It comes in three levels, each run from the m
 |---|---|
 | `quick` | Every service is `running` and answers its health probe; every active stock entry's files exist with the recorded sizes |
 | `full` | Everything in `quick`, plus: every portal page and API endpoint answers through the gateway; every ZIM opens and serves its main page; every map loads a tile at three zooms; a place search and an Ask round trip work; the portal's HTML, CSS and JavaScript reference no remote URL |
-| `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that automatic sharing turned on (if enabled and on a home network), runs `full`, then asks you to reconnect |
+| `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that sharing is on (on a home network, unless **Share on the network** is **Off**), runs `full`, then asks you to reconnect |
 
 The result is a list of checks with pass, warn or fail, and a fix for each failure.
 

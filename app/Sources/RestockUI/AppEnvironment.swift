@@ -55,6 +55,7 @@ public final class AppEnvironment {
     public let catalog: CatalogModel
     public let daemon: DaemonController
     public let onboarding: OnboardingModel
+    public let media: MediaModel
     public let updater: any AppUpdater
     public let appVersion: String
 
@@ -72,6 +73,7 @@ public final class AppEnvironment {
         helperService: any DaemonService,
         helper: any PrivilegedHelper,
         updater: any AppUpdater = NoUpdater(),
+        passwords: any PasswordStore = KeychainPasswordStore(),
         bundleProblem: DaemonBundleProblem? = nil,
         jobProbe: any DaemonJobProbe = LaunchctlProbe(),
         defaults: UserDefaults = .standard,
@@ -85,6 +87,7 @@ public final class AppEnvironment {
         self.store = store
         self.catalog = catalog
         self.daemon = daemon
+        self.media = MediaModel(store: store, passwords: passwords)
         self.updater = updater
         self.appVersion = appVersion
         self.onboarding = OnboardingModel(

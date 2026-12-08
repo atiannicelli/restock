@@ -14,8 +14,11 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/sysinfo"
 )
 
-// AvailablePhases are the catalog phases this restockd can stock. Items from other phases are listed as coming later.
+// AvailablePhases are the catalog phases this restockd can stock. Items from other phases are listed as coming later,
+// unless restockd already ships their serving backend (catalog.ShippedServices).
 var AvailablePhases = map[string]bool{"mvp": true}
+
+func available(it *catalog.Item) bool { return AvailablePhases[it.Phase] || catalog.ServiceShipped(it) }
 
 func (s *Server) catalogInfo(w http.ResponseWriter, r *http.Request) error {
 	api.OK(w, s.d.Catalog.Info())
@@ -118,7 +121,7 @@ func (s *Server) status(it *catalog.Item, retired bool) itemStatus {
 	switch {
 	case retired:
 		st.Available, st.UnavailableReason = false, reason("retired")
-	case !AvailablePhases[it.Phase]:
+	case !available(it):
 		st.Available, st.UnavailableReason = false, reason("later_phase")
 	case len(it.Credentials) > 0 && string(it.Credentials) != "null":
 		st.Available, st.UnavailableReason = false, reason("credentials_required")

@@ -90,7 +90,9 @@ func New(cfg Config) *Planner {
 		cfg.Bandwidth = func() int64 { return 0 }
 	}
 	if cfg.Available == nil {
-		cfg.Available = func(it *catalog.Item) bool { return it.Phase == "mvp" || it.Phase == "1" }
+		cfg.Available = func(it *catalog.Item) bool {
+			return it.Phase == "mvp" || it.Phase == "1" || catalog.ServiceShipped(it)
+		}
 	}
 	if cfg.Env == nil {
 		cfg.Env = func() *core.Env { return &core.Env{} }

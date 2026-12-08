@@ -56,7 +56,7 @@ func (p *Pipeline) runVerify(h *handle) error {
 				p.setResult(h, "Nothing to verify for this item.")
 				return nil
 			}
-			hctx, cancel := context.WithTimeout(ctx, p.cfg.HealthTimeout)
+			hctx, cancel := context.WithTimeout(ctx, p.healthTimeout(svc))
 			defer cancel()
 			if err := svc.Health(hctx, p.servedFor(e, it, p.servedOf(e))); err != nil {
 				if ctx.Err() != nil {

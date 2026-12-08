@@ -80,11 +80,11 @@ afterAll(() => new Promise<void>((done) => server.close(() => done())));
 
 describe('mock API matches the contract', () => {
   it('answers status, sections and the catalogue pages', async () => {
-    for (const path of ['/status', '/sections', '/sources', '/files', '/documents']) await get(path);
+    for (const path of ['/status', '/sections', '/sources', '/files', '/documents', '/media']) await get(path);
   });
 
   it('answers phase 2 sections as not implemented', async () => {
-    for (const path of ['/learn', '/media', '/apps', '/tools']) {
+    for (const path of ['/learn', '/apps', '/tools']) {
       const res = await call(`/api/v1${path}`);
       expect(res.status, path).toBe(501);
       expect(doc.paths[path]!.get!.responses['501'], path).toBeDefined();

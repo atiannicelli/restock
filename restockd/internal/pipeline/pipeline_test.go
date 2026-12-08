@@ -139,6 +139,8 @@ type fakeService struct {
 	activations   []string
 	deactivations int
 	failHealth    string
+	hold          string // HoldUpgrade's answer
+	held          []string
 }
 
 func newService() *fakeService {
@@ -177,6 +179,13 @@ func (s *fakeService) Health(ctx context.Context, sv core.Served) error {
 		return errors.New("search returned nothing")
 	}
 	return nil
+}
+
+func (s *fakeService) HoldUpgrade(sv core.Served, active, next string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.held = append(s.held, active+"→"+next)
+	return s.hold
 }
 
 // counts returns how many times the service was activated and deactivated.
@@ -752,6 +761,41 @@ func TestHealthFailureRollsBack(t *testing.T) {
 	}
 	if ev := h.history(id, j.ID); ev.Changed || ev.Result != model.JobFailed {
 		t.Errorf("history: %+v", ev)
+	}
+}
+
+func TestUpgradeGateHoldsNewVersion(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	h.ad.setVersion("wiki", "v1", -1)
+	id := h.stocked("wiki")
+	old := h.entry(id)
+
+	h.ad.setVersion("wiki", "v2", -1)
+	h.svc.mu.Lock()
+	h.svc.hold = "Waiting for the admin to approve v2."
+	h.svc.mu.Unlock()
+	j := h.restock(id, false)
+	if j.State != model.JobSkipped || !strings.Contains(deref(j.ResultMessage), "approve v2") {
+		t.Fatalf("held restock: %s %v %+v", j.State, deref(j.ResultMessage), j.Error)
+	}
+	e := h.entry(id)
+	if deref(e.Version) != "v1" || e.Internal.Path != old.Internal.Path || e.State != model.StockReady || e.CurrentJobID != nil {
+		t.Fatalf("entry after held restock: %+v", e)
+	}
+	assertExists(t, filepath.Join(h.root, "zim", id, "v2"), false)
+
+	h.svc.mu.Lock()
+	h.svc.hold = ""
+	h.svc.mu.Unlock()
+	if j = h.restock(id, false); j.State != model.JobSucceeded || deref(h.entry(id).Version) != "v2" {
+		t.Fatalf("approved restock: %s %+v", j.State, j.Error)
+	}
+	h.svc.mu.Lock()
+	held := strings.Join(h.svc.held, ",")
+	h.svc.mu.Unlock()
+	if held != "v1→v2,v1→v2" {
+		t.Errorf("gate asked %q", held)
 	}
 }
 

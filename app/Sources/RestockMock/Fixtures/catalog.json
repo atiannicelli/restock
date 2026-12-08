@@ -1518,12 +1518,12 @@
    "schema_version": 1,
    "id": "jellyfin",
    "title": "Jellyfin media server",
-   "summary": "Streams photos, music and videos from folders you choose on the Mac to devices on your network.",
+   "summary": "Plays your movies, TV, music and audiobooks from the Restock media folders on every TV, phone and computer at home, through the Jellyfin apps or a browser.",
    "category": "media",
    "tags": [
     "video",
-    "photos",
-    "music"
+    "music",
+    "audiobooks"
    ],
    "phase": "2",
    "languages": [
@@ -1532,16 +1532,17 @@
    "homepage": "https://jellyfin.org/",
    "publisher": "Jellyfin",
    "source": {
-    "adapter": "http-index",
+    "adapter": "http-file",
     "config": {
-     "index_url": "https://repo.jellyfin.org/files/server/macos/latest-stable/arm64/",
-     "format": "html",
-     "link_pattern": "jellyfin_(?P<version>\\d+(\\.\\d+)+)-arm64\\.tar\\.xz$",
-     "select": "newest",
+     "bytes": 85731032,
      "checksum": {
-      "kind": "none"
+      "algorithm": "sha256",
+      "kind": "pinned",
+      "value": "c107d4e0d85e8ba12924c9114d2a8ad43e9d83540a67923dbef788b93311fe2d"
      },
-     "unpack": "tar.xz"
+     "unpack": "tar.xz",
+     "url": "https://repo.jellyfin.org/files/server/macos/stable/v12.4/arm64/jellyfin_12.4-arm64.tar.xz",
+     "version": "12.4"
     }
    },
    "variants": [
@@ -1549,8 +1550,8 @@
      "id": "macos-arm64",
      "title": "macOS on Apple silicon",
      "tier": "standard",
-     "approx_bytes": 120000000,
-     "approx_note": "Rough estimate of the server download; metadata grows with your library."
+     "approx_bytes": 85731032,
+     "approx_note": "The server download; Jellyfin's own data grows with your library."
     }
    ],
    "default_variant": "macos-arm64",
@@ -1559,16 +1560,20 @@
     "name": "GNU General Public License v2.0",
     "url": "https://github.com/jellyfin/jellyfin/blob/master/LICENSE"
    },
+   "source_code": {
+    "url": "https://github.com/jellyfin/jellyfin/archive/refs/tags/v{version}.tar.gz",
+    "approx_bytes": 2600000
+   },
    "attribution": "Jellyfin contributors, GPL 2.0.",
    "size": {
-    "resolver": "http-head",
+    "resolver": "pinned",
     "accuracy": "exact",
-    "stored_ratio": 2.5,
+    "stored_ratio": 3,
     "overhead_bytes": 2000000000
    },
    "schedule": {
     "kind": "on_release",
-    "check_every": "P1W"
+    "check_every": "P1D"
    },
    "serve": {
     "service": "jellyfin",
@@ -1577,7 +1582,10 @@
    "storage": {
     "dir": "runtimes"
    },
-   "notes": "Jellyfin only reads folders the admin picks; Restock never copies media into the stockpile."
+   "requires": [
+    "runtime-jellyfin-ffmpeg"
+   ],
+   "notes": "Pinned in the catalog, so a catalog update is what moves Jellyfin to a new version. Restock backs up Jellyfin's data before switching and keeps the previous version for rollback; a new major version waits for the admin's approval. The server package includes jellyfin-web (GPL-2.0, https://github.com/jellyfin/jellyfin-web). Restock never copies media into the stockpile: people add their own files to the Restock media folders."
   },
   {
    "schema_version": 1,
@@ -3741,6 +3749,70 @@
   },
   {
    "schema_version": 1,
+   "id": "runtime-jellyfin-ffmpeg",
+   "title": "jellyfin-ffmpeg",
+   "summary": "Jellyfin's build of FFmpeg, which converts video and music for devices that can't play the original, using the Mac's media engine through VideoToolbox.",
+   "category": "runtime",
+   "phase": "2",
+   "hidden": true,
+   "languages": [
+    "zxx"
+   ],
+   "homepage": "https://github.com/jellyfin/jellyfin-ffmpeg",
+   "publisher": "Jellyfin",
+   "source": {
+    "adapter": "http-file",
+    "config": {
+     "bytes": 32904768,
+     "checksum": {
+      "algorithm": "sha256",
+      "kind": "pinned",
+      "value": "d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f"
+     },
+     "unpack": "tar.xz",
+     "url": "https://repo.jellyfin.org/files/ffmpeg/macos/8.x/8.1.3-2/arm64/jellyfin-ffmpeg_8.1.3-2_portable_macarm64-gpl.tar.xz",
+     "version": "8.1.3-2"
+    }
+   },
+   "variants": [
+    {
+     "id": "macos-arm64",
+     "title": "macOS on Apple silicon",
+     "tier": "standard",
+     "approx_bytes": 32904768
+    }
+   ],
+   "default_variant": "macos-arm64",
+   "licence": {
+    "spdx": "GPL-3.0-or-later",
+    "name": "GNU General Public License v3.0 or later",
+    "url": "https://github.com/jellyfin/jellyfin-ffmpeg/blob/jellyfin/COPYING.GPLv3"
+   },
+   "source_code": {
+    "url": "https://github.com/jellyfin/jellyfin-ffmpeg/archive/refs/tags/v{version}.tar.gz",
+    "approx_bytes": 17800000
+   },
+   "attribution": "FFmpeg developers and Jellyfin contributors, GPL 3.0.",
+   "size": {
+    "resolver": "pinned",
+    "accuracy": "exact",
+    "stored_ratio": 2.5
+   },
+   "schedule": {
+    "kind": "on_release",
+    "check_every": "P1D"
+   },
+   "serve": {
+    "service": "jellyfin",
+    "section": "none"
+   },
+   "storage": {
+    "dir": "runtimes"
+   },
+   "notes": "Pinned in the catalog. A catalog update with a new URL, size and hash is what triggers an upgrade. The Jellyfin server package doesn't include FFmpeg."
+  },
+  {
+   "schema_version": 1,
    "id": "runtime-kiwix-tools",
    "title": "kiwix-serve",
    "summary": "The official Kiwix server for macOS on Apple silicon; serves every ZIM library.",
@@ -4733,6 +4805,105 @@
   },
   {
    "schema_version": 1,
+   "id": "wikipedia-en",
+   "title": "Wikipedia (English)",
+   "summary": "The whole English Wikipedia: more than 6 million articles, from introductions only to full articles with images.",
+   "category": "reference",
+   "tags": [
+    "encyclopedia",
+    "wikipedia"
+   ],
+   "phase": "mvp",
+   "languages": [
+    "en"
+   ],
+   "homepage": "https://en.wikipedia.org/",
+   "publisher": "Wikimedia Foundation",
+   "source": {
+    "adapter": "kiwix-opds",
+    "config": {
+     "books": [
+      {
+       "name": "wikipedia_en_all",
+       "flavour": "nopic"
+      }
+     ]
+    }
+   },
+   "variants": [
+    {
+     "id": "mini",
+     "title": "Introductions only",
+     "tier": "essential",
+     "summary": "The introduction of each article, without images.",
+     "approx_bytes": 14386799616,
+     "source": {
+      "books": [
+       {
+        "name": "wikipedia_en_all",
+        "flavour": "mini"
+       }
+      ]
+     }
+    },
+    {
+     "id": "nopic",
+     "title": "Full text, no images",
+     "tier": "standard",
+     "summary": "Complete articles without images.",
+     "approx_bytes": 52690707456
+    },
+    {
+     "id": "maxi",
+     "title": "Full, with images",
+     "tier": "comprehensive",
+     "summary": "Complete articles with images.",
+     "approx_bytes": 127418088448,
+     "source": {
+      "books": [
+       {
+        "name": "wikipedia_en_all",
+        "flavour": "maxi"
+       }
+      ]
+     }
+    }
+   ],
+   "default_variant": "nopic",
+   "licence": {
+    "spdx": "CC-BY-SA-4.0",
+    "name": "Creative Commons Attribution-ShareAlike 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "varies": true,
+    "notes": "Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page."
+   },
+   "attribution": "Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.",
+   "size": {
+    "resolver": "kiwix-length",
+    "accuracy": "exact"
+   },
+   "schedule": {
+    "kind": "on_release",
+    "check_every": "P1W",
+    "window": {
+     "start": "01:00",
+     "end": "06:00"
+    }
+   },
+   "serve": {
+    "service": "kiwix",
+    "section": "library"
+   },
+   "storage": {
+    "dir": "library"
+   },
+   "requires": [
+    "runtime-kiwix-tools"
+   ],
+   "notes": "The nopic flavour is rebuilt less often than mini and maxi."
+  },
+  {
+   "schema_version": 1,
    "id": "wikipedia-en-medicine",
    "title": "Wikipedia: medicine (English)",
    "summary": "The medicine-related part of English Wikipedia: diseases, drugs, anatomy and procedures.",
@@ -5013,105 +5184,6 @@
    "requires": [
     "runtime-kiwix-tools"
    ]
-  },
-  {
-   "schema_version": 1,
-   "id": "wikipedia-en",
-   "title": "Wikipedia (English)",
-   "summary": "The whole English Wikipedia: more than 6 million articles, from introductions only to full articles with images.",
-   "category": "reference",
-   "tags": [
-    "encyclopedia",
-    "wikipedia"
-   ],
-   "phase": "mvp",
-   "languages": [
-    "en"
-   ],
-   "homepage": "https://en.wikipedia.org/",
-   "publisher": "Wikimedia Foundation",
-   "source": {
-    "adapter": "kiwix-opds",
-    "config": {
-     "books": [
-      {
-       "name": "wikipedia_en_all",
-       "flavour": "nopic"
-      }
-     ]
-    }
-   },
-   "variants": [
-    {
-     "id": "mini",
-     "title": "Introductions only",
-     "tier": "essential",
-     "summary": "The introduction of each article, without images.",
-     "approx_bytes": 14386799616,
-     "source": {
-      "books": [
-       {
-        "name": "wikipedia_en_all",
-        "flavour": "mini"
-       }
-      ]
-     }
-    },
-    {
-     "id": "nopic",
-     "title": "Full text, no images",
-     "tier": "standard",
-     "summary": "Complete articles without images.",
-     "approx_bytes": 52690707456
-    },
-    {
-     "id": "maxi",
-     "title": "Full, with images",
-     "tier": "comprehensive",
-     "summary": "Complete articles with images.",
-     "approx_bytes": 127418088448,
-     "source": {
-      "books": [
-       {
-        "name": "wikipedia_en_all",
-        "flavour": "maxi"
-       }
-      ]
-     }
-    }
-   ],
-   "default_variant": "nopic",
-   "licence": {
-    "spdx": "CC-BY-SA-4.0",
-    "name": "Creative Commons Attribution-ShareAlike 4.0",
-    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
-    "varies": true,
-    "notes": "Text is CC BY-SA 4.0. Images and other media carry their own licences, listed on each file's description page."
-   },
-   "attribution": "Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.",
-   "size": {
-    "resolver": "kiwix-length",
-    "accuracy": "exact"
-   },
-   "schedule": {
-    "kind": "on_release",
-    "check_every": "P1W",
-    "window": {
-     "start": "01:00",
-     "end": "06:00"
-    }
-   },
-   "serve": {
-    "service": "kiwix",
-    "section": "library"
-   },
-   "storage": {
-    "dir": "library"
-   },
-   "requires": [
-    "runtime-kiwix-tools"
-   ],
-   "notes": "The nopic flavour is rebuilt less often than mini and maxi."
   },
   {
    "schema_version": 1,

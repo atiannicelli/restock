@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"time"
 
 	"github.com/atiannicelli/restock/restockd/internal/catalog"
 	"github.com/atiannicelli/restock/restockd/internal/model"
@@ -36,4 +37,19 @@ func (m ServiceSet) For(item *catalog.Item) Service {
 		return nil
 	}
 	return m[item.Serve.Service]
+}
+
+// UpgradeGate is implemented by services whose version changes need care, such as Jellyfin, whose database a new
+// major version rewrites. When a restock finds a new version of an entry that already has one, the pipeline asks it
+// before downloading; a non-empty answer skips the restock with that message.
+type UpgradeGate interface {
+	// HoldUpgrade returns why the change from active to next must wait for the admin, or "" to go ahead. It must not
+	// block or call into the pipeline.
+	HoldUpgrade(s Served, active, next string) string
+}
+
+// SlowHealth is implemented by services that take longer than the pipeline's default to pass a health check after
+// activation, for example while migrating their database.
+type SlowHealth interface {
+	HealthTimeout() time.Duration
 }

@@ -308,7 +308,7 @@ func (s *Server) aiRecommendations(w http.ResponseWriter, r *http.Request) error
 		if it.Model == nil || it.Hidden {
 			continue
 		}
-		available := AvailablePhases[it.Phase]
+		available := available(&it)
 		for _, role := range it.Model.Roles {
 			for _, v := range it.Variants {
 				rec := aiRecommendation{ItemID: it.ID, Variant: v.ID, Title: it.Title + " " + v.Title, Role: role,

@@ -11,18 +11,20 @@ import (
 
 type sectionDef struct {
 	id, title, phase string
+	// ships is set on a section of a later phase that is already built.
+	ships bool
 }
 
 var sectionDefs = []sectionDef{
-	{"library", "Library", "mvp"},
-	{"maps", "Maps", "mvp"},
-	{"ask", "Ask", "mvp"},
-	{"files", "Files", "mvp"},
-	{"learn", "Learn", "2"},
-	{"media", "Media", "2"},
-	{"apps", "Apps", "2"},
-	{"tools", "Tools", "2"},
-	{"sources", "Sources", "mvp"},
+	{"library", "Library", "mvp", false},
+	{"maps", "Maps", "mvp", false},
+	{"ask", "Ask", "mvp", false},
+	{"files", "Files", "mvp", false},
+	{"learn", "Learn", "2", false},
+	{"media", "Media", "2", true},
+	{"apps", "Apps", "2", false},
+	{"tools", "Tools", "2", false},
+	{"sources", "Sources", "mvp", false},
 }
 
 type section struct {
@@ -94,7 +96,7 @@ func (s *Server) section(ctx context.Context, id string, all []served) section {
 		}
 	}
 	sec := section{ID: def.id, Title: def.title, Path: "/#/" + def.id, Phase: def.phase}
-	if def.phase != "mvp" {
+	if def.phase != "mvp" && !def.ships {
 		sec.Reason = ptr("coming_later")
 		return sec
 	}

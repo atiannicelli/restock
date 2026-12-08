@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: runtime-jellyfin-ffmpeg
+title: jellyfin-ffmpeg
+summary: Jellyfin's build of FFmpeg, which converts video and music for devices that can't play the original, using the Mac's media engine through VideoToolbox.
+category: runtime
+phase: '2'
+hidden: true
+languages:
+- zxx
+homepage: https://github.com/jellyfin/jellyfin-ffmpeg
+publisher: Jellyfin
+source:
+  adapter: http-file
+  config:
+    url: https://repo.jellyfin.org/files/ffmpeg/macos/8.x/8.1.3-2/arm64/jellyfin-ffmpeg_8.1.3-2_portable_macarm64-gpl.tar.xz
+    bytes: 32904768
+    version: 8.1.3-2
+    checksum:
+      kind: pinned
+      algorithm: sha256
+      value: d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f
+    unpack: tar.xz
+variants:
+- id: macos-arm64
+  title: macOS on Apple silicon
+  tier: standard
+  approx_bytes: 32904768
+default_variant: macos-arm64
+licence:
+  spdx: GPL-3.0-or-later
+  name: GNU General Public License v3.0 or later
+  url: https://github.com/jellyfin/jellyfin-ffmpeg/blob/jellyfin/COPYING.GPLv3
+source_code:
+  url: https://github.com/jellyfin/jellyfin-ffmpeg/archive/refs/tags/v{version}.tar.gz
+  approx_bytes: 17800000
+attribution: FFmpeg developers and Jellyfin contributors, GPL 3.0.
+size:
+  resolver: pinned
+  accuracy: exact
+  stored_ratio: 2.5
+schedule:
+  kind: on_release
+  check_every: P1D
+serve:
+  service: jellyfin
+  section: none
+storage:
+  dir: runtimes
+notes: Pinned in the catalog. A catalog update with a new URL, size and hash is what triggers an upgrade. The Jellyfin server package doesn't include FFmpeg.

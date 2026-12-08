@@ -420,7 +420,7 @@ func (r *Runner) autoShare(ctx context.Context, offline bool) Check {
 	wait := delay + 2*time.Minute
 	switch {
 	case !on:
-		c.Result, c.Message = Skipped, ptr("Automatic sharing is off.")
+		c.Result, c.Message = Skipped, ptr("Share on the network is set to Off.")
 	case r.c.HomeNetwork != nil && !r.c.HomeNetwork():
 		c.Result, c.Message = Skipped, ptr("This network isn't marked as home, so sharing doesn't turn on by itself here.")
 	case !offline:
@@ -430,7 +430,7 @@ func (r *Runner) autoShare(ctx context.Context, offline bool) Check {
 	default:
 		c.Result = Fail
 		c.Message = ptr("Sharing was still off " + wait.String() + " after the internet went down.")
-		c.Fix = ptr("Check Share automatically when the internet is down in Sharing, or turn sharing on by hand.")
+		c.Fix = ptr("Check Share on the network in Settings › Sharing, or turn sharing on by hand.")
 	}
 	return c
 }

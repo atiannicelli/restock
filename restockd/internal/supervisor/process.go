@@ -33,10 +33,13 @@ type Spec struct {
 	Version string
 	// Probe is the readiness and liveness check. Nil means the process is ready once started.
 	Probe func(ctx context.Context) error
+	// StartTimeout overrides Options.StartTimeout for a service that can take longer to become ready, for example
+	// while it migrates its database. Zero uses the default.
+	StartTimeout time.Duration
 }
 
 func (s *Spec) same(o *Spec) bool {
-	return s.Binary == o.Binary && s.Dir == o.Dir && s.Version == o.Version &&
+	return s.Binary == o.Binary && s.Dir == o.Dir && s.Version == o.Version && s.StartTimeout == o.StartTimeout &&
 		strings.Join(s.Args, "\x00") == strings.Join(o.Args, "\x00") &&
 		strings.Join(s.Env, "\x00") == strings.Join(o.Env, "\x00")
 }
@@ -461,7 +464,11 @@ func (p *Process) once(ctx context.Context, r *run, spec Spec) error {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 
-	deadline := time.NewTimer(opt.StartTimeout)
+	startTimeout := opt.StartTimeout
+	if spec.StartTimeout > 0 {
+		startTimeout = spec.StartTimeout
+	}
+	deadline := time.NewTimer(startTimeout)
 	defer deadline.Stop()
 	poll := time.NewTicker(opt.StartPoll)
 	for ready := spec.Probe == nil; !ready; {
@@ -473,8 +480,8 @@ func (p *Process) once(ctx context.Context, r *run, spec Spec) error {
 			return exitErr(err, "exited while starting")
 		case <-deadline.C:
 			p.terminate(pid, exited)
-			p.logf("not ready after %s", opt.StartTimeout)
-			return fmt.Errorf("not ready after %s", opt.StartTimeout)
+			p.logf("not ready after %s", startTimeout)
+			return fmt.Errorf("not ready after %s", startTimeout)
 		case <-poll.C:
 			ready = p.probe(ctx, r, spec, false) == nil
 		}

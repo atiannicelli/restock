@@ -29,7 +29,8 @@ In dev mode restockd:
 
 - keeps its state in a temporary directory (or `--state-dir`) and its logs under it,
 - uses a temporary stockpile volume unless `--stockpile` names one or more directories,
-- listens on unprivileged ports: the gateway on 18080 (fallback 18081), kiwix-serve on 18701 and Ollama on 18702,
+- listens on unprivileged ports: the gateway on 18080 (fallback 18081), kiwix-serve on 18701, Ollama on 18702 and
+  Jellyfin on 18704,
 - puts the admin socket at `<state-dir>/run/admin.sock` with no group check,
 - loads the unsigned repository catalog when given `--local-catalog`.
 
@@ -54,6 +55,7 @@ curl --unix-socket "$STATE/run/admin.sock" http://restock/v1/system
 | `--gateway-fallback-port` | 8080 (dev 18081) | Used when the main port can't be bound. |
 | `--kiwix-port` | 8701 (dev 18701) | kiwix-serve loopback port. |
 | `--ollama-port` | 8702 (dev 18702) | Ollama loopback port. |
+| `--jellyfin-port` | 8704 (dev 18704) | Jellyfin loopback port. |
 | `--catalog-url` | the published catalog | Catalog base URL. |
 | `--catalog-pubkey` | built in | minisign public key that signs the catalog. |
 | `--bundled-catalog` | `../Resources/catalog` next to the binary | Catalog shipped with the app, used until the first sync. |

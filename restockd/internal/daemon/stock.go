@@ -22,6 +22,7 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/preflight"
 	"github.com/atiannicelli/restock/restockd/internal/scheduler"
 	"github.com/atiannicelli/restock/restockd/internal/search"
+	"github.com/atiannicelli/restock/restockd/internal/services/jellyfin"
 	"github.com/atiannicelli/restock/restockd/internal/services/kiwix"
 	"github.com/atiannicelli/restock/restockd/internal/services/maps"
 	"github.com/atiannicelli/restock/restockd/internal/services/ollama"
@@ -56,6 +57,25 @@ func (d *Daemon) openStock(ctx context.Context) error {
 	})
 	d.maps = maps.New(maps.Options{Config: d.cfg, Stock: d.stockList, Search: d.mapSearchInfo,
 		Log: d.log.With("component", "maps")})
+	d.media = jellyfin.New(jellyfin.Options{
+		Config:     d.cfg,
+		Supervisor: d.sup,
+		KV:         d.db,
+		VolumeRoot: d.vols.Root,
+		Volume:     d.vols.Get,
+		Alerts:     d.al,
+		Restock: func(ctx context.Context, stockID string) error {
+			_, err := d.pipe.Restock(ctx, stockID, false)
+			return err
+		},
+		LanURLs: func() []string {
+			if d.lan == nil {
+				return nil
+			}
+			return d.lan.State(context.Background()).URLs
+		},
+		Log: d.log.With("component", "jellyfin"),
+	})
 
 	var err error
 	d.docs, err = documents.New(documents.Options{
@@ -102,7 +122,7 @@ func (d *Daemon) openStock(ctx context.Context) error {
 		DB:          d.db,
 		Catalog:     d.stockCatalog,
 		Registry:    d.reg,
-		Services:    core.ServiceSet{kiwix.ServiceID: d.kiwix, ollama.ServiceID: d.ollama, search.ServiceID: search.NewService(d.index), maps.ServiceID: d.maps},
+		Services:    core.ServiceSet{kiwix.ServiceID: d.kiwix, ollama.ServiceID: d.ollama, search.ServiceID: search.NewService(d.index), maps.ServiceID: d.maps, jellyfin.ServiceID: d.media},
 		Volumes:     d.vols,
 		Prechecker:  d.planner,
 		RetiredItem: d.retiredItem,
@@ -140,6 +160,7 @@ func (d *Daemon) boot(ctx context.Context) {
 	d.kiwix.Refresh(ctx)
 	d.ollama.Refresh(ctx)
 	d.maps.Refresh(ctx)
+	d.media.Refresh(ctx)
 	d.set.OnChange(func(model.Settings) {
 		if ctx.Err() == nil {
 			go d.ollama.Refresh(ctx)
@@ -150,6 +171,7 @@ func (d *Daemon) boot(ctx context.Context) {
 	d.goRun(d.planner.Run)
 	d.goRun(d.sched.Run)
 	d.goRun(d.watchStock)
+	d.goRun(d.media.Run)
 	d.docs.Start(ctx)
 	if err := d.ask.Start(ctx); err != nil {
 		d.log.Error("ask could not start", "component", "ask", "err", err)
@@ -224,6 +246,7 @@ func (d *Daemon) watchStock(ctx context.Context) {
 				d.kiwix.Refresh(ctx)
 				d.ollama.Refresh(ctx)
 				d.maps.Refresh(ctx)
+				d.media.Refresh(ctx)
 			}
 		}
 	}
