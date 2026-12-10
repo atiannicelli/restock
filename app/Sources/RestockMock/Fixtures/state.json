@@ -957,7 +957,7 @@
       "id": "immich",
       "title": "Immich",
       "kind": "container",
-      "phase": "2",
+      "phase": "3",
       "state": "unavailable",
       "state_reason": "Immich is not stocked",
       "port": 8706,

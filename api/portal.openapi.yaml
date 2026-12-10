@@ -70,8 +70,8 @@ info:
     - `GET` responses carry an `ETag`; send `If-None-Match` to get `304 Not Modified`.
     - When a section has nothing stocked, or its service is down, its endpoints return `503 section_unavailable` with
       `section` and `reason`, and `GET /sections` says the same up front.
-    - Operations marked `x-phase: "2"` are part of the contract but are implemented in Phase 2. Until then they return
-      `501` with the problem code `not_implemented`.
+    - Operations marked `x-phase: "2"` (or `"3"`) are part of the contract but are implemented in that phase. Until then
+      they return `501` with the problem code `not_implemented`.
 
     ## Errors
 
@@ -122,6 +122,8 @@ tags:
     description: Publisher, licence, attribution and version of everything stocked
   - name: Phase 2
     description: Learn, Media, Get apps and Tools sections
+  - name: Phase 3
+    description: The Photos section
 
 paths:
   # ---------- Status ----------
@@ -1157,14 +1159,14 @@ paths:
           $ref: '#/components/responses/SectionUnavailable'
   /photos:
     get:
-      tags: [Phase 2]
+      tags: [Phase 3]
       operationId: getPhotos
       summary: Where to reach the Immich photo server
       description: |
         Immich can't run under a path, so the gateway serves it on its own port. People sign in with the account the
         admin made for them in Restock and back up their phones from the Immich app. Unavailable with
         `waiting_for_login` while the Mac waits for the admin to log in before Photos can start.
-      x-phase: '2'
+      x-phase: '3'
       responses:
         '200':
           description: The Immich addresses

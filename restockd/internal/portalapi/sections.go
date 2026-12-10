@@ -22,7 +22,7 @@ var sectionDefs = []sectionDef{
 	{"files", "Files", "mvp", false},
 	{"learn", "Learn", "2", false},
 	{"media", "Media", "2", true},
-	{"photos", "Photos", "2", true},
+	{"photos", "Photos", "3", true},
 	{"apps", "Apps", "2", false},
 	{"tools", "Tools", "2", false},
 	{"sources", "Sources", "mvp", false},

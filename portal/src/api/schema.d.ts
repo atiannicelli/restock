@@ -690,6 +690,28 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where to reach the Immich photo server
+         * @description Immich can't run under a path, so the gateway serves it on its own port. People sign in with the account the
+         *     admin made for them in Restock and back up their phones from the Immich app. Unavailable with
+         *     `waiting_for_login` while the Mac waits for the admin to log in before Photos can start.
+         */
+        get: operations["getPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/apps": {
         parameters: {
             query?: never;
@@ -766,15 +788,16 @@ export type components = {
             number
         ];
         /** @enum {string} */
-        SectionId: "library" | "maps" | "ask" | "files" | "learn" | "media" | "apps" | "tools" | "sources";
+        SectionId: "library" | "maps" | "ask" | "files" | "learn" | "media" | "photos" | "apps" | "tools" | "sources";
         /**
          * @description `not_stocked`: nothing is stocked for it. `coming_later`: a later phase. `service_down`: its service isn't
          *     running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
          *     index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
-         *     `no_tools_model`: no stocked chat model supports tools.
+         *     `no_tools_model`: no stocked chat model supports tools. `waiting_for_login`: Photos starts when the admin
+         *     logs in to the Mac.
          * @enum {string|null}
          */
-        UnavailableReason: "not_stocked" | "coming_later" | "service_down" | "volume_offline" | "no_search_index" | "no_address_index" | "no_model" | "no_tools_model" | null;
+        UnavailableReason: "not_stocked" | "coming_later" | "service_down" | "volume_offline" | "no_search_index" | "no_address_index" | "no_model" | "no_tools_model" | "waiting_for_login" | null;
         /**
          * @description `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
          *     than twice the check interval. `unknown`: never checked, or the schedule is manual.
@@ -2886,6 +2909,39 @@ export interface operations {
                          *     ]
                          */
                         server_urls: string[];
+                    };
+                };
+            };
+            503: components["responses"]["SectionUnavailable"];
+        };
+    };
+    getPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Immich addresses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description The server addresses to open in a browser or enter in the Immich apps, the Bonjour name first.
+                         *     They work while sharing is on.
+                         * @example [
+                         *       "http://restock.local:2283",
+                         *       "http://192.168.1.20:2283"
+                         *     ]
+                         */
+                        server_urls: string[];
+                        /** @example 2283 */
+                        port: number;
                     };
                 };
             };
