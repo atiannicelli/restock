@@ -180,6 +180,8 @@ type vmEntry struct {
 
 type modelsEntry struct {
 	dir, version string
+	// revision is the folder the models sit under in the cache, which Immich's machine learning reads.
+	revision string
 }
 
 var (
@@ -257,6 +259,50 @@ func entryVersion(e *model.StockEntry) string {
 	return *e.Version
 }
 
+// modelsRevision is the folder Immich's machine learning reads the stocked models under. It is the revision the
+// hf-models adapter recorded on the entry (the same value that named the folder when the models were written), or,
+// for an entry without it, the one folder name the stocked models carry.
+func modelsRevision(sv core.Served) string {
+	if sv.Entry != nil {
+		if r := sv.Entry.Internal.Meta["revision"]; r != "" {
+			return r
+		}
+	}
+	return revisionFromDir(sv.Dir)
+}
+
+// revisionFromDir finds the revision folder in a stocked models tree, <dir>/<task>/<model>/<revision>.
+func revisionFromDir(dir string) string {
+	tasks, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, task := range tasks {
+		if !task.IsDir() || strings.HasPrefix(task.Name(), ".") {
+			continue
+		}
+		models, err := os.ReadDir(filepath.Join(dir, task.Name()))
+		if err != nil {
+			continue
+		}
+		for _, md := range models {
+			if !md.IsDir() || strings.HasPrefix(md.Name(), ".") {
+				continue
+			}
+			revs, err := os.ReadDir(filepath.Join(dir, task.Name(), md.Name()))
+			if err != nil {
+				continue
+			}
+			for _, rd := range revs {
+				if rd.IsDir() && !strings.HasPrefix(rd.Name(), ".") {
+					return rd.Name()
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // readImages finds each part's image in an images.tar by its repository.
 func readImages(archive string) (Images, error) {
 	names, err := containerimage.ImageNames(archive)
@@ -318,13 +364,14 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 		s.Refresh(ctx)
 		return nil
 	case ModelsItem:
-		m := &modelsEntry{dir: sv.Dir, version: entryVersion(sv.Entry)}
+		m := &modelsEntry{dir: sv.Dir, version: entryVersion(sv.Entry), revision: modelsRevision(sv)}
 		if err := s.installModels(ctx, m); err != nil {
 			return err
 		}
 		s.mu.Lock()
 		s.models = m
 		s.mu.Unlock()
+		s.Refresh(ctx)
 		return nil
 	case ServerItem:
 	default:
@@ -501,6 +548,10 @@ func (s *Service) blocked(ctx context.Context) string {
 func (s *Service) Refresh(ctx context.Context) {
 	s.mu.Lock()
 	srv, vm, switching := s.server, s.vm, s.switching
+	revision := ""
+	if s.models != nil {
+		revision = s.models.revision
+	}
 	s.mu.Unlock()
 	if switching {
 		return
@@ -523,7 +574,7 @@ func (s *Service) Refresh(ctx context.Context) {
 		s.setStack(ctx, nil)
 		return
 	}
-	stack, err := s.stack(ctx, srv, vm)
+	stack, err := s.stack(ctx, srv, vm, revision)
 	if err != nil {
 		s.log.Warn("immich: build the stack", "err", err)
 		return
@@ -538,7 +589,7 @@ func (s *Service) Refresh(ctx context.Context) {
 }
 
 // stack builds the stack for srv, creating the library folder, model cache and secrets it needs.
-func (s *Service) stack(ctx context.Context, srv *serverEntry, vm *vmEntry) (*containers.Stack, error) {
+func (s *Service) stack(ctx context.Context, srv *serverEntry, vm *vmEntry, revision string) (*containers.Stack, error) {
 	root, _ := s.root(srv.volumeID)
 	library := filepath.Join(root, "Media", "Photos")
 	if err := s.ensureLibrary(ctx, library); err != nil {
@@ -558,7 +609,7 @@ func (s *Service) stack(ctx context.Context, srv *serverEntry, vm *vmEntry) (*co
 		images, archive = rb.Images, ""
 	}
 	return buildStack(stackInput{Images: images, Archive: archive, VM: vm, Library: library, MLCache: s.mlCache(),
-		Secrets: st.Secrets, Port: s.cfg.ImmichPort, TZ: s.tz}), nil
+		Revision: revision, Secrets: st.Secrets, Port: s.cfg.ImmichPort, TZ: s.tz}), nil
 }
 
 func (s *Service) mlCache() string { return filepath.Join(s.cfg.ImmichDir(), "ml-cache") }

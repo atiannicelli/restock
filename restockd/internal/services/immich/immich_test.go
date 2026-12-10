@@ -576,6 +576,65 @@ func TestStackAndSetup(t *testing.T) {
 	}
 }
 
+func TestModelRevision(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.start("3.4.2")
+
+	// Without models stocked, Immich's own default revision applies: don't pin a stale one.
+	if got := mlRevision(h); got != "" {
+		t.Fatalf("revision set with no models stocked: %q", got)
+	}
+
+	// The adapter records the revision that named the cache folders; it is what Immich must be told to read.
+	dir := filepath.Join(h.dir, "models")
+	writeModel(t, filepath.Join(dir, "clip", "ViT-B-32__openai"), "v3")
+	sv := h.served(ModelsItem, "v3-abc", dir)
+	sv.Entry.Internal.Meta = map[string]string{"revision": "v3"}
+	if err := h.svc.Activate(ctx, sv); err != nil {
+		t.Fatal(err)
+	}
+	if got := mlRevision(h); got != "v3" {
+		t.Fatalf("revision %q; want the adapter's v3", got)
+	}
+
+	// An entry without the recorded revision falls back to the folder name the models carry.
+	dir2 := filepath.Join(h.dir, "models2")
+	writeModel(t, filepath.Join(dir2, "ocr", "PP-OCRv5_mobile"), "v4")
+	if err := h.svc.Activate(ctx, h.served(ModelsItem, "v4-def", dir2)); err != nil {
+		t.Fatal(err)
+	}
+	if got := mlRevision(h); got != "v4" {
+		t.Fatalf("revision %q; want the folder's v4", got)
+	}
+}
+
+// writeModel makes the stock layout of one model: <modelDir>/<revision>/model.onnx.
+func writeModel(t *testing.T, modelDir, revision string) {
+	t.Helper()
+	dir := filepath.Join(modelDir, revision)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "model.onnx"), []byte("m"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mlRevision returns the revision the machine-learning container was handed, or "".
+func mlRevision(h *harness) string {
+	st := h.agent.current()
+	if st == nil {
+		h.t.Fatal("no stack sent to the agent")
+	}
+	for _, e := range st.Containers[2].Env {
+		if v, ok := strings.CutPrefix(e, "MACHINE_LEARNING_MODEL_REVISION="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
 func TestWaitingForLogin(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()

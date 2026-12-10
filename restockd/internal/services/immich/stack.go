@@ -35,9 +35,12 @@ type stackInput struct {
 	VM      *vmEntry
 	Library string
 	MLCache string
-	Secrets Secrets
-	Port    int
-	TZ      string
+	// Revision is the model revision the stocked immich-ml-models item holds in the cache, as its folder name.
+	// Empty when the models aren't stocked, and Immich's own default applies.
+	Revision string
+	Secrets  Secrets
+	Port     int
+	TZ       string
 }
 
 // buildStack is Immich's docker-compose.yml as a containers.Stack: Valkey, Postgres, machine learning and the
@@ -59,6 +62,18 @@ func buildStack(in stackInput) *containers.Stack {
 		st.Archives = append(st.Archives, containers.Archive{Path: in.Archive, Images: in.Images.list()})
 	}
 	tz := "TZ=" + in.TZ
+	mlEnv := []string{
+		tz,
+		"MACHINE_LEARNING_CACHE_FOLDER=/cache",
+		// Never reach for Hugging Face: the models are stocked into the cache.
+		"HF_HUB_OFFLINE=1",
+	}
+	if in.Revision != "" {
+		// The revision the immich-ml-models item stocks, whose folder the cached models sit under. Sourced from the
+		// stocked item so it can't drift from the cache layout; left unset when no models are stocked.
+		mlEnv = append(mlEnv, "MACHINE_LEARNING_MODEL_REVISION="+in.Revision)
+	}
+	mlEnv = append(mlEnv, "MACHINE_LEARNING_MODEL_TTL=600")
 	st.Containers = []containers.Container{
 		{
 			Name: ValkeyName, Image: in.Images.Valkey, Memory: valkeyMemory, CPUs: 1,
@@ -79,15 +94,7 @@ func buildStack(in stackInput) *containers.Stack {
 		},
 		{
 			Name: MLName, Image: in.Images.ML, Memory: mlMemory, CPUs: 4,
-			Env: []string{
-				tz,
-				"MACHINE_LEARNING_CACHE_FOLDER=/cache",
-				// Never reach for Hugging Face: the models are stocked into the cache.
-				"HF_HUB_OFFLINE=1",
-				// The revision the immich-ml-models item stocks.
-				"MACHINE_LEARNING_MODEL_REVISION=v2",
-				"MACHINE_LEARNING_MODEL_TTL=600",
-			},
+			Env:    mlEnv,
 			Mounts: []string{in.MLCache + ":/cache"},
 		},
 		{
