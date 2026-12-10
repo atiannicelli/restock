@@ -7,7 +7,7 @@ import RestockAPI
 extension MockAdminAPI {
     func status(of item: Schemas.Schema) -> Schemas.CatalogItemStatus {
         let reason: Schemas.CatalogItemStatus.UnavailableReasonPayload? =
-            if item.phase != .mvp && item.serve.service != .jellyfin { .laterPhase }
+            if item.phase != .mvp && item.serve.service != .jellyfin && item.serve.service != .immich { .laterPhase }
             else if item.credentials != nil && !credentials.contains(item.id) { .credentialsRequired }
             else { nil }
         var modelFit: [Schemas.CatalogItemStatus.ModelFitPayloadPayload]?

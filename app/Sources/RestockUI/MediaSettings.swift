@@ -272,6 +272,9 @@ public struct MediaSettings: View {
                         if let account = person.accounts.jellyfin, account.username != person.name {
                             Text("Jellyfin: \(account.username)").font(.caption).foregroundStyle(.secondary)
                         }
+                        if let account = person.accounts.immich {
+                            Text("Immich: \(account.username)").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button("New Password") { Task { await model.resetPassword(person) } }
@@ -289,7 +292,7 @@ public struct MediaSettings: View {
         } header: {
             Text("People")
         } footer: {
-            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show. Anyone on the network can also sign in as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
+            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show, and their own Immich account for their photos when Immich is stocked. Anyone on the network can also sign in to Jellyfin as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -341,6 +344,12 @@ public struct MediaCredentialsSheet: View {
                         Text("Username").foregroundStyle(.secondary)
                         Text(username).textSelection(.enabled)
                     }
+                    if let immich = credentials.person.accounts.immich {
+                        GridRow {
+                            Text("Immich email").foregroundStyle(.secondary)
+                            Text(immich.username).textSelection(.enabled)
+                        }
+                    }
                     GridRow {
                         Text("Password").foregroundStyle(.secondary)
                         HStack {
@@ -364,7 +373,9 @@ public struct MediaCredentialsSheet: View {
                     }
                 }
             }
-            Text("In a Jellyfin app, enter the server address, then the username and password.")
+            Text(credentials.person.accounts.immich == nil
+                ? "In a Jellyfin app, enter the server address, then the username and password."
+                : "In a Jellyfin app, enter the server address, then the username and password. In the Immich app, enter the Photos address from Settings › Photos, then the Immich email and the same password.")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 Spacer()

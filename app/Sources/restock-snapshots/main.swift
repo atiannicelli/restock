@@ -215,6 +215,9 @@ func run() async throws {
             MediaCredentialsSheet(credentials: credentials, serverURL: env.media.serverURL, qrURL: env.media.qrURL) {}
         }
     }
+    // Settings › Photos before Immich is stocked.
+    await env.photos.load()
+    try await snap.capture("settings-photos", width: 560, height: 260) { PhotosSettings(env: env) }
     try await snap.capture("menu-bar-marks", width: 824, settle: .milliseconds(200)) { MarkStates() }
 
     // The storage plan sheet: a kit that fits, and the same size kit forced onto the boot drive.

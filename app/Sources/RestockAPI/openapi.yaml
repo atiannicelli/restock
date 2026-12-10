@@ -95,6 +95,8 @@ tags:
   description: Library documents that Ask can search
 - name: Media
   description: The Jellyfin media server, its media folders and the people who have accounts
+- name: Photos
+  description: The Immich photo server, which runs in Apple's container runtime
 - name: Logs
   description: Daemon and service logs
 paths:
@@ -2023,13 +2025,18 @@ paths:
       tags:
       - Media
       operationId: addMediaPerson
-      summary: Add a person and create their Jellyfin account
-      description: 'Creates a Jellyfin account named after the person with a new random password, which is returned only in
-        this
+      summary: Add a person and create their media accounts
+      description: 'Creates an account in each stocked media app with one new random password, which is returned only in this
 
-        response. If Jellyfin has a disabled account with the same name (someone removed earlier), that account is
+        response: a Jellyfin account named after the person, and an Immich account whose email is the name as a
 
-        enabled again with the new password, keeping its watch history.
+        slug at `restock.local` (`sam-smith@restock.local`). A Jellyfin account disabled earlier with the same name
+
+        is enabled again, and a removed Immich account with the same email is restored, keeping their history and
+
+        photos. If one app''s account can''t be created, the other is disabled again. `409 media_not_stocked` when
+
+        neither app is stocked.
 
         '
       requestBody:
@@ -2043,7 +2050,10 @@ paths:
               additionalProperties: false
               properties:
                 name:
-                  description: Also the Jellyfin user name. Letters, digits, spaces and `- ' . _ @ +`.
+                  description: 'Also the Jellyfin user name and the Immich display name. Letters, digits, spaces and `- ''
+                    . _ @ +`.
+
+                    '
                   type: string
                   minLength: 1
                   maxLength: 64
@@ -2068,7 +2078,14 @@ paths:
       - Media
       operationId: removeMediaPerson
       summary: Remove a person
-      description: Disables the person's Jellyfin account, keeping their watch history, and takes them off the list.
+      description: 'Disables the person''s Jellyfin account and deletes their Immich account, keeping their watch history
+        and
+
+        photos (Restock sets Immich''s delete delay to 100 years, so a removed account can be restored), and takes them
+
+        off the list.
+
+        '
       responses:
         '204':
           description: Removed
@@ -2084,7 +2101,11 @@ paths:
       - Media
       operationId: resetMediaPersonPassword
       summary: Give a person a new password
-      description: The new password is returned only in this response.
+      description: 'Sets one new password on all the person''s accounts, returned only in this response. It also creates their
+
+        account in a media app stocked since they were added.
+
+        '
       responses:
         '200':
           description: The person and their new password
@@ -2151,6 +2172,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MediaStatus'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /photos:
+    get:
+      tags:
+      - Photos
+      operationId: getPhotos
+      summary: Photo server status
+      description: 'Immich''s state, the photo library on the media drive, the container runtime and each container, how far
+        Restock
+
+        got with Immich''s setup, a version change waiting for approval, the database backup taken before the last
+
+        version switch, and whether Time Machine backs up the photos. Immich runs in Apple''s container runtime, in a
+
+        background session that starts at boot; where macOS needs a login first (FileVault), `runtime` is
+
+        `waiting_for_login` until the admin logs in. Start and stop Immich with the `immich` service in Services.
+
+        '
+      responses:
+        '200':
+          description: Photos status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotosStatus'
+  /photos/admin:
+    get:
+      tags:
+      - Photos
+      operationId: getPhotosAdmin
+      summary: Immich's administrator account
+      description: 'Restock creates Immich''s administrator account during setup, with the email `admin@restock.local`. The
+        app
+
+        stores this password in the admin''s login Keychain so they can sign in to Immich''s administration pages.
+
+        '
+      responses:
+        '200':
+          description: The administrator account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAdmin'
+        '503':
+          $ref: '#/components/responses/MediaNotReady'
+  /photos/upgrade/approve:
+    post:
+      tags:
+      - Photos
+      operationId: approvePhotosUpgrade
+      summary: Approve an Immich version
+      description: 'Approves the major upgrade in `upgrade.pending`, which restocks Immich to it, or, after a rollback, the
+        stocked
+
+        version in `upgrade.rolled_back.from`, which backs up the rolled-back database and runs that version again.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - version
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+                  examples:
+                  - v4.0.0
+      responses:
+        '200':
+          description: The photos status after approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotosStatus'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+  /photos/rollback:
+    post:
+      tags:
+      - Photos
+      operationId: rollBackPhotos
+      summary: Go back to the previous Immich version
+      description: 'Stops Immich, restores the database volume copied before the last version switch and runs the images it
+        ran
+
+        on. Photos are never touched. Later versions wait for approval until the admin approves one.
+
+        '
+      responses:
+        '200':
+          description: The photos status after the rollback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotosStatus'
         '409':
           $ref: '#/components/responses/Conflict'
   /logs:
@@ -2333,7 +2458,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     MediaNotReady:
-      description: Jellyfin isn't running or isn't set up yet (`media_not_ready`)
+      description: Jellyfin or Immich isn't running or isn't set up yet (`media_not_ready`)
       content:
         application/problem+json:
           schema:
@@ -2410,9 +2535,11 @@ components:
       - standard
       - comprehensive
     ServiceId:
-      description: '`gateway` and `search` are built into restockd. The others are supervised child processes. `kolibri`,
+      description: '`gateway` and `search` are built into restockd. `immich` runs in Apple''s container runtime, through restockd''s
 
-        `jellyfin` and `open-webui` arrive in Phase 2.
+        containers agent. The others are supervised child processes. `kolibri`, `jellyfin`, `immich` and `open-webui`
+
+        arrive in Phase 2.
 
         '
       type: string
@@ -2423,6 +2550,7 @@ components:
       - ollama
       - kolibri
       - jellyfin
+      - immich
       - open-webui
     ModelFit:
       description: '`fits`: up to 80% of the GPU budget; `tight`: up to 100%; `too_large`: more (blocked without override).'
@@ -4283,10 +4411,12 @@ components:
         title:
           type: string
         kind:
+          description: '`container`: runs in Apple''s container runtime (Immich).'
           type: string
           enum:
           - builtin
           - supervised
+          - container
         phase:
           $ref: '#/components/schemas/Phase'
         state:
@@ -4648,6 +4778,7 @@ components:
           - search
           - ask
           - media
+          - photos
           - offline
           - lan
         title:
@@ -5381,6 +5512,8 @@ components:
 
         an account in each media app, created from the Mac app.
 
+        The Immich account''s username is the email the person logs in with.
+
         '
       type: object
       required:
@@ -5400,6 +5533,163 @@ components:
           properties:
             jellyfin:
               $ref: '#/components/schemas/MediaAccount'
+            immich:
+              $ref: '#/components/schemas/MediaAccount'
+    PhotosStatus:
+      type: object
+      required:
+      - state
+      - runtime
+      - server_urls
+      - setup
+      - upgrade
+      - models
+      - containers
+      - memory_bytes
+      properties:
+        state:
+          $ref: '#/components/schemas/ServiceState'
+        state_reason:
+          type: string
+          examples:
+          - Photos starts when the admin logs in to the Mac
+        runtime:
+          description: 'The containers agent''s state; `not_installed` while Apple''s container runtime is missing (install
+            it from
+
+            the app); empty while Immich isn''t stocked. `waiting_for_login`: macOS doesn''t start the runtime before a
+
+            login on this Mac (FileVault); turn on automatic login or log in.
+
+            '
+          type: string
+          enum:
+          - ''
+          - not_installed
+          - stopped
+          - starting
+          - running
+          - unhealthy
+          - stopping
+          - waiting_for_login
+          - failed
+        runtime_version:
+          description: The stocked container runtime package's version.
+          type: string
+        runtime_package:
+          description: The stocked container runtime installer package, which the app asks restock-helper to install while
+            the runtime is missing or runtime_installed differs.
+          type: string
+        runtime_installed:
+          description: The version of Apple's container runtime installed on this Mac, or null when there's none.
+          type: string
+        stock_id:
+          type: string
+        version:
+          description: The Immich version running, or the backed-up one while rolled back.
+          type: string
+          examples:
+          - v3.4.2
+        server_urls:
+          description: 'The addresses to enter in the Immich apps, the Bonjour name first. The gateway serves Immich on its
+            own
+
+            port, as Immich can''t run under a path. They answer only while sharing is on.
+
+            '
+          type: array
+          items:
+            type: string
+          examples:
+          - - http://restock.local:2283
+            - http://192.168.1.20:2283
+        library:
+          description: The photo library folder on the media drive; null while the drive is offline.
+          type: string
+          examples:
+          - /Volumes/Media/Restock/Media/Photos
+        library_bytes:
+          description: The size of the photo library; null until counted.
+          type: integer
+          format: int64
+        drive:
+          description: The volume the `immich` stock entry is on.
+          type: object
+          required:
+          - volume_id
+          - name
+          - online
+          - capacity_bytes
+          - free_bytes
+          properties:
+            volume_id:
+              $ref: '#/components/schemas/VolumeId'
+            name:
+              type: string
+            online:
+              type: boolean
+            capacity_bytes:
+              $ref: '#/components/schemas/Bytes'
+            free_bytes:
+              $ref: '#/components/schemas/Bytes'
+        setup:
+          type: object
+          required:
+          - done
+          properties:
+            done:
+              type: boolean
+            at:
+              $ref: '#/components/schemas/NullableTimestamp'
+            error:
+              description: Why the last setup attempt failed. Restock tries again while Immich runs.
+              type: string
+            admin_email:
+              type: string
+        upgrade:
+          $ref: '#/components/schemas/MediaUpgrade'
+        backup:
+          description: The database backup taken before the last version switch.
+          type: object
+          required:
+          - version
+          - at
+          - can_roll_back
+          properties:
+            version:
+              type: string
+            at:
+              $ref: '#/components/schemas/Timestamp'
+            dump:
+              description: The pg_dump of the database, which restores into any later Postgres.
+              type: string
+            can_roll_back:
+              type: boolean
+        models:
+          description: Whether Immich's machine-learning models are stocked, so search and faces work offline.
+          type: boolean
+        map_style:
+          description: The map style Restock pointed Immich at, while a map is stocked.
+          type: string
+        time_machine:
+          $ref: '#/components/schemas/TimeMachine'
+        containers:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - state
+            properties:
+              name:
+                type: string
+                examples:
+                - immich-server
+              state:
+                type: string
+        memory_bytes:
+          description: The memory restockd keeps free for Immich's containers; 0 while it isn't stocked.
+          $ref: '#/components/schemas/Bytes'
     MediaAccount:
       type: object
       required:
@@ -5745,6 +6035,7 @@ components:
       - kolibri-channel
       - opds-books
       - container-image
+      - hf-models
     config-kiwix-opds:
       description: Kiwix OPDS catalog. Each book resolves to the newest entry with the given name and flavour.
       type: object
@@ -6160,18 +6451,96 @@ components:
           minimum: 1
           default: 30
     config-container-image:
-      description: An OCI image for Apple's container runtime, saved as an OCI archive so it can be re-created offline.
+      description: OCI images for Apple's container runtime. Each image is downloaded from its registry by digest (only its
+        linux/arm64 manifest) and the set is saved as one OCI archive, images.tar, that 'container image load' reads with
+        no internet. 'kernel' also stocks the Linux kernel the runtime boots its virtual machines with, extracted from a .tar.zst
+        release archive.
       type: object
       required:
-      - image
+      - images
       additionalProperties: false
       properties:
-        image:
-          description: Image reference with a tag or digest.
-          type: string
+        images:
+          description: Image references with a tag and a pinned digest, such as ghcr.io/immich-app/immich-server:v3.4.2@sha256:<hex>.
+            The image is loaded under the name before the @.
+          type: array
+          minItems: 1
+          items:
+            type: string
+            pattern: ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9_.-]+@sha256:[a-f0-9]{64}$
         platform:
           type: string
           const: linux/arm64
+        version:
+          description: 'The version to show and to compare for upgrades. Default: a hash of the image digests.'
+          type: string
+        kernel:
+          description: A kernel inside a .tar.zst archive, saved as kernel/vmlinux. The archive is deleted once the kernel
+            is out.
+          type: object
+          required:
+          - url
+          - bytes
+          - sha256
+          - member
+          additionalProperties: false
+          properties:
+            url:
+              type: string
+              format: uri
+              pattern: ^https://
+            bytes:
+              type: integer
+              minimum: 1
+            sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            member:
+              description: Path of the kernel inside the archive.
+              type: string
+              minLength: 1
+    config-hf-models:
+      description: Model repositories on Hugging Face at one revision, saved as <dir>/<revision>/<path in the repository>.
+        Version and file hashes come from the Hugging Face API.
+      type: object
+      required:
+      - revision
+      - models
+      additionalProperties: false
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          pattern: ^https://
+          default: https://huggingface.co
+        revision:
+          description: A branch, tag or commit of every repository.
+          type: string
+          pattern: ^[A-Za-z0-9_.-]+$
+        models:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+            - repo
+            - dir
+            additionalProperties: false
+            properties:
+              repo:
+                description: owner/name on Hugging Face.
+                type: string
+                pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
+              dir:
+                description: Folder the repository is saved under.
+                type: string
+                pattern: ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$
+        exclude_suffixes:
+          description: Files whose names end with one of these are skipped.
+          type: array
+          items:
+            type: string
+            minLength: 1
     slug:
       type: string
       pattern: ^[a-z0-9]+([.-][a-z0-9]+)*$
@@ -6211,6 +6580,7 @@ components:
           - $ref: '#/components/schemas/config-kolibri-channel'
           - $ref: '#/components/schemas/config-opds-books'
           - $ref: '#/components/schemas/config-container-image'
+          - $ref: '#/components/schemas/config-hf-models'
     variant:
       type: object
       required:
@@ -6330,6 +6700,11 @@ components:
           description: Approximate archive size, used to decide whether to stock it and in pre-flight sizing.
           type: integer
           minimum: 1
+        stock:
+          description: Stock the archive even when it is larger than 50 MB, up to 250 MB. For AGPL servers such as Immich,
+            whose users must be able to get the source over the network they use it on.
+          type: boolean
+          default: false
     size:
       description: How pre-flight learns the item's size before downloading. See docs/catalog.md for each resolver.
       type: object
@@ -6352,6 +6727,7 @@ components:
           - kolibri-studio
           - opds-estimate
           - oci-manifest
+          - hf-tree
           - pinned
         accuracy:
           type: string
@@ -6430,6 +6806,7 @@ components:
           - apps
           - tools
           - jellyfin
+          - immich
           - runtime
         section:
           description: Portal section that lists the item ('none' for runtimes).
@@ -6440,6 +6817,7 @@ components:
           - ask
           - learn
           - media
+          - photos
           - apps
           - files
           - tools
@@ -6718,6 +7096,7 @@ components:
               - $ref: '#/components/schemas/config-kolibri-channel'
               - $ref: '#/components/schemas/config-opds-books'
               - $ref: '#/components/schemas/config-container-image'
+              - $ref: '#/components/schemas/config-hf-models'
         adapter:
           type: string
           enum:
@@ -6732,6 +7111,7 @@ components:
           - kolibri-channel
           - opds-books
           - container-image
+          - hf-models
         checksum:
           description: How to verify a downloaded file. 'meta4' reads the hash from a Metalink file; 'sidecar' fetches a checksum
             file next to the download; 'index' takes it from the index the file was discovered in; 'pinned' compares with
@@ -7145,18 +7525,96 @@ components:
               minimum: 1
               default: 30
         config-container-image:
-          description: An OCI image for Apple's container runtime, saved as an OCI archive so it can be re-created offline.
+          description: OCI images for Apple's container runtime. Each image is downloaded from its registry by digest (only
+            its linux/arm64 manifest) and the set is saved as one OCI archive, images.tar, that 'container image load' reads
+            with no internet. 'kernel' also stocks the Linux kernel the runtime boots its virtual machines with, extracted
+            from a .tar.zst release archive.
           type: object
           required:
-          - image
+          - images
           additionalProperties: false
           properties:
-            image:
-              description: Image reference with a tag or digest.
-              type: string
+            images:
+              description: Image references with a tag and a pinned digest, such as ghcr.io/immich-app/immich-server:v3.4.2@sha256:<hex>.
+                The image is loaded under the name before the @.
+              type: array
+              minItems: 1
+              items:
+                type: string
+                pattern: ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9_.-]+@sha256:[a-f0-9]{64}$
             platform:
               type: string
               const: linux/arm64
+            version:
+              description: 'The version to show and to compare for upgrades. Default: a hash of the image digests.'
+              type: string
+            kernel:
+              description: A kernel inside a .tar.zst archive, saved as kernel/vmlinux. The archive is deleted once the kernel
+                is out.
+              type: object
+              required:
+              - url
+              - bytes
+              - sha256
+              - member
+              additionalProperties: false
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  pattern: ^https://
+                bytes:
+                  type: integer
+                  minimum: 1
+                sha256:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                member:
+                  description: Path of the kernel inside the archive.
+                  type: string
+                  minLength: 1
+        config-hf-models:
+          description: Model repositories on Hugging Face at one revision, saved as <dir>/<revision>/<path in the repository>.
+            Version and file hashes come from the Hugging Face API.
+          type: object
+          required:
+          - revision
+          - models
+          additionalProperties: false
+          properties:
+            endpoint:
+              type: string
+              format: uri
+              pattern: ^https://
+              default: https://huggingface.co
+            revision:
+              description: A branch, tag or commit of every repository.
+              type: string
+              pattern: ^[A-Za-z0-9_.-]+$
+            models:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required:
+                - repo
+                - dir
+                additionalProperties: false
+                properties:
+                  repo:
+                    description: owner/name on Hugging Face.
+                    type: string
+                    pattern: ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$
+                  dir:
+                    description: Folder the repository is saved under.
+                    type: string
+                    pattern: ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$
+            exclude_suffixes:
+              description: Files whose names end with one of these are skipped.
+              type: array
+              items:
+                type: string
+                minLength: 1
         variant:
           type: object
           required:
@@ -7276,6 +7734,11 @@ components:
               description: Approximate archive size, used to decide whether to stock it and in pre-flight sizing.
               type: integer
               minimum: 1
+            stock:
+              description: Stock the archive even when it is larger than 50 MB, up to 250 MB. For AGPL servers such as Immich,
+                whose users must be able to get the source over the network they use it on.
+              type: boolean
+              default: false
         size:
           description: How pre-flight learns the item's size before downloading. See docs/catalog.md for each resolver.
           type: object
@@ -7298,6 +7761,7 @@ components:
               - kolibri-studio
               - opds-estimate
               - oci-manifest
+              - hf-tree
               - pinned
             accuracy:
               type: string
@@ -7377,6 +7841,7 @@ components:
               - apps
               - tools
               - jellyfin
+              - immich
               - runtime
             section:
               description: Portal section that lists the item ('none' for runtimes).
@@ -7387,6 +7852,7 @@ components:
               - ask
               - learn
               - media
+              - photos
               - apps
               - files
               - tools

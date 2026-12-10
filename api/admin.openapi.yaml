@@ -4745,6 +4745,7 @@ components:
       description: |
         Someone in the household with their own media accounts. Restock has no accounts of its own: each person gets
         an account in each media app, created from the Mac app.
+        The Immich account's username is the email the person logs in with.
       type: object
       required: [id, name, created_at, accounts]
       properties:
@@ -4763,7 +4764,6 @@ components:
                 - $ref: '#/components/schemas/MediaAccount'
                 - type: 'null'
             immich:
-              description: The Immich account. Its username is the email the person logs in with.
               oneOf:
                 - $ref: '#/components/schemas/MediaAccount'
                 - type: 'null'

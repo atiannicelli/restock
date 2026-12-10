@@ -10,7 +10,7 @@ final class FakePasswordStore: PasswordStore, @unchecked Sendable {
 
     var entries: [(password: String, account: String, url: URL)] { lock.withLock { saved } }
 
-    func save(password: String, account: String, url: URL) throws {
+    func save(password: String, account: String, url: URL, label: String) throws {
         lock.withLock { saved.append((password, account, url)) }
     }
 }

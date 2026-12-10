@@ -56,6 +56,7 @@ public final class AppEnvironment {
     public let daemon: DaemonController
     public let onboarding: OnboardingModel
     public let media: MediaModel
+    public let photos: PhotosModel
     public let updater: any AppUpdater
     public let appVersion: String
 
@@ -88,6 +89,7 @@ public final class AppEnvironment {
         self.catalog = catalog
         self.daemon = daemon
         self.media = MediaModel(store: store, passwords: passwords)
+        self.photos = PhotosModel(store: store, passwords: passwords)
         self.updater = updater
         self.appVersion = appVersion
         self.onboarding = OnboardingModel(
