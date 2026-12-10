@@ -20,6 +20,8 @@ func main() {
 			return
 		case "catalog":
 			os.Exit(catalogCmd(args[1:]))
+		case "containers":
+			os.Exit(containersCmd(args[1:]))
 		}
 	}
 	cfg, err := config.Parse(args)
