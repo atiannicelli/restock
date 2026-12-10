@@ -172,6 +172,7 @@ public enum Format {
         case .offline: "Offline"
         case .lan: "Local network"
         case .media: "Media"
+        case .photos: "Photos"
         }
     }
 

@@ -561,8 +561,8 @@ func TestLibrariesFollowTheMediaDrive(t *testing.T) {
 func TestPeople(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	if _, _, err := h.svc.AddPerson(ctx, "Sam"); !isProblem(err, "media_not_ready") {
-		t.Fatalf("add before Jellyfin runs: %v", err)
+	if _, _, err := h.svc.AddPerson(ctx, "Sam"); !isProblem(err, "media_not_stocked") {
+		t.Fatalf("add before anything is stocked: %v", err)
 	}
 	h.start()
 	f := h.fake
@@ -907,5 +907,76 @@ func TestTimeMachine(t *testing.T) {
 				t.Fatal("no message")
 			}
 		})
+	}
+}
+
+type fakePhotos struct {
+	stocked  bool
+	fail     error
+	accounts map[string]string // user id → password
+	disabled map[string]bool
+}
+
+func (f *fakePhotos) Stocked() bool { return f.stocked }
+
+func (f *fakePhotos) CreateAccount(_ context.Context, name, password string) (Account, error) {
+	if f.fail != nil {
+		return Account{}, f.fail
+	}
+	id := fmt.Sprintf("im%d", len(f.accounts)+1)
+	f.accounts[id] = password
+	return Account{UserID: id, Username: strings.ToLower(name) + "@restock.local"}, nil
+}
+
+func (f *fakePhotos) DisableAccount(_ context.Context, id string) error {
+	f.disabled[id] = true
+	return nil
+}
+
+func (f *fakePhotos) SetPassword(_ context.Context, id, password string) error {
+	f.accounts[id] = password
+	return nil
+}
+
+func TestPeopleWithPhotos(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	photos := &fakePhotos{stocked: true, accounts: map[string]string{}, disabled: map[string]bool{}}
+	h.svc.SetPhotos(photos)
+
+	// Only Immich is stocked: the person gets just an Immich account.
+	p, pw, err := h.svc.AddPerson(ctx, "Sam")
+	if err != nil || p.Accounts.Jellyfin != nil || p.Accounts.Immich == nil || photos.accounts[p.Accounts.Immich.UserID] != pw {
+		t.Fatalf("add with only Immich: %v %+v", err, p)
+	}
+
+	// Once Jellyfin runs too, a reset creates the missing Jellyfin account with the same password as Immich's.
+	h.start()
+	p, pw, err = h.svc.ResetPassword(ctx, p.ID)
+	if err != nil || p.Accounts.Jellyfin == nil || photos.accounts[p.Accounts.Immich.UserID] != pw {
+		t.Fatalf("reset: %v %+v", err, p)
+	}
+	if u := h.fake.userByName("Sam"); u == nil || u.Password != pw {
+		t.Fatalf("Jellyfin user %+v, want password %q", u, pw)
+	}
+	if ps, _ := h.svc.People(ctx); len(ps) != 1 || ps[0].Accounts.Jellyfin == nil {
+		t.Fatalf("the new Jellyfin account wasn't saved: %+v", ps)
+	}
+
+	// If Immich fails, the Jellyfin account just created is disabled again and nobody is added.
+	photos.fail = errors.New("immich is down")
+	if _, _, err := h.svc.AddPerson(ctx, "Alex"); err == nil {
+		t.Fatal("add succeeded with Immich failing")
+	}
+	if u := h.fake.userByName("Alex"); u == nil || u.Policy["IsDisabled"] != true {
+		t.Fatalf("the Jellyfin account of a failed add is %+v, want disabled", u)
+	}
+	if ps, _ := h.svc.People(ctx); len(ps) != 1 {
+		t.Fatalf("people = %+v", ps)
+	}
+	photos.fail = nil
+
+	if err := h.svc.RemovePerson(ctx, p.ID); err != nil || !photos.disabled[p.Accounts.Immich.UserID] {
+		t.Fatalf("remove: %v, Immich disabled %v", err, photos.disabled)
 	}
 }

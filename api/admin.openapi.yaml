@@ -123,6 +123,8 @@ tags:
     description: Library documents that Ask can search
   - name: Media
     description: The Jellyfin media server, its media folders and the people who have accounts
+  - name: Photos
+    description: The Immich photo server, which runs in Apple's container runtime
   - name: Logs
     description: Daemon and service logs
 
@@ -1865,11 +1867,14 @@ paths:
     post:
       tags: [Media]
       operationId: addMediaPerson
-      summary: Add a person and create their Jellyfin account
+      summary: Add a person and create their media accounts
       description: |
-        Creates a Jellyfin account named after the person with a new random password, which is returned only in this
-        response. If Jellyfin has a disabled account with the same name (someone removed earlier), that account is
-        enabled again with the new password, keeping its watch history.
+        Creates an account in each stocked media app with one new random password, which is returned only in this
+        response: a Jellyfin account named after the person, and an Immich account whose email is the name as a
+        slug at `restock.local` (`sam-smith@restock.local`). A Jellyfin account disabled earlier with the same name
+        is enabled again, and a removed Immich account with the same email is restored, keeping their history and
+        photos. If one app's account can't be created, the other is disabled again. `409 media_not_stocked` when
+        neither app is stocked.
       requestBody:
         required: true
         content:
@@ -1880,7 +1885,8 @@ paths:
               additionalProperties: false
               properties:
                 name:
-                  description: Also the Jellyfin user name. Letters, digits, spaces and `- ' . _ @ +`.
+                  description: |
+                    Also the Jellyfin user name and the Immich display name. Letters, digits, spaces and `- ' . _ @ +`.
                   type: string
                   minLength: 1
                   maxLength: 64
@@ -1904,7 +1910,10 @@ paths:
       tags: [Media]
       operationId: removeMediaPerson
       summary: Remove a person
-      description: Disables the person's Jellyfin account, keeping their watch history, and takes them off the list.
+      description: |
+        Disables the person's Jellyfin account and deletes their Immich account, keeping their watch history and
+        photos (Restock sets Immich's delete delay to 100 years, so a removed account can be restored), and takes them
+        off the list.
       responses:
         '204':
           description: Removed
@@ -1919,7 +1928,9 @@ paths:
       tags: [Media]
       operationId: resetMediaPersonPassword
       summary: Give a person a new password
-      description: The new password is returned only in this response.
+      description: |
+        Sets one new password on all the person's accounts, returned only in this response. It also creates their
+        account in a media app stocked since they were added.
       responses:
         '200':
           description: The person and their new password
@@ -1978,6 +1989,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MediaStatus'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /photos:
+    get:
+      tags: [Photos]
+      operationId: getPhotos
+      summary: Photo server status
+      description: |
+        Immich's state, the photo library on the media drive, the container runtime and each container, how far Restock
+        got with Immich's setup, a version change waiting for approval, the database backup taken before the last
+        version switch, and whether Time Machine backs up the photos. Immich runs in Apple's container runtime, in a
+        background session that starts at boot; where macOS needs a login first (FileVault), `runtime` is
+        `waiting_for_login` until the admin logs in. Start and stop Immich with the `immich` service in Services.
+      responses:
+        '200':
+          description: Photos status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotosStatus'
+  /photos/admin:
+    get:
+      tags: [Photos]
+      operationId: getPhotosAdmin
+      summary: Immich's administrator account
+      description: |
+        Restock creates Immich's administrator account during setup, with the email `admin@restock.local`. The app
+        stores this password in the admin's login Keychain so they can sign in to Immich's administration pages.
+      responses:
+        '200':
+          description: The administrator account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAdmin'
+        '503':
+          $ref: '#/components/responses/MediaNotReady'
+  /photos/upgrade/approve:
+    post:
+      tags: [Photos]
+      operationId: approvePhotosUpgrade
+      summary: Approve an Immich version
+      description: |
+        Approves the major upgrade in `upgrade.pending`, which restocks Immich to it, or, after a rollback, the stocked
+        version in `upgrade.rolled_back.from`, which backs up the rolled-back database and runs that version again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+                  examples: [v4.0.0]
+      responses:
+        '200':
+          description: The photos status after approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotosStatus'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidParams'
+  /photos/rollback:
+    post:
+      tags: [Photos]
+      operationId: rollBackPhotos
+      summary: Go back to the previous Immich version
+      description: |
+        Stops Immich, restores the database volume copied before the last version switch and runs the images it ran
+        on. Photos are never touched. Later versions wait for approval until the admin approves one.
+      responses:
+        '200':
+          description: The photos status after the rollback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotosStatus'
         '409':
           $ref: '#/components/responses/Conflict'
 
@@ -2161,7 +2256,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     MediaNotReady:
-      description: Jellyfin isn't running or isn't set up yet (`media_not_ready`)
+      description: Jellyfin or Immich isn't running or isn't set up yet (`media_not_ready`)
       content:
         application/problem+json:
           schema:
@@ -2235,10 +2330,11 @@ components:
       enum: [essential, standard, comprehensive]
     ServiceId:
       description: |
-        `gateway` and `search` are built into restockd. The others are supervised child processes. `kolibri`,
-        `jellyfin` and `open-webui` arrive in Phase 2.
+        `gateway` and `search` are built into restockd. `immich` runs in Apple's container runtime, through restockd's
+        containers agent. The others are supervised child processes. `kolibri`, `jellyfin`, `immich` and `open-webui`
+        arrive in Phase 2.
       type: string
-      enum: [gateway, search, kiwix, ollama, kolibri, jellyfin, open-webui]
+      enum: [gateway, search, kiwix, ollama, kolibri, jellyfin, immich, open-webui]
     ModelFit:
       description: '`fits`: up to 80% of the GPU budget; `tight`: up to 100%; `too_large`: more (blocked without override).'
       type: string
@@ -3774,8 +3870,9 @@ components:
         title:
           type: string
         kind:
+          description: '`container`: runs in Apple''s container runtime (Immich).'
           type: string
-          enum: [builtin, supervised]
+          enum: [builtin, supervised, container]
         phase:
           $ref: '#/components/schemas/Phase'
         state:
@@ -4049,7 +4146,7 @@ components:
           examples: [server.autorestart, content.stk_01JDX0000000000000000000000.files]
         group:
           type: string
-          enum: [server, services, content, portal, maps, search, ask, media, offline, lan]
+          enum: [server, services, content, portal, maps, search, ask, media, photos, offline, lan]
         title:
           type: string
         result:
@@ -4648,6 +4745,7 @@ components:
       description: |
         Someone in the household with their own media accounts. Restock has no accounts of its own: each person gets
         an account in each media app, created from the Mac app.
+        The Immich account's username is the email the person logs in with.
       type: object
       required: [id, name, created_at, accounts]
       properties:
@@ -4659,12 +4757,138 @@ components:
           $ref: '#/components/schemas/Timestamp'
         accounts:
           type: object
-          required: [jellyfin]
+          required: [jellyfin, immich]
           properties:
             jellyfin:
               oneOf:
                 - $ref: '#/components/schemas/MediaAccount'
                 - type: 'null'
+            immich:
+              oneOf:
+                - $ref: '#/components/schemas/MediaAccount'
+                - type: 'null'
+    PhotosStatus:
+      type: object
+      required: [state, state_reason, runtime, runtime_version, runtime_package, runtime_installed, stock_id, version, server_urls, library, library_bytes,
+        drive, setup, upgrade, backup, models, map_style, time_machine, containers, memory_bytes]
+      properties:
+        state:
+          $ref: '#/components/schemas/ServiceState'
+        state_reason:
+          type: [string, 'null']
+          examples: [Photos starts when the admin logs in to the Mac]
+        runtime:
+          description: |
+            The containers agent's state; `not_installed` while Apple's container runtime is missing (install it from
+            the app); empty while Immich isn't stocked. `waiting_for_login`: macOS doesn't start the runtime before a
+            login on this Mac (FileVault); turn on automatic login or log in.
+          type: string
+          enum: ['', not_installed, stopped, starting, running, unhealthy, stopping, waiting_for_login, failed]
+        runtime_version:
+          description: The stocked container runtime package's version.
+          type: [string, 'null']
+        runtime_package:
+          description: >-
+            The stocked container runtime installer package, which the app asks restock-helper to install while the
+            runtime is missing or runtime_installed differs.
+          type: [string, 'null']
+        runtime_installed:
+          description: The version of Apple's container runtime installed on this Mac, or null when there's none.
+          type: [string, 'null']
+        stock_id:
+          type: [string, 'null']
+        version:
+          description: The Immich version running, or the backed-up one while rolled back.
+          type: [string, 'null']
+          examples: [v3.4.2]
+        server_urls:
+          description: |
+            The addresses to enter in the Immich apps, the Bonjour name first. The gateway serves Immich on its own
+            port, as Immich can't run under a path. They answer only while sharing is on.
+          type: array
+          items:
+            type: string
+          examples: [[http://restock.local:2283, http://192.168.1.20:2283]]
+        library:
+          description: The photo library folder on the media drive; null while the drive is offline.
+          type: [string, 'null']
+          examples: [/Volumes/Media/Restock/Media/Photos]
+        library_bytes:
+          description: The size of the photo library; null until counted.
+          type: [integer, 'null']
+          format: int64
+        drive:
+          description: The volume the `immich` stock entry is on.
+          oneOf:
+            - type: object
+              required: [volume_id, name, online, capacity_bytes, free_bytes]
+              properties:
+                volume_id:
+                  $ref: '#/components/schemas/VolumeId'
+                name:
+                  type: string
+                online:
+                  type: boolean
+                capacity_bytes:
+                  $ref: '#/components/schemas/Bytes'
+                free_bytes:
+                  $ref: '#/components/schemas/Bytes'
+            - type: 'null'
+        setup:
+          type: object
+          required: [done, at, error, admin_email]
+          properties:
+            done:
+              type: boolean
+            at:
+              $ref: '#/components/schemas/NullableTimestamp'
+            error:
+              description: Why the last setup attempt failed. Restock tries again while Immich runs.
+              type: [string, 'null']
+            admin_email:
+              type: [string, 'null']
+        upgrade:
+          $ref: '#/components/schemas/MediaUpgrade'
+        backup:
+          description: The database backup taken before the last version switch.
+          oneOf:
+            - type: object
+              required: [version, at, dump, can_roll_back]
+              properties:
+                version:
+                  type: string
+                at:
+                  $ref: '#/components/schemas/Timestamp'
+                dump:
+                  description: The pg_dump of the database, which restores into any later Postgres.
+                  type: [string, 'null']
+                can_roll_back:
+                  type: boolean
+            - type: 'null'
+        models:
+          description: Whether Immich's machine-learning models are stocked, so search and faces work offline.
+          type: boolean
+        map_style:
+          description: The map style Restock pointed Immich at, while a map is stocked.
+          type: [string, 'null']
+        time_machine:
+          oneOf:
+            - $ref: '#/components/schemas/TimeMachine'
+            - type: 'null'
+        containers:
+          type: array
+          items:
+            type: object
+            required: [name, state]
+            properties:
+              name:
+                type: string
+                examples: [immich-server]
+              state:
+                type: string
+        memory_bytes:
+          description: The memory restockd keeps free for Immich's containers; 0 while it isn't stocked.
+          $ref: '#/components/schemas/Bytes'
     MediaAccount:
       type: object
       required: [user_id, username]

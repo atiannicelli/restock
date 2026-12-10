@@ -36,6 +36,7 @@ func (d *Daemon) openPortal() {
 			"library": d.kiwix.SectionState,
 			"maps":    d.maps.SectionState,
 			"media":   d.media.SectionState,
+			"photos":  d.photos.SectionState,
 			"ask": func(ctx context.Context, _ []model.StockEntry) (bool, string) {
 				ok, reason, _, _ := d.ask.AskStatus(ctx)
 				if ok || reason == nil {
@@ -63,6 +64,9 @@ func (d *Daemon) openPortal() {
 	d.docs.MountPortal(mux, portalapi.Prefix)
 	d.media.MountPortal(mux, portalapi.Prefix, func(ctx context.Context) (bool, string, error) {
 		return d.portal.Section(ctx, "media")
+	}, func(section, reason string) error { return portalapi.SectionUnavailable(section, reason) })
+	d.photos.MountPortal(mux, portalapi.Prefix, func(ctx context.Context) (bool, string, error) {
+		return d.portal.Section(ctx, "photos")
 	}, func(section, reason string) error { return portalapi.SectionUnavailable(section, reason) })
 }
 

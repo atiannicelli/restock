@@ -86,5 +86,7 @@ final class GatedHelper: PrivilegedHelper, @unchecked Sendable {
 
     func prepareVolume(mountPoint: String) async throws {}
 
+    func installContainerRuntime(package path: String) async throws {}
+
     func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {}
 }

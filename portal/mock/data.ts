@@ -437,6 +437,7 @@ export interface MockState {
   askAvailable: boolean;
   uploadsAllowed: boolean;
   mediaAvailable: boolean;
+  photosReason: Section['reason'];
 }
 
 export function status(state: MockState, host: string): Status {
@@ -472,6 +473,7 @@ export function sections(state: MockState): Section[] {
     s('files', 'Files', FILES.length),
     s('learn', 'Learn', 0, '2', 'coming_later'),
     s('media', 'Media', 1, '2', state.mediaAvailable ? null : 'service_down'),
+    s('photos', 'Photos', 1, '3', state.photosReason),
     s('apps', 'Apps', 0, '2', 'coming_later'),
     s('tools', 'Tools', 0, '2', 'coming_later'),
     s('sources', 'Sources', SOURCES.length),
@@ -505,6 +507,14 @@ export function mediaInfo(host: string): MediaInfo {
     server_urls: [`http://${host}/media`, 'http://restock.local/media', 'http://192.168.1.20/media'].filter(
       (u, i, all) => all.indexOf(u) === i,
     ),
+  };
+}
+
+export function photosInfo(host: string): { server_urls: string[]; port: number } {
+  const name = host.replace(/:\d+$/, '');
+  return {
+    server_urls: [`http://${name}:2283`, 'http://restock.local:2283', 'http://192.168.1.20:2283'].filter((u, i, all) => all.indexOf(u) === i),
+    port: 2283,
   };
 }
 

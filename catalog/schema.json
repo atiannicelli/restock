@@ -212,7 +212,8 @@
             {"$ref": "#/$defs/config-pmtiles-extract"},
             {"$ref": "#/$defs/config-kolibri-channel"},
             {"$ref": "#/$defs/config-opds-books"},
-            {"$ref": "#/$defs/config-container-image"}
+            {"$ref": "#/$defs/config-container-image"},
+            {"$ref": "#/$defs/config-hf-models"}
           ]
         }
       }
@@ -230,7 +231,8 @@
         "pmtiles-extract",
         "kolibri-channel",
         "opds-books",
-        "container-image"
+        "container-image",
+        "hf-models"
       ]
     },
     "checksum": {
@@ -666,18 +668,101 @@
       }
     },
     "config-container-image": {
-      "description": "An OCI image for Apple's container runtime, saved as an OCI archive so it can be re-created offline.",
+      "description": "OCI images for Apple's container runtime. Each image is downloaded from its registry by digest (only its linux/arm64 manifest) and the set is saved as one OCI archive, images.tar, that 'container image load' reads with no internet. 'kernel' also stocks the Linux kernel the runtime boots its virtual machines with, extracted from a .tar.zst release archive.",
       "type": "object",
-      "required": ["image"],
+      "required": ["images"],
       "additionalProperties": false,
       "properties": {
-        "image": {
-          "description": "Image reference with a tag or digest.",
-          "type": "string"
+        "images": {
+          "description": "Image references with a tag and a pinned digest, such as ghcr.io/immich-app/immich-server:v3.4.2@sha256:<hex>. The image is loaded under the name before the @.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9_.-]+@sha256:[a-f0-9]{64}$"
+          }
         },
         "platform": {
           "type": "string",
           "const": "linux/arm64"
+        },
+        "version": {
+          "description": "The version to show and to compare for upgrades. Default: a hash of the image digests.",
+          "type": "string"
+        },
+        "kernel": {
+          "description": "A kernel inside a .tar.zst archive, saved as kernel/vmlinux. The archive is deleted once the kernel is out.",
+          "type": "object",
+          "required": ["url", "bytes", "sha256", "member"],
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "member": {
+              "description": "Path of the kernel inside the archive.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "config-hf-models": {
+      "description": "Model repositories on Hugging Face at one revision, saved as <dir>/<revision>/<path in the repository>. Version and file hashes come from the Hugging Face API.",
+      "type": "object",
+      "required": ["revision", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "default": "https://huggingface.co"
+        },
+        "revision": {
+          "description": "A branch, tag or commit of every repository.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["repo", "dir"],
+            "additionalProperties": false,
+            "properties": {
+              "repo": {
+                "description": "owner/name on Hugging Face.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+              },
+              "dir": {
+                "description": "Folder the repository is saved under.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$"
+              }
+            }
+          }
+        },
+        "exclude_suffixes": {
+          "description": "Files whose names end with one of these are skipped.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -802,6 +887,11 @@
           "description": "Approximate archive size, used to decide whether to stock it and in pre-flight sizing.",
           "type": "integer",
           "minimum": 1
+        },
+        "stock": {
+          "description": "Stock the archive even when it is larger than 50 MB, up to 250 MB. For AGPL servers such as Immich, whose users must be able to get the source over the network they use it on.",
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -825,6 +915,7 @@
             "kolibri-studio",
             "opds-estimate",
             "oci-manifest",
+            "hf-tree",
             "pinned"
           ]
         },
@@ -896,12 +987,12 @@
       "properties": {
         "service": {
           "type": "string",
-          "enum": ["kiwix", "maps", "search", "ollama", "files", "kolibri", "books", "apps", "tools", "jellyfin", "runtime"]
+          "enum": ["kiwix", "maps", "search", "ollama", "files", "kolibri", "books", "apps", "tools", "jellyfin", "immich", "runtime"]
         },
         "section": {
           "description": "Portal section that lists the item ('none' for runtimes).",
           "type": "string",
-          "enum": ["library", "maps", "ask", "learn", "media", "apps", "files", "tools", "none"]
+          "enum": ["library", "maps", "ask", "learn", "media", "photos", "apps", "files", "tools", "none"]
         }
       }
     },

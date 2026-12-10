@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/atiannicelli/restock/restockd/internal/apitest"
+	"github.com/atiannicelli/restock/restockd/internal/model"
 	"github.com/atiannicelli/restock/restockd/internal/problem"
 )
 
@@ -28,14 +29,14 @@ func TestServicesRegistry(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if want := []string{"gateway", "jellyfin", "kiwix", "kolibri", "ollama", "open-webui", "search"}; !slices.Equal(ids, want) {
+	if want := []string{"gateway", "immich", "jellyfin", "kiwix", "kolibri", "ollama", "open-webui", "search"}; !slices.Equal(ids, want) {
 		t.Fatalf("ids = %v", ids)
 	}
 	gw := list[0]
 	if gw.Kind != "builtin" || gw.State != Running || *gw.Port != 8080 || gw.PID == nil || gw.StartedAt == nil {
 		t.Errorf("gateway = %+v", gw)
 	}
-	if k := list[3]; k.State != Unavailable || *k.StateReason != reasonPhase2 || *k.Path != "/learn" {
+	if k := list[4]; k.State != Unavailable || *k.StateReason != reasonPhase2 || *k.Path != "/learn" {
 		t.Errorf("kolibri = %+v", k)
 	}
 
@@ -79,5 +80,29 @@ func TestServicesRegistry(t *testing.T) {
 	}
 	if err := contract.ValidateValue("Service", svc); err != nil {
 		t.Error(err)
+	}
+
+	var verbs []string
+	s.SetBuiltin(Builtin{
+		Info: Info{ID: "immich", Title: "Photos", Port: 8706}, Kind: "container",
+		Status:  func(context.Context) (string, string) { return Stopped, "Photos starts when the admin logs in" },
+		Version: func() string { return "v3.4.2" },
+		Serving: func() int { return 1 },
+		Control: func(_ context.Context, verb string) error { verbs = append(verbs, verb); return nil },
+	})
+	for _, fn := range []func(context.Context, string) (*model.Service, error){s.Start, s.Stop, s.Restart} {
+		got, err := fn(ctx, "immich")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Kind != "container" || got.PID != nil || *got.Version != "v3.4.2" || got.Serving != 1 || got.State != Stopped {
+			t.Errorf("immich = %+v", got)
+		}
+		if err := contract.ValidateValue("Service", got); err != nil {
+			t.Error(err)
+		}
+	}
+	if !slices.Equal(verbs, []string{"start", "stop", "restart"}) {
+		t.Errorf("verbs = %v", verbs)
 	}
 }

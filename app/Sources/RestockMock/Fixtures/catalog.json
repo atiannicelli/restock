@@ -1516,6 +1516,149 @@
   },
   {
    "schema_version": 1,
+   "id": "immich",
+   "title": "Immich photo server",
+   "summary": "Backs up the photos and videos on everyone's phones to the Restock Mac and lets the household browse, search and share them, with faces, places and smart search that work offline.",
+   "category": "media",
+   "tags": [
+    "photos",
+    "video"
+   ],
+   "phase": "3",
+   "languages": [
+    "mul"
+   ],
+   "homepage": "https://immich.app/",
+   "publisher": "Immich",
+   "source": {
+    "adapter": "container-image",
+    "config": {
+     "version": "3.4.2",
+     "images": [
+      "ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd",
+      "ghcr.io/immich-app/immich-machine-learning:v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91",
+      "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23",
+      "docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd"
+     ],
+     "platform": "linux/arm64"
+    }
+   },
+   "variants": [
+    {
+     "id": "linux-arm64",
+     "title": "Linux on Apple silicon",
+     "tier": "standard",
+     "approx_bytes": 832749528,
+     "approx_note": "The four container images. They unpack to about 4.2 GB in the container runtime; the photo library grows with what people back up."
+    }
+   ],
+   "default_variant": "linux-arm64",
+   "licence": {
+    "spdx": "AGPL-3.0-only",
+    "name": "GNU Affero General Public License v3.0",
+    "url": "https://github.com/immich-app/immich/blob/main/LICENSE"
+   },
+   "source_code": {
+    "url": "https://github.com/immich-app/immich/archive/refs/tags/v{version}.tar.gz",
+    "approx_bytes": 74200893,
+    "stock": true
+   },
+   "attribution": "Immich contributors, AGPL 3.0. Includes PostgreSQL (PostgreSQL License), VectorChord (AGPL 3.0) and Valkey (BSD 3-Clause).",
+   "size": {
+    "resolver": "oci-manifest",
+    "accuracy": "exact"
+   },
+   "schedule": {
+    "kind": "on_release",
+    "check_every": "P1D"
+   },
+   "requires": [
+    "runtime-container",
+    "runtime-container-vm"
+   ],
+   "serve": {
+    "service": "immich",
+    "section": "photos"
+   },
+   "storage": {
+    "dir": "runtimes"
+   },
+   "notes": "Immich's official arm64 images, pinned by digest, run unchanged on Apple's container runtime; Restock never builds them. Pinned in the catalog, so a catalog update is what moves Immich to a new version. Restock dumps Immich's database before switching and keeps the previous images for rollback; a new major version waits for the admin's approval. Restock never copies photos into the stockpile: they come from the Immich phone apps."
+  },
+  {
+   "schema_version": 1,
+   "id": "immich-ml-models",
+   "title": "Immich machine-learning models",
+   "summary": "The smart-search, face-recognition and text-recognition models Immich's machine learning uses, so they work with no internet.",
+   "category": "runtime",
+   "phase": "3",
+   "hidden": true,
+   "languages": [
+    "mul"
+   ],
+   "homepage": "https://huggingface.co/immich-app",
+   "publisher": "Immich",
+   "source": {
+    "adapter": "hf-models",
+    "config": {
+     "revision": "v2",
+     "models": [
+      {
+       "repo": "immich-app/ViT-B-32__openai",
+       "dir": "clip/ViT-B-32__openai"
+      },
+      {
+       "repo": "immich-app/buffalo_l",
+       "dir": "facial-recognition/buffalo_l"
+      },
+      {
+       "repo": "immich-app/PP-OCRv5_mobile",
+       "dir": "ocr/PP-OCRv5_mobile"
+      }
+     ],
+     "exclude_suffixes": [
+      ".armnn",
+      ".rknn"
+     ]
+    }
+   },
+   "variants": [
+    {
+     "id": "default",
+     "title": "Immich's default models",
+     "tier": "standard",
+     "approx_bytes": 772153746
+    }
+   ],
+   "default_variant": "default",
+   "licence": {
+    "spdx": "MIT AND Apache-2.0",
+    "name": "MIT (OpenAI CLIP) and Apache 2.0 (PaddleOCR); InsightFace's buffalo_l is for non-commercial research use",
+    "url": "https://huggingface.co/immich-app"
+   },
+   "attribution": "OpenAI CLIP (MIT), InsightFace buffalo_l (non-commercial research use), PaddleOCR PP-OCRv5 (Apache 2.0), converted by the Immich team.",
+   "size": {
+    "resolver": "hf-tree",
+    "accuracy": "exact"
+   },
+   "schedule": {
+    "kind": "on_release",
+    "check_every": "P1W"
+   },
+   "serve": {
+    "service": "immich",
+    "section": "none"
+   },
+   "storage": {
+    "dir": "models"
+   },
+   "requires": [
+    "immich"
+   ],
+   "notes": "The models Immich 3.4 uses by default (server/src/dtos/config.dto.ts) at the v2 revision it asks for (MACHINE_LEARNING_MODEL_REVISION). Immich would otherwise download them from Hugging Face the first time it needs them. Restock copies them into Immich's model cache, so a model the admin picks later in Immich's settings is still downloaded on demand while online."
+  },
+  {
+   "schema_version": 1,
    "id": "jellyfin",
    "title": "Jellyfin media server",
    "summary": "Plays your movies, TV, music and audiobooks from the Restock media folders on every TV, phone and computer at home, through the Jellyfin apps or a browser.",
@@ -3746,6 +3889,132 @@
    "requires": [
     "runtime-kiwix-tools"
    ]
+  },
+  {
+   "schema_version": 1,
+   "id": "runtime-container",
+   "title": "Apple container",
+   "summary": "Apple's runtime for Linux containers, each in its own lightweight virtual machine. Restock runs Immich with it.",
+   "category": "runtime",
+   "phase": "3",
+   "hidden": true,
+   "languages": [
+    "zxx"
+   ],
+   "homepage": "https://github.com/apple/container",
+   "publisher": "Apple",
+   "source": {
+    "adapter": "http-file",
+    "config": {
+     "url": "https://github.com/apple/container/releases/download/1.7.1/container-1.7.1-installer-signed.pkg",
+     "bytes": 169630704,
+     "version": "1.7.1",
+     "checksum": {
+      "kind": "pinned",
+      "algorithm": "sha256",
+      "value": "b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97"
+     }
+    }
+   },
+   "variants": [
+    {
+     "id": "macos-arm64",
+     "title": "macOS 26 on Apple silicon",
+     "tier": "standard",
+     "approx_bytes": 169630704,
+     "approx_note": "The signed installer package. Installing it adds about 470 MB in /usr/local."
+    }
+   ],
+   "default_variant": "macos-arm64",
+   "licence": {
+    "spdx": "Apache-2.0",
+    "name": "Apache License 2.0",
+    "url": "https://github.com/apple/container/blob/main/LICENSE"
+   },
+   "attribution": "Apple Inc., Apache 2.0.",
+   "size": {
+    "resolver": "pinned",
+    "accuracy": "exact"
+   },
+   "schedule": {
+    "kind": "on_release",
+    "check_every": "P1D"
+   },
+   "serve": {
+    "service": "immich",
+    "section": "none"
+   },
+   "storage": {
+    "dir": "runtimes"
+   },
+   "notes": "Pinned in the catalog. The package is signed by Apple (team UPBK2H6LZM); the Mac app asks restock-helper to install it after checking the signature and this hash, because it installs into /usr/local as root. Restock stops Photos before installing a new version."
+  },
+  {
+   "schema_version": 1,
+   "id": "runtime-container-vm",
+   "title": "Apple container VM files",
+   "summary": "The Linux kernel and init image that Apple's container runtime boots each container's virtual machine with, saved so containers can be created with no internet.",
+   "category": "runtime",
+   "phase": "3",
+   "hidden": true,
+   "languages": [
+    "zxx"
+   ],
+   "homepage": "https://github.com/apple/containerization",
+   "publisher": "Apple",
+   "source": {
+    "adapter": "container-image",
+    "config": {
+     "version": "4.3.1",
+     "images": [
+      "ghcr.io/apple/containerization/vminit:0.54.0@sha256:ab76bf71fbedcbf67a54dc5f37b0acefd68b1ba090d93f752f8e27c9961a685c"
+     ],
+     "platform": "linux/arm64",
+     "kernel": {
+      "url": "https://github.com/kata-containers/kata-containers/releases/download/4.3.1/kata-static-4.3.1-arm64.tar.zst",
+      "bytes": 676287269,
+      "sha256": "2c5bf7cde334ad5307d482f45cceda496f91c9b6b96f5278c47f4f4eac1bbae6",
+      "member": "opt/kata/share/kata-containers/vmlinux-6.18.56-208-debug"
+     }
+    }
+   },
+   "variants": [
+    {
+     "id": "linux-arm64",
+     "title": "Linux on Apple silicon",
+     "tier": "standard",
+     "approx_bytes": 745726879,
+     "approx_note": "The kernel comes inside a 676 MB Kata Containers archive; Restock keeps only the 31 MB kernel."
+    }
+   ],
+   "default_variant": "linux-arm64",
+   "licence": {
+    "spdx": "Apache-2.0 AND GPL-2.0-only",
+    "name": "Apache License 2.0 (vminit) and GNU General Public License v2.0 (the Linux kernel)",
+    "url": "https://github.com/apple/containerization/blob/main/LICENSE"
+   },
+   "source_code": {
+    "url": "https://github.com/kata-containers/kata-containers/archive/refs/tags/{version}.tar.gz",
+    "approx_bytes": 10481205
+   },
+   "attribution": "Apple Inc., Apache 2.0; the Linux kernel, built by the Kata Containers project, GPL 2.0.",
+   "size": {
+    "resolver": "oci-manifest",
+    "accuracy": "exact",
+    "stored_ratio": 0.14
+   },
+   "schedule": {
+    "kind": "on_release",
+    "check_every": "P1D"
+   },
+   "serve": {
+    "service": "immich",
+    "section": "none"
+   },
+   "storage": {
+    "dir": "runtimes"
+   },
+   "notes": "The files apple/container 1.7.1 uses by default (its config.toml): the kernel from Kata Containers 4.3.1, which is the item's version, and vminit 0.54.0. Update them with runtime-container. The kernel is Linux 6.18.56 from kernel.org built with the configuration and patches in Kata's tools/packaging/kernel, which the stocked source archive holds."
   },
   {
    "schema_version": 1,

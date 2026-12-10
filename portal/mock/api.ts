@@ -31,6 +31,7 @@ import {
   iso,
   mapSources,
   mediaInfo,
+  photosInfo,
   minimalPdf,
   RELEASE,
   sections,
@@ -47,7 +48,7 @@ type Res = ServerResponse;
 
 const API = '/api/v1';
 
-export const defaultState = (): MockState => ({ connectivity: 'offline', askAvailable: true, uploadsAllowed: true, mediaAvailable: true });
+export const defaultState = (): MockState => ({ connectivity: 'offline', askAvailable: true, uploadsAllowed: true, mediaAvailable: true, photosReason: null });
 
 class HttpProblem extends Error {
   constructor(
@@ -832,6 +833,12 @@ export function createMockApi(): MockApi {
         throw new HttpProblem(503, 'section_unavailable', 'Media is not available right now', { section: 'media', reason: 'service_down' });
       }
       return json(res, mediaInfo(host));
+    }
+    if (p === '/photos') {
+      if (state.photosReason) {
+        throw new HttpProblem(503, 'section_unavailable', 'Photos is not available right now', { section: 'photos', reason: state.photosReason });
+      }
+      return json(res, photosInfo(host));
     }
     if (['/learn', '/apps', '/tools'].includes(p)) {
       throw new HttpProblem(501, 'not_implemented', 'This arrives in a later version');

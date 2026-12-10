@@ -25,6 +25,7 @@ CATALOG = ROOT / "catalog"
 PHASE_ORDER = {"mvp": 0, "2": 1, "3": 2}
 RESERVE_FLOOR = 20_000_000_000
 MAX_STOCKED_SOURCE_BYTES = 50_000_000
+MAX_FORCED_SOURCE_BYTES = 250_000_000
 COPYLEFT = re.compile(r"\b(A|L)?GPL-")
 
 
@@ -91,8 +92,10 @@ def load_yaml_dir(path: Path) -> dict[str, tuple[Path, dict]]:
 
 def stocked_source_bytes(item: dict) -> int:
     """Bytes of the source archive stocked with the item, as the pre-flight counts them."""
-    size = item.get("source_code", {}).get("approx_bytes", 0)
-    return size if size <= MAX_STOCKED_SOURCE_BYTES else 0
+    sc = item.get("source_code", {})
+    size = sc.get("approx_bytes", 0)
+    limit = MAX_FORCED_SOURCE_BYTES if sc.get("stock") else MAX_STOCKED_SOURCE_BYTES
+    return size if size <= limit else 0
 
 
 def main() -> int:

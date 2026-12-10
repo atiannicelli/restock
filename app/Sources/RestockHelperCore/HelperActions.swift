@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import RestockHelperShared
 
@@ -46,13 +47,19 @@ public final class HelperActions: @unchecked Sendable {
 
     let runner: any CommandRunner
     let probe: any SystemProbe
+    /// The lowercase hex SHA-256 of a file.
+    let sha256: @Sendable (String) throws -> String
     public let paths: HelperPaths
     private let lock = NSLock()
 
-    public init(runner: any CommandRunner, probe: any SystemProbe = LiveSystemProbe(), paths: HelperPaths) {
+    public init(
+        runner: any CommandRunner, probe: any SystemProbe = LiveSystemProbe(), paths: HelperPaths,
+        sha256: @escaping @Sendable (String) throws -> String = HelperActions.fileSHA256
+    ) {
         self.runner = runner
         self.probe = probe
         self.paths = paths
+        self.sha256 = sha256
     }
 
     // MARK: Service account
@@ -225,6 +232,75 @@ public final class HelperActions: @unchecked Sendable {
         case .symlink: throw HelperError.symlink(path)
         case .file, .other: throw HelperError.notDirectory(path)
         }
+    }
+
+    // MARK: Container runtime
+
+    /// Apple's team for the `container` installer, whose certificate reads "Developer ID Installer: Apple Inc. -
+    /// Containerization (UPBK2H6LZM)".
+    public static let containerTeamID = "UPBK2H6LZM"
+    /// The `container` installer packages Restock has tested, by SHA-256: the `runtime-container` catalog item's pinned
+    /// checksums. A package with any other hash is refused even when Apple signed it, so a caller can't downgrade the
+    /// runtime to an untested release.
+    public static let containerPackages: [String: String] = [
+        "b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97": "1.7.1",
+    ]
+
+    /// Installs Apple's `container` runtime from the installer package restockd stocked at `path`. The package is
+    /// copied somewhere only root can write first, so it can't change between the checks and the install; then its
+    /// hash must be one of `containerPackages` and its signature Apple's Containerization installer certificate.
+    /// Returns the version installed. restockd stops Photos before the app asks for this.
+    @discardableResult
+    public func installContainerRuntime(package path: String) throws -> String {
+        try lock.withLock {
+            guard path.hasPrefix("/"), path.hasSuffix(".pkg") else { throw HelperError.untrustedPackage(path, "not a .pkg path") }
+            switch probe.item(at: path)?.kind {
+            case .file: break
+            case .symlink: throw HelperError.symlink(path)
+            case nil: throw HelperError.untrustedPackage(path, "it doesn't exist")
+            default: throw HelperError.notDirectory(path)
+            }
+            let dryRun = runner is DryRunRunner
+            var dir = try runner.runChecked(Command("/usr/bin/mktemp", ["-d", "/private/tmp/restock-container.XXXXXX"]))
+                .stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            if dir.isEmpty { dir = "/private/tmp/restock-container.XXXXXX" }
+            defer { _ = try? runner.run(Command("/bin/rm", ["-rf", dir])) }
+            let copy = dir + "/container.pkg"
+            try runner.runChecked(Command("/bin/cp", [path, copy]))
+            // A dry run made no copy, so it checks the original.
+            let checked = dryRun ? path : copy
+            let hash = try sha256(checked)
+            guard let version = Self.containerPackages[hash] else {
+                throw HelperError.untrustedPackage(path, "its SHA-256 \(hash) isn't a container release Restock has tested")
+            }
+            let signature = try runner.run(Command("/usr/sbin/pkgutil", ["--check-signature", checked], changesSystem: false))
+            guard signature.status == 0, Self.signedByApple(signature.stdout) else {
+                throw HelperError.untrustedPackage(path, "it isn't signed by Apple's Containerization installer certificate")
+            }
+            try runner.runChecked(Command("/usr/sbin/installer", ["-pkg", copy, "-target", "/"]))
+            return version
+        }
+    }
+
+    /// Whether `pkgutil --check-signature` output shows a Developer ID package whose leaf certificate is Apple's, team
+    /// `containerTeamID`.
+    static func signedByApple(_ output: String) -> Bool {
+        let lines = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard lines.contains("Status: signed by a developer certificate issued by Apple for distribution") else { return false }
+        guard let leaf = lines.first(where: { $0.hasPrefix("1. ") }) else { return false }
+        return leaf.hasPrefix("1. Developer ID Installer: Apple Inc.") && leaf.hasSuffix("(\(containerTeamID))")
+    }
+
+    @Sendable public static func fileSHA256(_ path: String) throws -> String {
+        guard let handle = FileHandle(forReadingAtPath: path) else {
+            throw HelperError.untrustedPackage(path, "it can't be read")
+        }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: Readiness settings

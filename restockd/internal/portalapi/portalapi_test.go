@@ -164,7 +164,7 @@ func TestSections(t *testing.T) {
 		got[s.ID] = s
 		order = append(order, s.ID)
 	}
-	if len(order) != 9 || order[0] != "library" || order[8] != "sources" {
+	if len(order) != 10 || order[0] != "library" || order[9] != "sources" {
 		t.Fatalf("order = %v", order)
 	}
 	check := func(id string, avail bool, reason string, count int) {
@@ -184,6 +184,7 @@ func TestSections(t *testing.T) {
 	check("files", true, "", 1)
 	check("learn", false, "coming_later", 0)
 	check("media", false, "not_stocked", 0)
+	check("photos", false, "not_stocked", 0)
 	check("sources", true, "", 3)
 }
 

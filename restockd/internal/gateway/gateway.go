@@ -53,6 +53,8 @@ type Options struct {
 	Extra map[string]http.Handler
 	// Apps mounts web apps with their own accounts by path prefix, such as "/media/" for Jellyfin. See App.
 	Apps map[string]App
+	// PortApps are web apps served on ports of their own, such as Immich. See PortApp.
+	PortApps []PortApp
 	// SPA is the portal's static files. By default, web.FS().
 	SPA fs.FS
 	// LANWritable lists more path prefixes LAN clients may send POST, PUT, PATCH and DELETE to, besides
@@ -78,6 +80,7 @@ type Gateway struct {
 	wantPort int
 	wantLAN  bool
 	cur      *listeners
+	ports    map[int]*portServer
 	// lanOn admits LAN connections. It's the effective sharing state.
 	lanOn atomic.Bool
 	// forceShared tests the single wildcard listener used when the loopback address can't bind a low port.
@@ -163,6 +166,7 @@ func (g *Gateway) Start(ctx context.Context) error {
 	g.cur, g.started = ls, true
 	g.lanOn.Store(g.wantLAN)
 	g.serve(ls)
+	g.startPorts()
 	context.AfterFunc(ctx, func() { _ = g.Close() })
 	return nil
 }
@@ -178,6 +182,7 @@ func (g *Gateway) Close() error {
 	g.lanOn.Store(false)
 	err := g.cur.srv.Close()
 	g.cur = nil
+	g.closePorts()
 	g.dropLANConns()
 	return err
 }
@@ -228,6 +233,7 @@ func (g *Gateway) SetLAN(on bool) error {
 		}
 		g.wantLAN = true
 		g.lanOn.Store(true)
+		g.startPorts()
 		g.log.Info("gateway: LAN sharing on", "port", ls.port, "shared_listener", ls.shared)
 		return nil
 	}

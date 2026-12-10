@@ -179,6 +179,7 @@ const REASONS: Record<NonNullable<UnavailableReason>, string> = {
   no_address_index: 'The search index has no addresses.',
   no_model: 'No AI model is stocked.',
   no_tools_model: 'No stocked AI model can look things up.',
+  waiting_for_login: 'Photos starts when the admin logs in to the Mac.',
 };
 
 export function reasonText(reason: UnavailableReason | string | null | undefined): string {

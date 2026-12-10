@@ -952,6 +952,16 @@
       "last_probe_ok": true,
       "memory_bytes": 268000000,
       "serving": 1
+    },
+    {
+      "id": "immich",
+      "title": "Immich",
+      "kind": "container",
+      "phase": "3",
+      "state": "unavailable",
+      "state_reason": "Immich is not stocked",
+      "port": 8706,
+      "restarts": 0
     }
   ],
   "alerts": [

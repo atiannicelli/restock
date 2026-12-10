@@ -211,12 +211,37 @@ Time Machine leaves external drives out of backups by default. If your media is 
 excluded items in **System Settings > General > Time Machine > Options**, and use a backup drive at least as big as
 your media. Restock only reads Time Machine's settings; it never changes them.
 
+### Photos
+
+Immich, the photo library, runs on Apple's `container` runtime (Phase 3).
+
+- **Install.** Click **Add Immich…** in Settings › Photos, then **Install Container Runtime** in Settings › Photos. Restock checks that
+  the package is the exact release it expects, signed by Apple, before installing it; macOS asks for your password.
+  Restock stocks Immich's container images, the runtime's guest kernel and the machine-learning models, so Photos can
+  be rebuilt with no internet.
+- **Memory.** Immich's containers use up to about 6.3 GB together. Restock keeps that free when it checks whether a chat
+  model fits, so on a 16 GB Mac it offers smaller models while Photos is on.
+- **The library** is the `Photos` folder next to `Movies` on the media drive. Restock keeps Immich's database on the
+  internal disk.
+- **Accounts.** Restock creates Immich's admin account; **Save Password to Keychain** in Settings › Photos keeps its
+  password. Each person under **People** in Settings › Media also gets an Immich account with the same password,
+  signing in with their name at `restock.local`, for example `sam@restock.local`.
+- **The Immich app** for iPhone and Android connects to `http://restock.local:2283`, or the IP address and port shown
+  in Settings › Photos and on the portal's Photos page. Turn on backup in the app to copy the phone's photos to the
+  Mac whenever it's on the home Wi-Fi.
+- **Upgrades** work like Jellyfin's: Restock saves Immich's database before switching versions, a new major version
+  waits for your approval, and **Roll Back to …** restores it. Runtime updates also wait for you: **Update to …** in
+  Settings › Photos stops Photos while it installs.
+- **Backups.** The Time Machine checks above also cover the photo library and Immich's database copies, and warn with a
+  **Media isn't backed up** alert.
+
 ### Automatic login for Photos
 
-*Phase 3, planned.* Immich, the photo library, runs in Apple's `container` runtime. If it turns out it can't start
-before anyone logs in, it will run in your login session instead, and the readiness checklist will suggest turning on
-automatic login (**System Settings > Users & Groups > Automatically log in as**) so Photos comes back on its own after
-a power cut. Automatic login needs FileVault off, which step 1 already requires.
+Restock starts Immich at boot, before anyone logs in. If the container runtime can't start yet (for example because
+macOS hasn't set up the session it needs), Photos waits and starts when you log in. The readiness checklist then
+suggests turning on automatic login (**System Settings > Users & Groups > Automatically log in as**) so Photos comes
+back on its own after a power cut, and the portal's Photos page says Photos starts when the admin logs in. Automatic
+login needs FileVault off, which step 1 already requires.
 
 The trade-off: after a restart, anyone at the Mac has your logged-in desktop until the screen locks. If you turn
 automatic login on, set the screen to lock soon after (**System Settings > Lock Screen**). Everything else in Restock,

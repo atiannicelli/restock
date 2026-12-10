@@ -77,8 +77,12 @@ type Licence struct {
 	Notes  string `json:"notes,omitempty"`
 }
 
-// MaxStockedSourceBytes is the largest source archive Restock stocks next to an item; larger ones are only linked.
+// MaxStockedSourceBytes is the largest source archive Restock stocks next to an item; larger ones are only linked,
+// unless the item sets stock.
 const MaxStockedSourceBytes = 50_000_000
+
+// MaxForcedSourceBytes is the largest source archive Restock stocks for an item that sets stock.
+const MaxForcedSourceBytes = 250_000_000
 
 // SourceDir holds a stocked source archive, inside the version's directory.
 const SourceDir = "source"
@@ -88,6 +92,9 @@ const SourceDir = "source"
 type SourceCode struct {
 	URL         string `json:"url"`
 	ApproxBytes int64  `json:"approx_bytes"`
+	// Stock asks Restock to stock an archive larger than MaxStockedSourceBytes, up to MaxForcedSourceBytes. It is for
+	// AGPL servers such as Immich, whose users must be able to get the source over the network they use it on.
+	Stock bool `json:"stock,omitempty"`
 }
 
 // URLFor is the source archive for one version.
@@ -97,7 +104,15 @@ func (s *SourceCode) URLFor(version string) string {
 
 // Stocked reports whether the source archive is small enough to stock with the item.
 func (s *SourceCode) Stocked() bool {
-	return s != nil && s.ApproxBytes > 0 && s.ApproxBytes <= MaxStockedSourceBytes
+	return s != nil && s.ApproxBytes > 0 && s.ApproxBytes <= s.MaxBytes()
+}
+
+// MaxBytes is the largest archive Restock downloads for the item.
+func (s *SourceCode) MaxBytes() int64 {
+	if s != nil && s.Stock {
+		return MaxForcedSourceBytes
+	}
+	return MaxStockedSourceBytes
 }
 
 // StockedBytes is what stocking the source archive adds to the download.
@@ -141,7 +156,7 @@ type Serve struct {
 
 // ShippedServices are serving backends from a later phase that this restockd already has. Their items can be stocked
 // before the rest of their phase.
-var ShippedServices = map[string]bool{"jellyfin": true}
+var ShippedServices = map[string]bool{"jellyfin": true, "immich": true}
 
 // ServiceShipped reports whether the item is served by a backend in ShippedServices.
 func ServiceShipped(it *Item) bool { return it != nil && ShippedServices[it.Serve.Service] }

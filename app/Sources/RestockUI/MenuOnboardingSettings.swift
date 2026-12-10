@@ -370,7 +370,7 @@ public struct OnboardingView: View {
     }
 }
 
-/// Settings: the background service, the catalog, media, updates and this Mac.
+/// Settings: the background service, the catalog, media, photos, updates and this Mac.
 public struct SettingsView: View {
     var env: AppEnvironment
 
@@ -383,6 +383,7 @@ public struct SettingsView: View {
             Tab("General", systemImage: "gearshape") { general }
             Tab("Catalog", systemImage: "books.vertical") { catalog }
             Tab("Media", systemImage: "play.rectangle.on.rectangle") { MediaSettings(env: env) }
+            Tab("Photos", systemImage: "photo.on.rectangle") { PhotosSettings(env: env) }
             Tab("Updates", systemImage: "arrow.down.app") { updates }
             Tab("About", systemImage: "info.circle") { about }
         }

@@ -94,7 +94,11 @@ extension MockAdminAPI {
         }
         let person = Schemas.Person(
             id: newId("per"), name: name, createdAt: Date(),
-            accounts: .init(jellyfin: .init(userId: UUID().uuidString.lowercased(), username: name)))
+            accounts: .init(
+                jellyfin: .init(userId: UUID().uuidString.lowercased(), username: name),
+                immich: photosEntry == nil ? nil : .init(
+                    userId: UUID().uuidString.lowercased(),
+                    username: name.lowercased().filter { $0.isLetter || $0.isNumber } + "@restock.local")))
         media.people.append(person)
         return .created(.init(body: .json(.init(person: person, password: Self.mediaPassword()))))
     }

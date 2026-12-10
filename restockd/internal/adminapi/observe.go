@@ -140,7 +140,7 @@ func (s *Server) ackAlert(w http.ResponseWriter, r *http.Request) error {
 
 var logSources = map[string]bool{
 	"restockd": true, "gateway": true, "search": true, "kiwix": true, "ollama": true,
-	"kolibri": true, "jellyfin": true, "open-webui": true,
+	"kolibri": true, "jellyfin": true, "immich": true, "open-webui": true,
 }
 
 // builtIn are services that run inside restockd and log to restockd.log with a component attribute.

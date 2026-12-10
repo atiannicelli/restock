@@ -10,11 +10,21 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/problem"
 )
 
-// Builtin is a service that runs inside restockd (the gateway and search).
+// Builtin is a service the supervisor doesn't run as a process: one inside restockd (the gateway and search), or,
+// with Kind "container", one in containers that restockd's containers agent runs (Immich).
 type Builtin struct {
 	Info
+	// Kind is "builtin" (the default) or "container". A container service has no PID and reports its own version.
+	Kind string
 	// Status reports the state and its reason. Nil means running.
 	Status func(ctx context.Context) (state, reason string)
+	// Version reports a container service's version. Optional.
+	Version func() string
+	// Serving counts the stock entries a container service serves. Optional.
+	Serving func() int
+	// Control starts, stops or restarts a container service: verb is "start", "stop" or "restart". Nil means the
+	// service can't be controlled.
+	Control func(ctx context.Context, verb string) error
 }
 
 const reasonPhase2 = "Arrives in Phase 2"
@@ -23,6 +33,7 @@ const reasonPhase2 = "Arrives in Phase 2"
 var placeholders = []Info{
 	{ID: "kolibri", Title: "Kolibri", Phase: "2", Path: "/learn"},
 	{ID: "jellyfin", Title: "Jellyfin", Phase: "2", Path: "/media"},
+	{ID: "immich", Title: "Immich", Phase: "2"},
 	{ID: "open-webui", Title: "Open WebUI", Phase: "2"},
 }
 
@@ -99,6 +110,17 @@ func (s *Supervisor) builtinStatus(ctx context.Context, b Builtin) *model.Servic
 		ID: b.ID, Title: b.Title, Kind: "builtin", Phase: b.Phase, State: Running,
 		Version: model.Ptr(config.Version), PID: model.Ptr(os.Getpid()), StartedAt: model.Ptr(s.started.UTC()),
 	}
+	if b.Kind == "container" {
+		svc.Kind, svc.Version, svc.PID, svc.StartedAt = "container", nil, nil, nil
+		if b.Version != nil {
+			if v := b.Version(); v != "" {
+				svc.Version = model.Ptr(v)
+			}
+		}
+		if b.Serving != nil {
+			svc.Serving = b.Serving()
+		}
+	}
 	if b.Status != nil {
 		st, reason := b.Status(ctx)
 		svc.State = st
@@ -126,20 +148,20 @@ func placeholder(id string) (Info, bool) {
 
 // Start starts a supervised service from the admin API. See Process.Start.
 func (s *Supervisor) Start(ctx context.Context, id string) (*model.Service, error) {
-	return s.control(ctx, id, "started", (*Process).Start)
+	return s.control(ctx, id, "start", "started", (*Process).Start)
 }
 
 // Stop stops a supervised service from the admin API. See Process.Stop.
 func (s *Supervisor) Stop(ctx context.Context, id string) (*model.Service, error) {
-	return s.control(ctx, id, "stopped", (*Process).Stop)
+	return s.control(ctx, id, "stop", "stopped", (*Process).Stop)
 }
 
 // Restart restarts a supervised service from the admin API. See Process.Restart.
 func (s *Supervisor) Restart(ctx context.Context, id string) (*model.Service, error) {
-	return s.control(ctx, id, "restarted", (*Process).Restart)
+	return s.control(ctx, id, "restart", "restarted", (*Process).Restart)
 }
 
-func (s *Supervisor) control(ctx context.Context, id, verb string, fn func(*Process, context.Context) error) (*model.Service, error) {
+func (s *Supervisor) control(ctx context.Context, id, op, verb string, fn func(*Process, context.Context) error) (*model.Service, error) {
 	s.mu.Lock()
 	p, isProc := s.procs[id]
 	b, isBuiltin := s.builtins[id]
@@ -151,6 +173,11 @@ func (s *Supervisor) control(ctx context.Context, id, verb string, fn func(*Proc
 		}
 		svc := p.Status()
 		return &svc, nil
+	case isBuiltin && b.Control != nil:
+		if err := b.Control(ctx, op); err != nil {
+			return nil, err
+		}
+		return s.builtinStatus(ctx, b), nil
 	case isBuiltin:
 		detail := b.Title + " is built into restockd and can't be " + verb
 		if id == "gateway" {

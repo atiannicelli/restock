@@ -134,6 +134,60 @@ session may fail, and a second Mac running Restock on the same network will coll
 
 **Clean up.** Stop the daemons.
 
+## 4. Immich on Apple `container` before login
+
+**Background.** A spike ran Immich v3.4.2's official images on Apple's `container` 1.7.1, on macOS 26.7.2 (arm64,
+FileVault on). Findings:
+
+- **Starting without a login.** The runtime registers its services in the caller's per-user launchd domain, so a
+  system daemon can't drive it directly. A LaunchAgent in the Background session of a role account's `user/<uid>`
+  domain, bootstrapped by a system daemon running as that account, started the runtime and the four containers in
+  26 s without root and with nobody logged in to that account. This is the pattern `restockd`'s containers agent uses.
+  The runtime ignores `CONTAINER_APP_ROOT` from a plist, so the agent passes `--app-root`, and `--enable-kernel-install`
+  or `--disable-kernel-install`, to `container system start`.
+- **The fallback**, a LaunchAgent in the admin's `gui/<uid>` session, also worked, but Restock doesn't use it. A
+  second agent running as the admin would fight `restockd`'s over the runtime and own files `_restock` needs. Instead,
+  if the runtime won't start before login, the agent retries until someone logs in and the readiness checklist
+  suggests automatic login.
+- **Storage.** Postgres runs on a container volume, which Immich recommends over shared filesystems, and the library
+  in a folder shared from the Mac. A volume attaches to only one running container.
+- **Memory.** About 5.2 GB under load with the limits in `services/immich/stack.go`; `restockd` reserves 6.3 GB.
+- **Networking.** Only the server is published, on `127.0.0.1:8706`. The Mac itself can reach Postgres and Valkey on
+  the runtime's network, so both have random passwords.
+- **Offline.** Saving all four images, the runtime's init image and the guest kernel was enough to recreate
+  everything with the network off. The machine-learning models are stocked into Immich's model cache.
+- **Risks.** The runtime is young and has no restart policy, so the agent is the watchdog. Only one runtime can run
+  per Mac. The runtime's per-user helpers linger after it stops until the next reboot. GHCR rate-limits large image
+  downloads, so stocking retries.
+
+The one thing not yet proven is a cold boot with nobody logged in. Run it on the Mac that will serve Photos.
+
+**Procedure.**
+
+1. Check the Mac is set up as [server-setup.md](../../docs/server-setup.md) says: FileVault off, automatic login off,
+   Remote Login on, and restart after power failure on (`pmset -g | grep autorestart` shows `1`).
+2. In the Restock app, add Immich in Settings › Photos, install the container runtime, and wait until Settings › Photos
+   shows Immich running. Note the Mac's LAN address.
+3. Log out of the desktop (Apple menu > Log Out), then over SSH run `sudo shutdown -r now`. For a stronger test, pull
+   the power instead.
+4. After about three minutes, without logging in at the screen, SSH in and run:
+
+   ```sh
+   curl -s http://localhost:2283/api/server/ping
+   stat -f %Su /dev/console
+   launchctl print user/$(id -u _restock)/io.github.atiannicelli.restock.containers | grep -E 'state|session'
+   tail -n 20 /Library/Logs/Restock/immich.log
+   ```
+
+5. From a phone on the Wi-Fi, open `http://<mac-ip>:2283`.
+
+**Pass.** The ping returns `{"res":"pong"}`, the console user is `root` (the login window), the agent is running in the
+`Background` session, and the log shows the stack came up before your SSH login (`last -1`). If the log shows
+`waiting_for_login` instead, Photos needs automatic login on this Mac; keep `immich.log` and the output of
+`log show --last boot --predicate 'process == "launchd"' | grep -i restock` in the pull request.
+
+**Clean up.** Nothing; Restock keeps running.
+
 ## Final clean-up
 
 ```sh

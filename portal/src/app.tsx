@@ -11,6 +11,7 @@ import { Reader } from './pages/Reader';
 import { Files } from './pages/Files';
 import { Sources } from './pages/Sources';
 import { Media } from './pages/Media';
+import { Photos } from './pages/Photos';
 import { ComingLater, NotFound } from './pages/Other';
 import type { Status } from './api/types';
 
@@ -167,6 +168,8 @@ function Page({ route }: { route: Route }) {
       return <Sources route={route} />;
     case '/media':
       return <Media route={route} />;
+    case '/photos':
+      return <Photos route={route} />;
     case '/learn':
     case '/apps':
     case '/tools':

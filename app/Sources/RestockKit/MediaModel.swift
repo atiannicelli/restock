@@ -5,8 +5,8 @@ import Security
 
 /// Saves a password where the user can find it again.
 public protocol PasswordStore: Sendable {
-    /// Saves `password` for `account` at `url`, replacing an earlier one.
-    func save(password: String, account: String, url: URL) throws
+    /// Saves `password` for `account` at `url`, replacing an earlier one. `label` names the app in Keychain Access.
+    func save(password: String, account: String, url: URL, label: String) throws
 }
 
 /// The user's login keychain, as an internet password Keychain Access and browsers can find.
@@ -21,7 +21,7 @@ public struct KeychainPasswordStore: PasswordStore {
 
     public init() {}
 
-    public func save(password: String, account: String, url: URL) throws {
+    public func save(password: String, account: String, url: URL, label: String) throws {
         guard let host = url.host() else { throw Failure(status: errSecParam) }
         var query: [String: Any] = [
             kSecClass as String: kSecClassInternetPassword,
@@ -36,7 +36,7 @@ public struct KeychainPasswordStore: PasswordStore {
         if updated == errSecSuccess { return }
         guard updated == errSecItemNotFound else { throw Failure(status: updated) }
         query[kSecValueData as String] = data
-        query[kSecAttrLabel as String] = "\(host) (Jellyfin)"
+        query[kSecAttrLabel as String] = "\(host) (\(label))"
         let added = SecItemAdd(query as CFDictionary, nil)
         guard added == errSecSuccess else { throw Failure(status: added) }
     }
@@ -194,7 +194,7 @@ public final class MediaModel {
         let saved = await perform {
             let admin = try await APIError.unwrap(api.getMediaAdmin()) { try $0.ok.body.json }
             guard let url = webURL ?? URL(string: "http://restock.local/media/web/") else { return }
-            try passwords.save(password: admin.password, account: admin.username, url: url)
+            try passwords.save(password: admin.password, account: admin.username, url: url, label: "Jellyfin")
         }
         savedAdminPassword = saved
     }

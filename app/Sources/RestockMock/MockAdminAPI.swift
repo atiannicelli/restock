@@ -31,6 +31,7 @@ public actor MockAdminAPI: APIProtocol {
     var aiSettings: Schemas.AiSettings
     var credentials: Set<String> = []
     var media = MockMedia()
+    var photos = MockPhotos()
     /// Free plus Restock-used bytes per volume, so free space follows what Restock stores.
     var available: [String: Int64] = [:]
     var counter = 0

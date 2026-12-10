@@ -3,12 +3,17 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/atiannicelli/restock/restockd/internal/containers"
 	"github.com/atiannicelli/restock/restockd/internal/model"
 	"github.com/atiannicelli/restock/restockd/internal/readiness"
 	"github.com/atiannicelli/restock/restockd/internal/search"
+	"github.com/atiannicelli/restock/restockd/internal/services/immich"
 	"github.com/atiannicelli/restock/restockd/internal/services/jellyfin"
 )
 
@@ -58,6 +63,10 @@ func (d *Daemon) readinessEndpoints(ctx context.Context) []readiness.Endpoint {
 			readiness.Endpoint{ID: "media.web", Group: "media", Title: "Jellyfin answers through the gateway",
 				Path: "/media/health"})
 	}
+	if d.photos.Running() {
+		eps = append(eps, readiness.Endpoint{ID: "portal.photos", Group: "photos", Title: "The photos API answers",
+			Path: "/api/v1/photos"})
+	}
 	return eps
 }
 
@@ -67,6 +76,7 @@ func (d *Daemon) readinessProbes() []readiness.Probe {
 		{Level: readiness.Full, Run: d.probePlaces},
 		{Level: readiness.Full, Run: d.probeAsk},
 		{Level: readiness.Quick, Run: d.probeMedia},
+		{Level: readiness.Quick, Run: d.probePhotos},
 	}
 }
 
@@ -106,6 +116,86 @@ func (d *Daemon) probeMedia(ctx context.Context) []readiness.Check {
 		}
 	}
 	return []readiness.Check{setup, tm}
+}
+
+// probePhotos checks that Immich can start, that it is set up and answers on its own gateway port, and that Time
+// Machine backs up the photos. When macOS won't start the container runtime before a login, it suggests automatic
+// login rather than failing: Photos then starts when the admin logs in.
+func (d *Daemon) probePhotos(ctx context.Context) []readiness.Check {
+	if !d.photos.Stocked() {
+		return nil
+	}
+	st := d.photos.Status(ctx)
+	rt := check("photos.runtime", "photos", "Photos can start without anyone logged in", nil, false)
+	switch st.Runtime {
+	case "not_installed":
+		rt.Result = readiness.Fail
+		rt.Message = model.Ptr("Apple's container runtime, which runs Immich, isn't installed.")
+		rt.Fix = model.Ptr("Open Settings › Photos in the Restock app and install it.")
+	case containers.StateWaitingForLogin:
+		rt.Result = readiness.Warn
+		rt.Message = model.Ptr("macOS won't start the container runtime until someone logs in, so " +
+			strings.ToLower(immich.ReasonWaitingForLogin[:1]) + immich.ReasonWaitingForLogin[1:] + ".")
+		rt.Fix = model.Ptr("Turn on automatic login for the admin in System Settings › Users & Groups, so Photos " +
+			"starts after a power cut.")
+	case containers.StateFailed:
+		rt.Result = readiness.Fail
+		rt.Message = st.StateReason
+	}
+	setup := check("photos.setup", "photos", "Immich is set up", nil, false)
+	switch {
+	case st.Setup.Error != nil:
+		setup.Result = readiness.Fail
+		setup.Message = st.Setup.Error
+		setup.Fix = model.Ptr("Open Settings › Photos. Restock tries the setup again while Immich runs.")
+	case !st.Setup.Done:
+		setup.Result = readiness.Warn
+		msg := "Restock sets Immich up once it runs."
+		if st.StateReason != nil {
+			msg = *st.StateReason
+		}
+		setup.Message = &msg
+	}
+	out := []readiness.Check{rt, setup}
+	if d.photos.Running() {
+		out = append(out, d.probePhotosPort(ctx))
+	}
+	tm := check("photos.time_machine", "photos", "Time Machine backs up the photos", nil, false)
+	if t := st.TimeMachine; t != nil && t.State != jellyfin.TMOK {
+		tm.Result = readiness.Warn
+		tm.Message = &t.Message
+		switch t.State {
+		case jellyfin.TMNoDestination:
+			tm.Fix = model.Ptr("Set up Time Machine in System Settings › General › Time Machine. Restock holds the " +
+				"only copy of photos people delete from their phones.")
+		case jellyfin.TMExcluded:
+			tm.Fix = model.Ptr("Remove the photo library and Restock's data folder from Time Machine's excluded items.")
+		case jellyfin.TMStale:
+			tm.Fix = model.Ptr("Connect the Time Machine drive, or choose Back Up Now.")
+		}
+	}
+	return append(out, tm)
+}
+
+// probePhotosPort pings Immich through the gateway's Photos port, the address the phone apps use.
+func (d *Daemon) probePhotosPort(ctx context.Context) readiness.Check {
+	u := "http://127.0.0.1:" + strconv.Itoa(d.cfg.PhotosPort) + "/api/server/ping"
+	err := func() error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("%s answered %s", u, resp.Status)
+		}
+		return nil
+	}()
+	return check("photos.web", "photos", "Immich answers on the Photos port", err, false)
 }
 
 func check(id, group, title string, err error, skip bool) readiness.Check {

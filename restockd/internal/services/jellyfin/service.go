@@ -114,6 +114,7 @@ type Service struct {
 	usage     usageCache
 	tm        tmCache
 	lastAlert time.Time
+	photos    AccountProvider
 }
 
 type serverEntry struct {

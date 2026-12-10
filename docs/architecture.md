@@ -66,14 +66,15 @@ menu-bar app is a thin admin client. The portal is a web app embedded in `restoc
 |---|---|---|---|
 | `restockd` | Go | LaunchDaemon, user `_restock` | Catalog sync, stock list, schedules, adapters, pre-flight, the restock pipeline, supervision, the gateway, connectivity monitoring, Bonjour, the Ask orchestrator, the admin and portal APIs |
 | Restock.app | Swift (SwiftUI) | The logged-in admin | Menu-bar app: onboarding, catalog browser, stock list, storage plans, sharing, readiness, alerts and logs |
-| `restock-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting volumes, applying `pmset` and firewall settings. Only the app calls it, over XPC |
+| `restock-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting volumes, applying `pmset` and firewall settings, installing Apple's `container` runtime. Only the app calls it, over XPC |
 | Portal | TypeScript, Vite, MapLibre GL, pmtiles.js | Browser | The LAN web app, embedded in `restockd` with `go:embed`. No CDN, no remote fonts, no remote scripts |
 | `kiwix-serve` | C++ (official arm64 build) | Child of `restockd` | Serves ZIM files and their full-text search |
 | `ollama` | Go (official arm64 build) | Child of `restockd` | Runs the AI models on the Apple GPU |
 | `textutil` | macOS | Run by `restockd` | Converts uploaded DOCX and RTF documents to text for Ask |
 | Jellyfin | .NET (official macOS arm64 build), with `ffmpeg` | Child of `restockd` (Phase 2) | Media server for movies, TV, music and audiobooks, with its own accounts and apps |
 | Kolibri, Open WebUI | Python | Children of `restockd` (Phase 2) | Learning platform, optional chat UI |
-| Immich | Node.js, Python, PostgreSQL, Valkey (official arm64 images) | Apple `container` VMs started by `restockd` (Phase 3, planned) | Photo library and phone photo backup |
+| Apple `container` | Swift (Apple's signed release) | Run by `restockd`'s containers agent (Phase 3) | Runs Linux container images, each in its own lightweight VM, without Docker |
+| Immich | Node.js, Python, PostgreSQL, Valkey (official arm64 images) | Containers on Apple `container` (Phase 3) | Photo library and phone photo backup |
 
 Inside `restockd`:
 
@@ -127,7 +128,7 @@ on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
 | Kolibri | 8703 | Phase 2 |
 | Jellyfin | 8704 | Phase 2, base URL `/media`, served on the LAN at `/media` through the gateway |
 | Open WebUI | 8705 | Phase 2, add-on |
-| Immich server | 8706 | Phase 3, planned. Served on the LAN at port `2283` through the gateway. Its Postgres, Valkey and machine learning stay inside their containers |
+| Immich server | 8706 | Phase 3. Served on the LAN at port `2283` through the gateway. Its Postgres, Valkey and machine learning stay inside their containers |
 
 A non-default port keeps Restock's Ollama separate from any Ollama the user runs. `--nodatealiases` also serves each
 book under its name without the date (`wikipedia_en_all_maxi`), so links, bookmarks and Ask citations keep working
@@ -178,8 +179,9 @@ Jellyfin answers, `restockd` completes its setup through Jellyfin's own API:
 Setup runs again if a step fails or the media drive changes; it repoints the libraries at the folders on the new drive
 and never moves files. Libraries the admin deletes in Jellyfin stay deleted. The **People** list in Settings › Media
 creates Jellyfin accounts through the same API, and removing someone turns their account off rather than deleting it,
-so their watch history is still there if they're added again. Each person can have accounts in more than one app, so
-Immich accounts can join the list later.
+so their watch history is still there if they're added again. Each person can have accounts in more than one app:
+when Immich is stocked, the same list creates an Immich account with the same password, whose login email is the
+person's name in lower case at `restock.local` (`sam@restock.local`).
 
 Jellyfin watches the media folders for new files, but only the folders of libraries it has already found something
 in. So while a Restock library is empty, `restockd` checks its folder every 30 seconds, and once files have arrived
@@ -192,13 +194,36 @@ and configuration, with the server files of the version that ran on them, to `<s
 Only the latest copy is kept. A new major version waits for the admin's approval in Settings › Media. **Roll back**
 stops Jellyfin, restores the copy and runs the server files saved with it; every newer version then waits for approval.
 
-**Immich (Phase 3, planned).** Immich officially runs only in containers. `restockd` would run its official arm64
-images (server, machine learning, PostgreSQL with VectorChord, and Valkey) on Apple's `container` runtime, which runs
-each container in a lightweight VM, without Docker. The images are saved on the stockpile so Immich can be recreated
-with no internet. Starting the containers before anyone logs in is still to be proved. If it can't be done, Immich runs
-in the admin's login session instead, and the readiness checklist suggests automatic login (see
-[server-setup.md](server-setup.md#automatic-login-for-photos)). The rest of Restock, Jellyfin included, still starts at
-boot.
+**Immich (Phase 3).** Immich officially runs only in containers. `restockd` runs its official arm64 images (server,
+machine learning, PostgreSQL with VectorChord, and Valkey) on Apple's `container` runtime, which runs each container in
+a lightweight VM, without Docker.
+
+- **The runtime.** The catalog pins a release of Apple's signed installer package. `restock-helper` installs it only
+  if its SHA-256 is one the helper itself knows and `pkgutil` reports Apple's Developer ID Installer certificate (team
+  `UPBK2H6LZM`). The admin installs and updates it from Settings › Photos; an update stops Immich first, because the
+  runtime can't be replaced while it runs.
+- **The containers agent.** The runtime registers its services in the caller's per-user launchd domain and answers
+  only callers there, so `restockd`, a system daemon, can't drive it directly. Instead it runs itself in `containers`
+  mode as a LaunchAgent in the Background session of `user/<_restock uid>`, which a role account has without anyone
+  logging in. The agent owns the runtime: it starts it with Restock's own app root and the stocked guest kernel, loads
+  the stocked images when any is missing, creates the network and the Postgres volume, runs the four containers in
+  order and stops everything when asked. `restockd` sends it the stack it wants over a socket in `<state>/run/containers`
+  and reads its status. Its watchdog pings Immich every 30 seconds and recreates the stack after three misses.
+- **Memory limits.** Postgres 1 GB, Valkey 256 MB, machine learning 2 GB and the server 2.5 GB, with CPU limits to
+  match. `restockd`'s memory check keeps about 6.3 GB free for Immich, so a large chat model and Immich don't both load
+  on a 16 GB Mac.
+- **Secrets.** Postgres and Valkey get random passwords, kept in `<state>/immich`. The Mac itself can reach them on
+  the runtime's internal network, so the passwords are required.
+- **Setup.** The first time Immich answers, `restockd` creates its admin account (the password goes to the admin's
+  Keychain from Settings › Photos), points the map at the stocked Overture style when maps are stocked, and turns off
+  version checks.
+- **Upgrades.** Like Jellyfin's: before switching versions `restockd` dumps the database with `pg_dump`, stops the
+  stack and copies the Postgres volume to `<state>/immich-backups/<version>`. A new major version waits for approval
+  and **Roll back** restores the copy.
+- **Before login.** If the runtime won't start while nobody is logged in, the agent reports `waiting_for_login` and
+  keeps retrying, so Photos starts when the admin logs in. The readiness checklist then suggests automatic login (see
+  [server-setup.md](server-setup.md#automatic-login-for-photos)), and the portal's Photos page says Photos starts when
+  the admin logs in. The rest of Restock, Jellyfin included, still starts at boot.
 
 ## State and the stockpile layout
 
@@ -232,13 +257,20 @@ self-describing `Restock/` folder (on the internal disk, `/Users/Shared/Restock`
   staging/<job_id>/    # in-flight downloads and builds
 ```
 
-Jellyfin's own state stays on the internal disk:
+Jellyfin's and Immich's own state stays on the internal disk:
 
 ```
 /Library/Application Support/Restock/
   jellyfin/{data,config,log}/
   jellyfin-backups/<version>/{data,config,server}/   # the copy taken before the last version change
+  immich/              # Postgres and Valkey passwords, the machine-learning model cache
+  immich-backups/<version>/   # pg_dump and the Postgres volume from before the last version change
+  container/           # the container runtime's app root: unpacked images, the Postgres volume, the guest kernel
 ```
+
+The photo library is `Media/Photos/` on the media drive, shared into the server and machine-learning containers. The
+runtime's package, guest kernel and the saved images of all four containers are stocked under `runtimes/`, and Immich's
+machine-learning models as their own entry, so Immich can be recreated with no internet.
 
 - Every stock entry has its own folder, and each version its own subfolder. Activating a version is a rename inside
   one volume, which is atomic, followed by a manifest update.
@@ -598,9 +630,10 @@ prefix as its base URL. Jellyfin at `/media` is the first. Under an app route:
 - While the app is down, pages get a short "isn't available right now" page that retries every 30 seconds, and API
   calls get `503 section_unavailable`.
 
-The gateway stays the only listener on the network. Immich (Phase 3, planned) can't run under a path prefix, so the
-gateway will pass LAN port `2283` to Immich on `127.0.0.1:8706`. Phone backup needs `POST`, `PUT`, `DELETE` and large
-uploads, so that port will be exempt from the read-only rule and the upload size limit.
+The gateway stays the only listener on the network. Immich (Phase 3) can't run under a path prefix, so the gateway
+passes LAN port `2283` to Immich on `127.0.0.1:8706` as a *port app*: the app-route rules above apply to the whole
+port, with no upload size limit, because phone backup uploads whole videos. The map style and `.pmtiles` routes send
+CORS headers, so Immich's web app on port `2283` can load the stocked map from the portal's port.
 
 **Names.** `restockd` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
 It also registers address records for `restock.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
@@ -759,4 +792,5 @@ The result is a list of checks with pass, warn or fail, and a fix for each failu
 | Overview map size by zoom | Dry runs measured 1.8 GB (z6) and 9.7 GB (z8). Confirm the styling at the overview-to-region handover |
 | Search index size | Estimated at 2.1 GB for Massachusetts with addresses. Measure the real database |
 | `restock.local` with mDNSResponder | Confirm `DNSServiceRegisterRecord` from a daemon, and name conflicts |
+| Apple `container` starting before login | Proven with a role account on a Mac already booted; the cold-boot test on the server Mac is in [spikes.md](../restockd/docs/spikes.md#4-immich-on-apple-container-before-login). Fallback: Photos waits for the admin's login, and the checklist suggests automatic login |
 | Licences under review | See [catalog.md](catalog.md#licences-and-attribution) |

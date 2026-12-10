@@ -17,11 +17,12 @@ const SECTION_INFO: Record<SectionId, { icon: IconName; blurb: string }> = {
   sources: { icon: 'sources', blurb: 'Publishers and licences' },
   learn: { icon: 'spark', blurb: 'Courses and exercises' },
   media: { icon: 'play', blurb: 'Films, TV, music and audiobooks' },
+  photos: { icon: 'image', blurb: 'Your family’s photos and phone backups' },
   apps: { icon: 'download', blurb: 'Offline apps for phones and laptops' },
   tools: { icon: 'tool', blurb: 'Calculators and reference tools' },
 };
 
-const ORDER: SectionId[] = ['library', 'maps', 'ask', 'files', 'media', 'sources', 'learn', 'apps', 'tools'];
+const ORDER: SectionId[] = ['library', 'maps', 'ask', 'files', 'media', 'photos', 'sources', 'learn', 'apps', 'tools'];
 
 function Hero({ status }: { status: Status }) {
   const now = useNow();
@@ -106,7 +107,7 @@ function SectionTile({ section }: { section: Section }) {
         {section.available ? (
           section.id === 'sources' ? (
             pluralize(section.item_count, 'stocked item')
-          ) : section.id === 'ask' || section.id === 'media' ? (
+          ) : section.id === 'ask' || section.id === 'media' || section.id === 'photos' ? (
             'Ready'
           ) : (
             pluralize(section.item_count, 'item')
@@ -188,7 +189,7 @@ function Stock({ status }: { status: Status }) {
 
 /** Prefers an address with an IP for the QR code, because some phones can't resolve `.local` names. */
 export function qrUrl(urls: string[]): string | undefined {
-  return urls.find((u) => /^https?:\/\/\d{1,3}(\.\d{1,3}){3}(:\d+)?\//.test(u)) ?? urls[0];
+  return urls.find((u) => /^https?:\/\/\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/|$)/.test(u)) ?? urls[0];
 }
 
 function Share({ status }: { status: Status }) {

@@ -22,11 +22,16 @@ const (
 	DefaultKiwixPort           = 8701
 	DefaultOllamaPort          = 8702
 	DefaultJellyfinPort        = 8704
+	DefaultImmichPort          = 8706
+	// DefaultPhotosPort is the LAN port the gateway serves Immich on: Immich can't run under a path prefix.
+	DefaultPhotosPort = 2283
 
 	DevGatewayPort  = 18080
 	DevKiwixPort    = 18701
 	DevOllamaPort   = 18702
 	DevJellyfinPort = 18704
+	DevImmichPort   = 18706
+	DevPhotosPort   = 12283
 )
 
 // Version is set at build time with -ldflags "-X .../config.Version=...".
@@ -54,6 +59,11 @@ type Config struct {
 	KiwixPort           int
 	OllamaPort          int
 	JellyfinPort        int
+	ImmichPort          int
+	PhotosPort          int
+
+	// ContainerPath is Apple's container CLI, which runs Immich.
+	ContainerPath string
 
 	// BindHost is the loopback address helpers and the loopback gateway bind to.
 	BindHost string
@@ -96,6 +106,9 @@ func Parse(args []string) (*Config, error) {
 	fs.IntVar(&c.KiwixPort, "kiwix-port", 0, "kiwix-serve loopback port (default 8701, dev 18701)")
 	fs.IntVar(&c.OllamaPort, "ollama-port", 0, "ollama loopback port (default 8702, dev 18702)")
 	fs.IntVar(&c.JellyfinPort, "jellyfin-port", 0, "jellyfin loopback port (default 8704, dev 18704)")
+	fs.IntVar(&c.ImmichPort, "immich-port", 0, "immich server loopback port (default 8706, dev 18706)")
+	fs.IntVar(&c.PhotosPort, "photos-port", 0, "LAN port the gateway serves Immich on (default 2283, dev 12283)")
+	fs.StringVar(&c.ContainerPath, "container", "/usr/local/bin/container", "Apple's container CLI")
 	fs.StringVar(&c.CatalogURL, "catalog-url", "", "catalog base URL (default "+DefaultCatalogURL+")")
 	fs.StringVar(&c.CatalogPublicKey, "catalog-pubkey", "", "minisign public key for the catalog (overrides the built-in key)")
 	fs.StringVar(&c.BundledCatalog, "bundled-catalog", "", "directory with the bundled catalog.json and regions.json (default ../Resources/catalog next to the binary)")
@@ -140,6 +153,8 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.KiwixPort, DevKiwixPort)
 		setInt(&c.OllamaPort, DevOllamaPort)
 		setInt(&c.JellyfinPort, DevJellyfinPort)
+		setInt(&c.ImmichPort, DevImmichPort)
+		setInt(&c.PhotosPort, DevPhotosPort)
 		if c.VolumeWait == 5*time.Minute {
 			c.VolumeWait = 0
 		}
@@ -158,6 +173,8 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.KiwixPort, DefaultKiwixPort)
 		setInt(&c.OllamaPort, DefaultOllamaPort)
 		setInt(&c.JellyfinPort, DefaultJellyfinPort)
+		setInt(&c.ImmichPort, DefaultImmichPort)
+		setInt(&c.PhotosPort, DefaultPhotosPort)
 	}
 	if c.SocketGroup == "none" {
 		c.SocketGroup = ""
@@ -179,7 +196,10 @@ func (c *Config) applyDefaults() error {
 	if c.BindHost == "" {
 		c.BindHost = "127.0.0.1"
 	}
-	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.JellyfinPort} {
+	if c.ContainerPath == "" {
+		c.ContainerPath = "/usr/local/bin/container"
+	}
+	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.JellyfinPort, c.ImmichPort, c.PhotosPort} {
 		if p <= 0 || p > 65535 {
 			return errors.New("ports must be between 1 and 65535")
 		}
@@ -204,10 +224,20 @@ func (c *Config) LogFile(name string) string { return filepath.Join(c.LogDir, na
 func (c *Config) KiwixAddr() string          { return c.BindHost + ":" + strconv.Itoa(c.KiwixPort) }
 func (c *Config) OllamaAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.OllamaPort) }
 func (c *Config) JellyfinAddr() string       { return c.BindHost + ":" + strconv.Itoa(c.JellyfinPort) }
+func (c *Config) ImmichAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.ImmichPort) }
 
 // JellyfinDir holds Jellyfin's data and configuration; JellyfinBackupsDir its copies from before a version change.
 func (c *Config) JellyfinDir() string        { return filepath.Join(c.StateDir, "jellyfin") }
 func (c *Config) JellyfinBackupsDir() string { return filepath.Join(c.StateDir, "jellyfin-backups") }
+
+// ImmichDir holds Immich's secrets and machine-learning cache; ImmichBackupsDir the database dump and images from
+// before a version change. ContainerAppRoot is the container runtime's own state: unpacked images, the Postgres
+// volume and the guest kernel. ContainersRunDir holds the container supervisor's socket, readable only by restockd's
+// user.
+func (c *Config) ImmichDir() string        { return filepath.Join(c.StateDir, "immich") }
+func (c *Config) ImmichBackupsDir() string { return filepath.Join(c.StateDir, "immich-backups") }
+func (c *Config) ContainerAppRoot() string { return filepath.Join(c.StateDir, "container") }
+func (c *Config) ContainersRunDir() string { return filepath.Join(c.RunDir(), "containers") }
 
 // EnsureDirs creates the state and log directories.
 func (c *Config) EnsureDirs() error {
