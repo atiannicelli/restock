@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/atiannicelli/restock/restockd/internal/adapters/containerimage"
 	"github.com/atiannicelli/restock/restockd/internal/adapters/fileset"
 	"github.com/atiannicelli/restock/restockd/internal/adapters/github"
+	"github.com/atiannicelli/restock/restockd/internal/adapters/hfmodels"
 	"github.com/atiannicelli/restock/restockd/internal/adapters/httpfile"
 	"github.com/atiannicelli/restock/restockd/internal/adapters/httpindex"
 	"github.com/atiannicelli/restock/restockd/internal/adapters/kiwix"
@@ -25,6 +27,8 @@ func Register(reg *core.Registry) {
 	reg.AddAdapter(github.Adapter{})
 	reg.AddAdapter(ollama.Adapter{})
 	reg.AddAdapter(overturetiles.Adapter{})
+	reg.AddAdapter(containerimage.Adapter{})
+	reg.AddAdapter(hfmodels.Adapter{})
 
 	check := checkVia(reg)
 	reg.AddResolver(kiwix.LengthResolver{Check: check})
@@ -35,6 +39,8 @@ func Register(reg *core.Registry) {
 	reg.AddResolver(github.AssetResolver{Check: check})
 	reg.AddResolver(ollama.ManifestResolver{})
 	reg.AddResolver(overturetiles.DryRunResolver{Check: check})
+	reg.AddResolver(containerimage.ManifestResolver{})
+	reg.AddResolver(hfmodels.TreeResolver{})
 }
 
 func checkVia(reg *core.Registry) fileset.CheckFunc {

@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: immich-ml-models
+title: Immich machine-learning models
+summary: The smart-search, face-recognition and text-recognition models Immich's machine learning uses, so they work with no internet.
+category: runtime
+phase: '3'
+hidden: true
+languages:
+- mul
+homepage: https://huggingface.co/immich-app
+publisher: Immich
+source:
+  adapter: hf-models
+  config:
+    revision: v2
+    models:
+    - repo: immich-app/ViT-B-32__openai
+      dir: clip/ViT-B-32__openai
+    - repo: immich-app/buffalo_l
+      dir: facial-recognition/buffalo_l
+    - repo: immich-app/PP-OCRv5_mobile
+      dir: ocr/PP-OCRv5_mobile
+    exclude_suffixes:
+    - .armnn
+    - .rknn
+variants:
+- id: default
+  title: Immich's default models
+  tier: standard
+  approx_bytes: 772153746
+default_variant: default
+licence:
+  spdx: MIT AND Apache-2.0
+  name: MIT (OpenAI CLIP) and Apache 2.0 (PaddleOCR); InsightFace's buffalo_l is for non-commercial research use
+  url: https://huggingface.co/immich-app
+attribution: OpenAI CLIP (MIT), InsightFace buffalo_l (non-commercial research use), PaddleOCR PP-OCRv5 (Apache 2.0), converted by the Immich team.
+size:
+  resolver: hf-tree
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1W
+serve:
+  service: immich
+  section: none
+storage:
+  dir: models
+requires:
+- immich
+notes: >-
+  The models Immich 3.4 uses by default (server/src/dtos/config.dto.ts) at the v2 revision it asks for
+  (MACHINE_LEARNING_MODEL_REVISION). Immich would otherwise download them from Hugging Face the first time it needs
+  them. Restock copies them into Immich's model cache, so a model the admin picks later in Immich's settings is still
+  downloaded on demand while online.

@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../schema.json
+schema_version: 1
+id: runtime-container
+title: Apple container
+summary: Apple's runtime for Linux containers, each in its own lightweight virtual machine. Restock runs Immich with it.
+category: runtime
+phase: '3'
+hidden: true
+languages:
+- zxx
+homepage: https://github.com/apple/container
+publisher: Apple
+source:
+  adapter: http-file
+  config:
+    url: https://github.com/apple/container/releases/download/1.7.1/container-1.7.1-installer-signed.pkg
+    bytes: 169630704
+    version: 1.7.1
+    checksum:
+      kind: pinned
+      algorithm: sha256
+      value: b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97
+variants:
+- id: macos-arm64
+  title: macOS 26 on Apple silicon
+  tier: standard
+  approx_bytes: 169630704
+  approx_note: The signed installer package. Installing it adds about 470 MB in /usr/local.
+default_variant: macos-arm64
+licence:
+  spdx: Apache-2.0
+  name: Apache License 2.0
+  url: https://github.com/apple/container/blob/main/LICENSE
+attribution: Apple Inc., Apache 2.0.
+size:
+  resolver: pinned
+  accuracy: exact
+schedule:
+  kind: on_release
+  check_every: P1D
+serve:
+  service: immich
+  section: none
+storage:
+  dir: runtimes
+notes: >-
+  Pinned in the catalog. The package is signed by Apple (team UPBK2H6LZM); the Mac app asks restock-helper to install it
+  after checking the signature and this hash, because it installs into /usr/local as root. Restock stops Photos before
+  installing a new version.

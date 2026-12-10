@@ -113,8 +113,48 @@ func Fit(ramBytes, budget int64) string {
 	}
 }
 
-// Budget is GPUBudget for this Mac.
+// Budget is GPUBudget for this Mac, less the memory other services have reserved.
 func Budget() int64 {
 	h := Get()
-	return GPUBudget(h.MemoryBytes, h.GPUWorkingSetBytes)
+	return BudgetLess(h.MemoryBytes, h.GPUWorkingSetBytes, Reserved())
+}
+
+// BudgetLess is GPUBudget for a Mac whose services already use reserved bytes of its memory.
+func BudgetLess(mem, workingSet, reserved int64) int64 {
+	b := GPUBudget(mem, workingSet)
+	if reserved <= 0 {
+		return b
+	}
+	if left := GPUBudget(mem, 0) - reserved; left < b {
+		b = left
+	}
+	return max(b, 0)
+}
+
+var (
+	resMu    sync.Mutex
+	reserved = map[string]int64{}
+)
+
+// Reserve records that a service such as Immich needs n bytes of memory while it is on, so models are sized to fit
+// beside it. Zero clears the reservation.
+func Reserve(service string, n int64) {
+	resMu.Lock()
+	defer resMu.Unlock()
+	if n <= 0 {
+		delete(reserved, service)
+		return
+	}
+	reserved[service] = n
+}
+
+// Reserved is the memory services have reserved.
+func Reserved() int64 {
+	resMu.Lock()
+	defer resMu.Unlock()
+	var n int64
+	for _, v := range reserved {
+		n += v
+	}
+	return n
 }

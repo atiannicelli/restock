@@ -184,7 +184,7 @@ func ollamaKey(name string) string {
 
 func (s *Server) memory() (mem, budget int64) {
 	h := sysinfo.Get()
-	return h.MemoryBytes, sysinfo.GPUBudget(h.MemoryBytes, h.GPUWorkingSetBytes)
+	return h.MemoryBytes, sysinfo.BudgetLess(h.MemoryBytes, h.GPUWorkingSetBytes, sysinfo.Reserved())
 }
 
 func (s *Server) aiState(w http.ResponseWriter, r *http.Request) error {

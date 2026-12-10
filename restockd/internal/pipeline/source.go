@@ -33,7 +33,7 @@ func (p *Pipeline) fetchSource(h *handle, env *core.Env, it *catalog.Item, v *co
 	if exists(dest) {
 		return nil
 	}
-	if err := fetchCapped(h.ctx, env.HTTP, u, dest, catalog.MaxStockedSourceBytes); err != nil {
+	if err := fetchCapped(h.ctx, env.HTTP, u, dest, sc.MaxBytes()); err != nil {
 		if h.ctx.Err() != nil {
 			return h.ctx.Err()
 		}
