@@ -14,6 +14,7 @@ public enum HelperError: Error, Equatable, LocalizedError {
     case restockdMissing(String)
     case unsupportedSetting(String)
     case notRoot
+    case untrustedPackage(String, String)
 
     public var errorDescription: String? {
         switch self {
@@ -42,6 +43,8 @@ public enum HelperError: Error, Equatable, LocalizedError {
             return "restockd isn't at \(path)."
         case .unsupportedSetting(let setting):
             return "restock-helper can't apply \(setting)."
+        case .untrustedPackage(let path, let why):
+            return "Restock won't install \(path): \(why)."
         case .notRoot:
             return "Run this as root (with sudo), or add --dry-run to see the commands."
         }

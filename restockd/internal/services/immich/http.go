@@ -22,8 +22,12 @@ type Status struct {
 	StateReason *string `json:"state_reason"`
 	// Runtime is the containers agent's own state, which adds waiting_for_login, or "not_installed" while Apple's
 	// container runtime is missing, or "" while Immich isn't stocked.
-	Runtime        string  `json:"runtime"`
-	RuntimeVersion *string `json:"runtime_version"`
+	Runtime string `json:"runtime"`
+	// RuntimeVersion and RuntimePackage are the stocked runtime installer; RuntimeInstalled is the version on the
+	// Mac. The app has restock-helper install the package when it's missing or differs.
+	RuntimeVersion   *string `json:"runtime_version"`
+	RuntimePackage   *string `json:"runtime_package"`
+	RuntimeInstalled *string `json:"runtime_installed"`
 	StockID        *string `json:"stock_id"`
 	Version        *string `json:"version"`
 	// ServerURLs are the addresses to enter in the Immich apps, the Bonjour name first.
@@ -279,10 +283,11 @@ func (s *Service) libraryUsage(dir string) (int64, bool) {
 func (s *Service) Status(ctx context.Context) Status {
 	state, reason := s.SupervisorState()
 	s.mu.Lock()
-	srv, setupErr, last, runtime, models := s.server, s.setupErr, s.last, s.runtime, s.models != nil
+	srv, setupErr, last, runtime, pkg, models := s.server, s.setupErr, s.last, s.runtime, s.runtimePk, s.models != nil
 	s.mu.Unlock()
 	st := s.state(ctx)
 	out := Status{State: state, StateReason: strp(reason), Runtime: s.RuntimeState(), RuntimeVersion: strp(runtime),
+		RuntimePackage: strp(pkg), RuntimeInstalled: strp(s.InstalledRuntime(ctx)),
 		ServerURLs: s.ServerURLs(), Containers: []ContainerRow{}, Models: models, MapStyle: strp(st.MapStyle)}
 	if srv != nil {
 		out.MemoryBytes = MemoryReserve

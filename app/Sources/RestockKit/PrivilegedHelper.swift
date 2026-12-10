@@ -10,6 +10,9 @@ public protocol PrivilegedHelper: Sendable {
     func prepareVolume(mountPoint: String) async throws
     /// Applies a readiness checklist fix.
     func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws
+    /// Installs Apple's `container` runtime from the installer package restockd stocked at `path`, after the helper
+    /// checks its hash and Apple's signature.
+    func installContainerRuntime(package path: String) async throws
 }
 
 public enum PrivilegedHelperError: LocalizedError, Equatable, Sendable {
@@ -72,6 +75,10 @@ public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
             throw PrivilegedHelperError.failed("Restock's setup helper can't apply \(action.rawValue).")
         }
         try await call { helper, done in helper.applySetting(setting.rawValue) { done(Self.result($0)) } }
+    }
+
+    public func installContainerRuntime(package path: String) async throws {
+        try await call { helper, done in helper.installContainerRuntime(atPath: path) { done(Self.result($0)) } }
     }
 
     static func result(_ message: String?) -> Result<Void, any Error> {
@@ -145,6 +152,7 @@ public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
         case prepareService
         case prepareVolume(String)
         case apply(String)
+        case installContainerRuntime(String)
     }
 
     private let lock = NSLock()
@@ -172,6 +180,10 @@ public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
 
     public func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {
         try record(.apply(action.rawValue))
+    }
+
+    public func installContainerRuntime(package path: String) async throws {
+        try record(.installContainerRuntime(path))
     }
 
     private func record(_ call: Call) throws {

@@ -6,6 +6,7 @@ let usage = """
     usage: restock-helper                          run as the XPC service (launchd starts it on demand)
            restock-helper [--dry-run] prepare-service
            restock-helper [--dry-run] adopt-volume <mount point>
+           restock-helper [--dry-run] install-container-runtime <container-*.pkg>
            restock-helper [--dry-run] apply <\(ReadinessSetting.allCases.map(\.rawValue).joined(separator: "|"))>
            restock-helper --ping                   call the installed helper as a client; it should refuse
            restock-helper --version
@@ -98,6 +99,9 @@ do {
         try actions.prepareService()
     case ("adopt-volume", 2):
         try actions.prepareVolume(mountPoint: arguments[1])
+    case ("install-container-runtime", 2):
+        let version = try actions.installContainerRuntime(package: arguments[1])
+        print(dryRun ? "would install container \(version)" : "installed container \(version)")
     case ("apply", 2):
         guard let setting = ReadinessSetting(rawValue: arguments[1]) else { fail(usage, status: 64) }
         try actions.apply(setting)

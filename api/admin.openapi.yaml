@@ -4769,7 +4769,7 @@ components:
                 - type: 'null'
     PhotosStatus:
       type: object
-      required: [state, state_reason, runtime, runtime_version, stock_id, version, server_urls, library, library_bytes,
+      required: [state, state_reason, runtime, runtime_version, runtime_package, runtime_installed, stock_id, version, server_urls, library, library_bytes,
         drive, setup, upgrade, backup, models, map_style, time_machine, containers, memory_bytes]
       properties:
         state:
@@ -4786,6 +4786,14 @@ components:
           enum: ['', not_installed, stopped, starting, running, unhealthy, stopping, waiting_for_login, failed]
         runtime_version:
           description: The stocked container runtime package's version.
+          type: [string, 'null']
+        runtime_package:
+          description: >-
+            The stocked container runtime installer package, which the app asks restock-helper to install while the
+            runtime is missing or runtime_installed differs.
+          type: [string, 'null']
+        runtime_installed:
+          description: The version of Apple's container runtime installed on this Mac, or null when there's none.
           type: [string, 'null']
         stock_id:
           type: [string, 'null']

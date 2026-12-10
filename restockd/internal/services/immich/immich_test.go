@@ -411,7 +411,7 @@ func (h *harness) installRuntime() {
 	if err := os.MkdirAll(filepath.Dir(h.cfg.ContainerPath), 0o755); err != nil {
 		h.t.Fatal(err)
 	}
-	if err := os.WriteFile(h.cfg.ContainerPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	if err := os.WriteFile(h.cfg.ContainerPath, []byte("#!/bin/sh\necho 'container CLI version 1.7.1 (build: release, commit: a15b460)'\n"), 0o755); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -421,7 +421,9 @@ func (h *harness) start(version string) {
 	h.t.Helper()
 	ctx := context.Background()
 	h.installRuntime()
-	for _, sv := range []core.Served{h.served(RuntimeItem, "1.7.1", ""), h.vm(), h.server(version)} {
+	rt := h.served(RuntimeItem, "1.7.1", filepath.Join(h.dir, "vol", "vol_a", "Restock", "runtimes", "runtime-container"))
+	rt.Files = []string{"container-1.7.1-installer-signed.pkg"}
+	for _, sv := range []core.Served{rt, h.vm(), h.server(version)} {
 		if err := h.svc.Activate(ctx, sv); err != nil {
 			h.t.Fatal(err)
 		}
@@ -775,6 +777,10 @@ func TestStatusContract(t *testing.T) {
 	h.start("3.4.2")
 	if code, out := do("GET", "/v1/photos", ""); code != 200 || out["state"] != "running" || out["setup"].(map[string]any)["done"] != true {
 		t.Fatalf("running: %d %v", code, out)
+	}
+	if code, out := do("GET", "/v1/photos", ""); code != 200 || out["runtime_installed"] != "1.7.1" ||
+		!strings.HasSuffix(fmt.Sprint(out["runtime_package"]), "/runtimes/runtime-container/container-1.7.1-installer-signed.pkg") {
+		t.Fatalf("runtime: %d %v %v", code, out["runtime_installed"], out["runtime_package"])
 	}
 	if code, out := do("GET", "/v1/photos/admin", ""); code != 200 || out["username"] != AdminEmail {
 		t.Fatalf("admin: %d %v", code, out)

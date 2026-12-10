@@ -286,3 +286,91 @@ private let stateDirCommands = [
         #expect(HelperPaths.forHelper(at: loose).restockd == "/Applications/Restock.app/Contents/MacOS/restockd")
     }
 }
+
+@Suite struct ContainerRuntimeTests {
+    static let pkg = "/Volumes/Media/Restock/runtimes/runtime-container/container-1.7.1-installer-signed.pkg"
+    static let good = "b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97"
+    static let appleSigned = """
+        Package "container.pkg":
+           Status: signed by a developer certificate issued by Apple for distribution
+           Notarization: trusted by the Apple notary service
+           Signed with a trusted timestamp on: 2026-11-04 18:22:10 +0000
+           Certificate Chain:
+            1. Developer ID Installer: Apple Inc. - Containerization (UPBK2H6LZM)
+               Expires: 2031-02-01 22:12:15 +0000
+            2. Developer ID Certification Authority
+            3. Apple Root CA
+
+        """
+
+    static func runner(signature: String = appleSigned, status: Int32 = 0) -> RecordingRunner {
+        RecordingRunner { command in
+            switch command.path {
+            case "/usr/bin/mktemp": CommandOutput(stdout: "/private/tmp/restock-container.ab12\n")
+            case "/usr/sbin/pkgutil": CommandOutput(status: status, stdout: signature)
+            default: .success
+            }
+        }
+    }
+
+    static func actions(_ runner: RecordingRunner, hash: String = good, item: ItemInfo? = ItemInfo(kind: .file, owner: 401)) -> HelperActions {
+        HelperActions(runner: runner, probe: FakeProbe(items: item.map { [pkg: $0] } ?? [:]), paths: paths, sha256: { _ in hash })
+    }
+
+    @Test func installsACopyOfATestedAppleSignedPackage() throws {
+        let runner = Self.runner()
+        let version = try Self.actions(runner).installContainerRuntime(package: Self.pkg)
+        #expect(version == "1.7.1")
+        #expect(runner.commands.first { $0.path == "/usr/sbin/pkgutil" }?.arguments == ["--check-signature", "/private/tmp/restock-container.ab12/container.pkg"])
+        #expect(runner.changes == [
+            "/usr/bin/mktemp -d /private/tmp/restock-container.XXXXXX",
+            "/bin/cp \(Self.pkg) /private/tmp/restock-container.ab12/container.pkg",
+            "/usr/sbin/installer -pkg /private/tmp/restock-container.ab12/container.pkg -target /",
+            "/bin/rm -rf /private/tmp/restock-container.ab12",
+        ])
+    }
+
+    @Test func refusesAnUntestedRelease() {
+        let runner = Self.runner()
+        #expect(throws: HelperError.self) { try Self.actions(runner, hash: String(repeating: "0", count: 64)).installContainerRuntime(package: Self.pkg) }
+        #expect(!runner.changes.contains { $0.hasPrefix("/usr/sbin/installer") })
+    }
+
+    @Test func refusesAnotherSigner() {
+        let other = Self.appleSigned.replacingOccurrences(of: "Apple Inc. - Containerization (UPBK2H6LZM)", with: "Someone Else (ABCDE12345)")
+        for runner in [Self.runner(signature: other), Self.runner(status: 1),
+                       Self.runner(signature: Self.appleSigned.replacingOccurrences(of: "issued by Apple for distribution", with: "issued by Apple (Development)"))] {
+            #expect(throws: HelperError.self) { try Self.actions(runner).installContainerRuntime(package: Self.pkg) }
+            #expect(!runner.changes.contains { $0.hasPrefix("/usr/sbin/installer") })
+        }
+    }
+
+    @Test func refusesSymlinksAndOddPaths() {
+        let runner = Self.runner()
+        #expect(throws: HelperError.symlink(Self.pkg)) {
+            try Self.actions(runner, item: ItemInfo(kind: .symlink, owner: 401)).installContainerRuntime(package: Self.pkg)
+        }
+        #expect(throws: HelperError.self) { try Self.actions(runner).installContainerRuntime(package: "relative.pkg") }
+        #expect(throws: HelperError.self) { try Self.actions(runner, item: nil).installContainerRuntime(package: Self.pkg) }
+        #expect(runner.commands.isEmpty)
+    }
+
+    @Test func theHelperPinsTheCatalogsPackage() throws {
+        let item = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../catalog/items/runtime-container.yaml").standardizedFileURL
+        let yaml = try String(contentsOf: item, encoding: .utf8)
+        func value(_ key: String) -> String? {
+            yaml.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                .first { $0.hasPrefix(key + ": ") }.map { String($0.dropFirst(key.count + 2)) }
+        }
+        let hash = try #require(value("value"))
+        #expect(HelperActions.containerPackages[hash] == value("version"))
+    }
+
+    @Test func hashesFiles() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("restock-hash-\(UUID().uuidString)")
+        try Data("abc".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(try HelperActions.fileSHA256(url.path) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+}

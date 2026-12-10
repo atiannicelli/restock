@@ -141,6 +141,8 @@ type Service struct {
 	vm        *vmEntry
 	models    *modelsEntry
 	runtime   string
+	runtimePk string
+	installed installedCache
 	agentUp   bool
 	last      containers.Status
 	reason    string
@@ -288,8 +290,14 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	}
 	switch itemID(sv) {
 	case RuntimeItem:
+		pkg := ""
+		for _, f := range sv.Files {
+			if strings.HasSuffix(f, ".pkg") {
+				pkg = filepath.Join(sv.Dir, filepath.FromSlash(f))
+			}
+		}
 		s.mu.Lock()
-		s.runtime = entryVersion(sv.Entry)
+		s.runtime, s.runtimePk = entryVersion(sv.Entry), pkg
 		s.mu.Unlock()
 		s.Refresh(ctx)
 		return nil
@@ -350,7 +358,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 	s.mu.Lock()
 	switch itemID(sv) {
 	case RuntimeItem:
-		s.runtime = ""
+		s.runtime, s.runtimePk = "", ""
 	case VMItem:
 		if s.vm != nil && (sv.Dir == "" || sv.Dir == s.vm.dir) {
 			s.vm = nil
@@ -418,6 +426,50 @@ func (s *Service) Health(ctx context.Context, sv core.Served) error {
 func (s *Service) runtimeInstalled() bool {
 	st, err := os.Stat(s.cfg.ContainerPath)
 	return err == nil && st.Mode().IsRegular()
+}
+
+// installedCache is the installed runtime's version, read again when the CLI changes.
+type installedCache struct {
+	mod     time.Time
+	size    int64
+	version string
+}
+
+// InstalledRuntime is the version of Apple's container CLI installed on the Mac, or "" when there's none or it
+// can't tell.
+func (s *Service) InstalledRuntime(ctx context.Context) string {
+	st, err := os.Stat(s.cfg.ContainerPath)
+	if err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
+	s.mu.Lock()
+	c := s.installed
+	s.mu.Unlock()
+	if c.mod.Equal(st.ModTime()) && c.size == st.Size() {
+		return c.version
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, s.cfg.ContainerPath, "--version").Output()
+	if err != nil {
+		return ""
+	}
+	v := parseRuntimeVersion(string(out))
+	s.mu.Lock()
+	s.installed = installedCache{mod: st.ModTime(), size: st.Size(), version: v}
+	s.mu.Unlock()
+	return v
+}
+
+// parseRuntimeVersion reads "container CLI version 1.7.1 (build: release, commit: a15b460)".
+func parseRuntimeVersion(out string) string {
+	f := strings.Fields(out)
+	for i, w := range f {
+		if w == "version" && i+1 < len(f) {
+			return f[i+1]
+		}
+	}
+	return ""
 }
 
 // blocked returns why Immich can't run now, or "".

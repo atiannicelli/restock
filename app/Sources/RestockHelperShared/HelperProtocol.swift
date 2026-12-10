@@ -11,6 +11,9 @@ import Foundation
     func prepareVolume(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void)
     /// Applies one of the readiness settings, by `ReadinessSetting` raw value.
     func applySetting(_ setting: String, withReply reply: @escaping @Sendable (String?) -> Void)
+    /// Installs Apple's `container` runtime from the installer package at `path`, after checking its hash against the
+    /// releases Restock has tested and its signature against Apple's.
+    func installContainerRuntime(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void)
 }
 
 public enum HelperIdentity {

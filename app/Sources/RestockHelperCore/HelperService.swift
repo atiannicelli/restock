@@ -35,6 +35,10 @@ public final class HelperService: NSObject, RestockHelperProtocol, @unchecked Se
         reply(perform("apply \(setting)") { try actions.apply(parsed) })
     }
 
+    public func installContainerRuntime(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void) {
+        reply(perform("install-container-runtime \(path)") { try actions.installContainerRuntime(package: path) })
+    }
+
     private func perform(_ name: String, _ action: () throws -> Void) -> String? {
         activity?.begin()
         defer { activity?.end() }
