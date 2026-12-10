@@ -41,7 +41,7 @@ type AI interface {
 	EmbeddingChoice(ctx context.Context) *ask.Model
 }
 
-var serviceIDs = []string{"gateway", "search", "kiwix", "ollama", "kolibri", "jellyfin", "open-webui"}
+var serviceIDs = []string{"gateway", "search", "kiwix", "ollama", "kolibri", "jellyfin", "immich", "open-webui"}
 
 func (s *Server) services() (Services, error) {
 	if s.d.Services == nil {

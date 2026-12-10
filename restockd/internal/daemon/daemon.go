@@ -32,6 +32,7 @@ import (
 	"github.com/atiannicelli/restock/restockd/internal/readiness"
 	"github.com/atiannicelli/restock/restockd/internal/scheduler"
 	"github.com/atiannicelli/restock/restockd/internal/search"
+	"github.com/atiannicelli/restock/restockd/internal/services/immich"
 	"github.com/atiannicelli/restock/restockd/internal/services/jellyfin"
 	"github.com/atiannicelli/restock/restockd/internal/services/kiwix"
 	"github.com/atiannicelli/restock/restockd/internal/services/maps"
@@ -77,6 +78,7 @@ type Daemon struct {
 	index   *search.Index
 	maps    *maps.Service
 	media   *jellyfin.Service
+	photos  *immich.Service
 	docs    *documents.Service
 	ask     *ask.Service
 	planner *preflight.Planner
@@ -272,6 +274,9 @@ func (d *Daemon) openGateway(ctx context.Context) error {
 		Apps: map[string]gateway.App{
 			"/media/": {Addr: d.cfg.JellyfinAddr(), Section: "media", Title: "Media", MaxBody: 64 << 20},
 		},
+		// Immich can't run under a path, so it gets a LAN port of its own. Phone backups upload whole videos.
+		PortApps: []gateway.PortApp{{Port: d.cfg.PhotosPort,
+			App: gateway.App{Addr: d.cfg.ImmichAddr(), Section: "photos", Title: "Photos", MaxBody: -1}}},
 		SPA: web.FS(),
 		Log: d.log,
 	})
@@ -300,6 +305,7 @@ func (d *Daemon) openAdmin() error {
 	connectivity.Handlers{M: d.mon}.Mount(mux, adminapi.Prefix)
 	d.rdy.Mount(mux, adminapi.Prefix)
 	d.media.MountAdmin(mux, adminapi.Prefix)
+	d.photos.MountAdmin(mux, adminapi.Prefix)
 	d.mountAdminExtras(mux)
 	l, err := adminapi.Listen(d.cfg.Socket, d.cfg.SocketGroup, d.log)
 	if err != nil {
