@@ -28,8 +28,8 @@ type Status struct {
 	RuntimeVersion   *string `json:"runtime_version"`
 	RuntimePackage   *string `json:"runtime_package"`
 	RuntimeInstalled *string `json:"runtime_installed"`
-	StockID        *string `json:"stock_id"`
-	Version        *string `json:"version"`
+	StockID          *string `json:"stock_id"`
+	Version          *string `json:"version"`
 	// ServerURLs are the addresses to enter in the Immich apps, the Bonjour name first.
 	ServerURLs []string `json:"server_urls"`
 	// Library is the photo library folder on the media drive.
