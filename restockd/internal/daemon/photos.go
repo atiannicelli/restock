@@ -51,7 +51,7 @@ func (d *Daemon) newPhotos() *immich.Service {
 	})
 	d.media.SetPhotos(photos)
 	d.sup.SetBuiltin(supervisor.Builtin{
-		Info: supervisor.Info{ID: immich.ServiceID, Title: "Immich", Phase: "2", Port: d.cfg.ImmichPort},
+		Info: supervisor.Info{ID: immich.ServiceID, Title: "Immich", Phase: "3", Port: d.cfg.ImmichPort},
 		Kind: "container",
 		Status: func(context.Context) (string, string) {
 			return photos.SupervisorState()
