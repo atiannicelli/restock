@@ -750,6 +750,9 @@ func TestBackupWarning(t *testing.T) {
 	if got := h.alerts.get("media_not_backed_up"); got != "critical" {
 		t.Fatalf("with photos and no Time Machine: %q", got)
 	}
+	if msg := h.svc.TimeMachineStatus(ctx).Message; !strings.Contains(msg, "photos") || strings.Contains(msg, "Jellyfin") {
+		t.Fatalf("Time Machine message is about Jellyfin: %q", msg)
+	}
 }
 
 func TestStatusContract(t *testing.T) {

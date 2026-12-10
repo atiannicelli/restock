@@ -57,4 +57,11 @@ import Testing
         await model.installRuntime()
         #expect(model.lastError?.contains("signed by Apple") == true)
     }
+
+    @Test func addingImmichStocksItsModelsAndRuntime() async throws {
+        let store = try await connectedStore()
+        let output = try await store.api.createPlan(.init(query: .init(wait: 30), body: .json(PhotosModel.addRequest(volumeId: nil))))
+        let plan = try output.created.body.json
+        #expect(Set(plan.changes.map(\.itemId)).isSuperset(of: ["immich", "immich-ml-models", "runtime-container"]))
+    }
 }

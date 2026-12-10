@@ -8,6 +8,16 @@ import RestockAPI
 @Observable
 public final class PhotosModel {
     public static let serverItem = "immich"
+    /// Immich's machine-learning models, stocked so search and faces work offline.
+    public static let modelsItem = "immich-ml-models"
+
+    /// A plan that adds Immich, with its photo library on `volumeId`, and its machine-learning models.
+    public static func addRequest(volumeId: String?) -> Schemas.PlanRequest {
+        .init(changes: [
+            .add(.init(op: .add, itemId: serverItem, volumeId: volumeId)),
+            .add(.init(op: .add, itemId: modelsItem)),
+        ])
+    }
     /// Immich listens on its own port, as it can't run under a path.
     public static let port = 2283
 

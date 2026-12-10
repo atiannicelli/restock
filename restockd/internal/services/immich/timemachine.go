@@ -36,6 +36,9 @@ func (s *Service) TimeMachineStatus(ctx context.Context) TimeMachine {
 		return c.tm
 	}
 	tm := s.timeMachine(ctx, paths)
+	if tm.State == jellyfin.TMNoDestination {
+		tm.Message = "Time Machine isn't set up, so your photos and Immich's data aren't backed up."
+	}
 	s.mu.Lock()
 	s.tm = tmCache{at: s.now(), paths: key, tm: tm}
 	s.mu.Unlock()

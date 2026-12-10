@@ -70,7 +70,7 @@ public struct PhotosSettings: View {
             HStack {
                 Spacer()
                 Button("Add Immich…") {
-                    env.review(.init(changes: [.add(.init(op: .add, itemId: PhotosModel.serverItem, volumeId: drive))]))
+                    env.review(PhotosModel.addRequest(volumeId: drive))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(env.media.drives.isEmpty)
