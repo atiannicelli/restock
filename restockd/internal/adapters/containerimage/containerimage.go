@@ -657,3 +657,38 @@ func (ManifestResolver) Resolve(ctx context.Context, env *core.Env, req core.Req
 	}
 	return fileset.SizeOf(ctx, env, v, false)
 }
+
+// ImageNames returns the names in the index.json of an images.tar that WriteLayout wrote, in order.
+func ImageNames(archive string) ([]string, error) {
+	f, err := os.Open(archive)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	tr := tar.NewReader(f)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil, fmt.Errorf("%s has no index.json: %w", archive, core.ErrFormat)
+			}
+			return nil, err
+		}
+		if strings.TrimPrefix(h.Name, "./") != "index.json" {
+			continue
+		}
+		var idx struct {
+			Manifests []Descriptor `json:"manifests"`
+		}
+		if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&idx); err != nil {
+			return nil, fmt.Errorf("%s: index.json: %w", archive, err)
+		}
+		var out []string
+		for _, m := range idx.Manifests {
+			if n := m.Annotations["org.opencontainers.image.ref.name"]; n != "" {
+				out = append(out, n)
+			}
+		}
+		return out, nil
+	}
+}

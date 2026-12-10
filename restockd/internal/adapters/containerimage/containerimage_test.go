@@ -188,6 +188,9 @@ func TestCheckFetchBuild(t *testing.T) {
 	if len(idx.Manifests) != 1 || idx.Manifests[0].Annotations["io.containerd.image.name"] != "ghcr.io/example/app:v1" || idx.Manifests[0].MediaType != OCIManifest {
 		t.Fatalf("index %+v", idx.Manifests)
 	}
+	if names, err := ImageNames(filepath.Join(staging, "out", ImagesFile)); err != nil || len(names) != 1 || names[0] != "ghcr.io/example/app:v1" {
+		t.Fatalf("ImageNames %v %v", names, err)
+	}
 	md := idx.Manifests[0].Digest
 	if _, ok := entries["blobs/sha256/"+strings.TrimPrefix(md, "sha256:")]; !ok {
 		t.Fatalf("platform manifest %s missing from the archive", md)

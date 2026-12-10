@@ -156,3 +156,109 @@ func TestAppDown(t *testing.T) {
 		t.Errorf("down, API: %d %v", resp.StatusCode, p)
 	}
 }
+
+func TestPortApp(t *testing.T) {
+	app := fakeApp(t)
+	f := newFixture(t, "")
+	o := f.g.o
+	o.PortApps = []PortApp{{App: App{Addr: strings.TrimPrefix(app.URL, "http://"), Section: "photos",
+		Title: "Photos", MaxBody: -1}}}
+	g := New(o)
+	g.lanOn.Store(true)
+	h := g.portHandler(o.PortApps[0])
+	do := func(method, path, remote, host, body string) *http.Response {
+		var rd io.Reader
+		if body != "" {
+			rd = strings.NewReader(body)
+		}
+		r := httptest.NewRequest(method, "http://restock.local:2283"+path, rd)
+		r.RemoteAddr = remote
+		if host != "" {
+			r.Host = host
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Result()
+	}
+
+	// Every path and method goes to the app, with no body limit, no same-origin rule and no client cookie.
+	big := strings.Repeat("x", int(DefaultMaxBody)+1)
+	for _, m := range []string{"POST", "PUT", "DELETE", "PATCH", "OPTIONS"} {
+		resp := do(m, "/api/assets", lanPeer, "", big)
+		var got map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&got)
+		if resp.StatusCode != 200 || got["method"] != m || got["path"] != "/api/assets" || got["body"] != float64(len(big)) {
+			t.Errorf("%s: %d %v", m, resp.StatusCode, got)
+		}
+		if len(resp.Cookies()) != 0 {
+			t.Errorf("%s set cookies %v", m, resp.Cookies())
+		}
+	}
+	if resp := do("GET", "/", lanPeer, "attacker.example.com:2283", ""); resp.StatusCode != 421 {
+		t.Errorf("rebinding host: %d", resp.StatusCode)
+	}
+	g.lanOn.Store(false)
+	func() {
+		defer func() {
+			if v := recover(); v != http.ErrAbortHandler {
+				t.Errorf("LAN request while sharing is off: recovered %v", v)
+			}
+		}()
+		do("GET", "/", lanPeer, "", "")
+	}()
+	if resp := do("GET", "/api/server/ping", loop, "", ""); resp.StatusCode != 200 {
+		t.Errorf("loopback while sharing is off: %d", resp.StatusCode)
+	}
+}
+
+func TestPortAppListens(t *testing.T) {
+	app := fakeApp(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	f := newFixture(t, "")
+	o := f.g.o
+	c := *o.Config
+	c.GatewayPort, c.GatewayFallbackPort = 0, 0
+	o.Config = &c
+	o.PortApps = []PortApp{{Port: port, App: App{Addr: strings.TrimPrefix(app.URL, "http://"), Section: "photos"}}}
+	g := New(o)
+	if err := g.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.AppPorts()["photos"]; got != port {
+		t.Fatalf("AppPorts %v", g.AppPorts())
+	}
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/server/ping", port))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("GET: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	g.Close()
+	if len(g.AppPorts()) != 0 {
+		t.Errorf("still listening after Close: %v", g.AppPorts())
+	}
+}
+
+func TestMapCORS(t *testing.T) {
+	f := newFixture(t, "")
+	f.g.lanOn.Store(true)
+	resp := f.do(req{path: "/maps/data/" + stockID + "/buildings.pmtiles", remote: lanPeer,
+		header: map[string]string{"Origin": "http://restock.local:2283", "Range": "bytes=0-9"}})
+	if resp.StatusCode != 206 || resp.Header.Get("Access-Control-Allow-Origin") != "*" ||
+		!strings.Contains(resp.Header.Get("Access-Control-Expose-Headers"), "Content-Range") {
+		t.Errorf("tiles: %d %v", resp.StatusCode, resp.Header)
+	}
+	resp = f.do(req{method: "OPTIONS", path: "/maps/assets/fonts/x.pbf", remote: lanPeer,
+		header: map[string]string{"Origin": "http://restock.local:2283", "Access-Control-Request-Headers": "range"}})
+	if resp.StatusCode != 204 || resp.Header.Get("Access-Control-Allow-Origin") != "*" ||
+		!strings.Contains(resp.Header.Get("Access-Control-Allow-Headers"), "Range") {
+		t.Errorf("preflight: %d %v", resp.StatusCode, resp.Header)
+	}
+	if resp := f.do(req{path: "/api/v1/status"}); resp.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("CORS outside the maps")
+	}
+}

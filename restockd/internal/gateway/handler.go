@@ -74,6 +74,13 @@ func methodNotAllowed(w http.ResponseWriter, r *http.Request, allow string) {
 		r.Method+" isn't allowed here."))
 }
 
+// mapCORS matches the map styles, tiles, fonts and sprites, which other web apps on the network may load: Immich's
+// map, on its own port, uses Restock's style. They are read-only and need no credentials.
+func mapCORS(p string) bool {
+	return strings.HasPrefix(p, "/maps/data/") || strings.HasPrefix(p, "/maps/assets/") ||
+		strings.HasPrefix(p, "/api/v1/maps/styles/")
+}
+
 func contentPath(p string) bool {
 	return strings.HasPrefix(p, "/library/") || strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/maps/")
 }
@@ -124,6 +131,11 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", appCSP)
 			h.Set("X-Frame-Options", "DENY")
 		}
+		cors := mapCORS(r.URL.Path)
+		if cors {
+			h.Set("Access-Control-Allow-Origin", "*")
+			h.Set("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges, ETag")
+		}
 		if !isApp && ClientID(r) == "" {
 			http.SetCookie(w, clientCookie(newClientID()))
 		}
@@ -141,6 +153,11 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 		case isApp, r.Method == http.MethodGet, r.Method == http.MethodHead:
 		case r.Method == http.MethodOptions:
 			w.Header().Set("Allow", g.policy.allow(r.URL.Path, r.RemoteAddr))
+			if cors {
+				h.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+				h.Set("Access-Control-Allow-Headers", "Range, If-None-Match, If-Modified-Since")
+				h.Set("Access-Control-Max-Age", "86400")
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		default:

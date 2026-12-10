@@ -1155,6 +1155,38 @@ paths:
                     examples: [['http://restock.local/media', 'http://192.168.1.20/media']]
         '503':
           $ref: '#/components/responses/SectionUnavailable'
+  /photos:
+    get:
+      tags: [Phase 2]
+      operationId: getPhotos
+      summary: Where to reach the Immich photo server
+      description: |
+        Immich can't run under a path, so the gateway serves it on its own port. People sign in with the account the
+        admin made for them in Restock and back up their phones from the Immich app. Unavailable with
+        `waiting_for_login` while the Mac waits for the admin to log in before Photos can start.
+      x-phase: '2'
+      responses:
+        '200':
+          description: The Immich addresses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server_urls, port]
+                properties:
+                  server_urls:
+                    description: |
+                      The server addresses to open in a browser or enter in the Immich apps, the Bonjour name first.
+                      They work while sharing is on.
+                    type: array
+                    items:
+                      type: string
+                    examples: [['http://restock.local:2283', 'http://192.168.1.20:2283']]
+                  port:
+                    type: integer
+                    examples: [2283]
+        '503':
+          $ref: '#/components/responses/SectionUnavailable'
   /apps:
     get:
       tags: [Phase 2]
@@ -1489,13 +1521,14 @@ components:
       maxItems: 4
     SectionId:
       type: string
-      enum: [library, maps, ask, files, learn, media, apps, tools, sources]
+      enum: [library, maps, ask, files, learn, media, photos, apps, tools, sources]
     UnavailableReason:
       description: |
         `not_stocked`: nothing is stocked for it. `coming_later`: a later phase. `service_down`: its service isn't
         running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
         index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
-        `no_tools_model`: no stocked chat model supports tools.
+        `no_tools_model`: no stocked chat model supports tools. `waiting_for_login`: Photos starts when the admin
+        logs in to the Mac.
       type: [string, 'null']
       enum:
         - not_stocked
@@ -1506,6 +1539,7 @@ components:
         - no_address_index
         - no_model
         - no_tools_model
+        - waiting_for_login
         - null
     Freshness:
       description: |

@@ -63,6 +63,11 @@ func (s *Service) TimeMachineStatus(ctx context.Context) TimeMachine {
 	return tm
 }
 
+// CheckTimeMachine checks whether Time Machine backs up paths, without caching. Immich uses it for its photos.
+func (s *Service) CheckTimeMachine(ctx context.Context, paths []string) TimeMachine {
+	return s.checkTimeMachine(ctx, paths)
+}
+
 func (s *Service) checkTimeMachine(ctx context.Context, paths []string) TimeMachine {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
