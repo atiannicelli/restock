@@ -80,3 +80,64 @@ func TestUpdateManifest(t *testing.T) {
 		t.Fatalf("%v %+v", err, m)
 	}
 }
+
+type fakeDiscoverer struct{ infos []Info }
+
+func (f *fakeDiscoverer) Discover(context.Context) ([]Info, error) { return f.infos, nil }
+
+func TestRefreshDropsStaleUnadoptedVolumes(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "r.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	real := Info{ID: "real", Name: "Macintosh HD", MountPoint: "/", Root: filepath.Join(dir, "real"), Internal: true, Filesystem: "apfs", Capacity: 1000, Free: 500, Adopted: true, Solid: true}
+	phantom := Info{ID: "phantom", Name: "Restock", MountPoint: "/Volumes/Restock", Root: filepath.Join(dir, "phantom"), Filesystem: "hfs", Capacity: 145e6, Free: 10e6}
+	disc := &fakeDiscoverer{infos: []Info{real, phantom}}
+	m := NewManager(disc, db, nil, nil, nil, nil)
+	if err := m.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.List()) != 2 {
+		t.Fatalf("got %d volumes", len(m.List()))
+	}
+	// The phantom disk disappears before it was ever adopted (e.g. container runtime disk image).
+	disc.infos = []Info{real}
+	if err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	vs := m.List()
+	if len(vs) != 1 || vs[0].ID != "real" {
+		t.Fatalf("stale unadopted volume kept: %+v", vs)
+	}
+	// An adopted-but-offline volume is kept so it can come back.
+	disc.infos = []Info{real, phantom}
+	if err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.update(ctx, "phantom", func(r *Record) error { r.Adopted = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	disc.infos = []Info{real}
+	if err := m.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	vs = m.List()
+	if len(vs) != 2 {
+		t.Fatalf("adopted offline volume dropped: %+v", vs)
+	}
+	var found bool
+	for _, v := range vs {
+		if v.ID == "phantom" {
+			found = v.State == "offline" && v.Adopted
+		}
+	}
+	if !found {
+		t.Fatalf("expected adopted offline volume: %+v", vs)
+	}
+}
