@@ -159,7 +159,21 @@ public struct PhotosSettings: View {
                     }
                 }
             }
-            LabeledContent("Search and faces", value: status.models ? "Work offline" : "Waiting for the models")
+            LabeledContent("Search and faces") {
+                if status.models {
+                    Text("Work offline")
+                } else {
+                    HStack {
+                        Text("Waiting for the models").foregroundStyle(.secondary)
+                        Button("Stock Models") {
+                            env.review(Schemas.PlanRequest(changes: [
+                                .add(.init(op: .add, itemId: PhotosModel.modelsItem)),
+                            ]))
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
             LabeledContent("Map", value: status.mapStyle != nil ? "Restock's offline map" : "Stock a map to see photos on one")
             LabeledContent("Memory", value: Format.bytes(status.memoryBytes))
         }

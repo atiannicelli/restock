@@ -361,6 +361,33 @@ func TestPlanValidation(t *testing.T) {
 	}
 }
 
+func TestPlanAddsHiddenCompanion(t *testing.T) {
+	h := newHarness(t, vol("v1", "RestockA", 1000*GB, 900*GB))
+	// A hidden model item that requires llm: adding llm should pull it in automatically.
+	h.snap = h.snap.WithCustom([]catalog.Item{{
+		ID: "llm-models", Title: "LLM models", Category: "ai", Phase: "mvp", Hidden: true,
+		DefaultVariant: "default", Variants: []catalog.Variant{{ID: "default", Title: "default", ApproxBytes: 5 * GB}},
+		Size: catalog.Size{Resolver: "declared", Accuracy: "exact"}, Requires: []string{"llm"},
+	}})
+	pl := h.create(model.PlanRequest{Changes: []model.PlanChange{{Op: "add", ItemID: "llm"}}})
+	got := []string{}
+	for _, c := range pl.Changes {
+		got = append(got, c.ItemID+":"+c.AddedBy)
+	}
+	if strings.Join(got, ",") != "llm:user,llm-models:requires" {
+		t.Fatalf("changes %v", got)
+	}
+	if pl.Changes[1].VolumeID != "v1" {
+		t.Errorf("companion volume %q", pl.Changes[1].VolumeID)
+	}
+	// Not added again when already stocked.
+	h.stock("llm-models", "default", "v1", 5*GB, nil)
+	pl = h.create(model.PlanRequest{Changes: []model.PlanChange{{Op: "add", ItemID: "llm"}}})
+	if len(pl.Changes) != 1 || pl.Changes[0].ItemID != "llm" {
+		t.Fatalf("companion re-added: %+v", pl.Changes)
+	}
+}
+
 func TestPlanKitAndRequires(t *testing.T) {
 	h := newHarness(t, vol("v1", "RestockA", 1000*GB, 900*GB))
 	region := map[string]any{"id": "us-ma", "name": "Massachusetts", "bbox": []float64{-73.5, 41.2, -69.9, 42.9}}
