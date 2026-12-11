@@ -128,6 +128,19 @@ func (m *Manager) Refresh(ctx context.Context) error {
 			changed[id] = true
 		}
 	}
+	// Drop stale records for volumes that were never adopted. A real external drive
+	// reappears when it is plugged back in; keeping phantom disks (for example the
+	// container runtime's disk images) only leaves confusing offline entries behind.
+	for id, r := range m.records {
+		if _, online := m.online[id]; online || r.Adopted || r.Internal {
+			continue
+		}
+		delete(m.records, id)
+		delete(changed, id)
+		if err := m.db.Delete(ctx, store.KindVolume, id); err != nil {
+			m.log.Error("volumes: delete stale record", "id", id, "err", err)
+		}
+	}
 	m.ensureDefaultsLocked()
 	var recs []*Record
 	for id := range changed {
