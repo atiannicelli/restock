@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	aead.dev/minisign v0.3.0
 	github.com/duckdb/duckdb-go/v2 v2.20001.0
-	github.com/klauspost/compress v1.19.2
+	github.com/klauspost/compress v1.20.2
 	github.com/ledongthuc/pdf v0.0.0-20261125152515-e8918f005efa
 	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/oklog/ulid/v2 v2.1.2
