@@ -20,6 +20,9 @@ public enum PrivilegedHelperError: LocalizedError, Equatable, Sendable {
     case unavailable(String)
     /// The helper ran the action and it failed.
     case failed(String)
+    /// macOS blocked the helper from the drive until the user turns on Full Disk Access for Restock in System
+    /// Settings › Privacy & Security. The message says which drive.
+    case needsFullDiskAccess(String)
     /// macOS took the call but never started the helper.
     case noAnswer
 
@@ -29,9 +32,15 @@ public enum PrivilegedHelperError: LocalizedError, Equatable, Sendable {
             "Restock's setup helper isn't available. Check that Restock is allowed in System Settings › General › Login Items & Extensions, then try again."
         case .noAnswer:
             "Restock's setup helper didn't start. macOS sometimes won't start a background service that was just installed again until the Mac restarts. Restart this Mac, then open Restock and try again."
-        case .failed(let message):
+        case .failed(let message), .needsFullDiskAccess(let message):
             message
         }
+    }
+
+    /// Whether the user fixes it by turning on Full Disk Access for Restock.
+    public var isFullDiskAccess: Bool {
+        if case .needsFullDiskAccess = self { return true }
+        return false
     }
 }
 
@@ -82,7 +91,16 @@ public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     }
 
     static func result(_ message: String?) -> Result<Void, any Error> {
-        message.map { .failure(PrivilegedHelperError.failed($0)) } ?? .success(())
+        guard let message else { return .success(()) }
+        if let rest = Self.strippingPrefix(HelperFailureCode.fullDiskAccess, from: message) {
+            return .failure(PrivilegedHelperError.needsFullDiskAccess(rest))
+        }
+        return .failure(PrivilegedHelperError.failed(message))
+    }
+
+    /// The message without the helper's failure code, or nil when it carries a different code.
+    static func strippingPrefix(_ prefix: String, from message: String) -> String? {
+        message.hasPrefix(prefix) ? String(message.dropFirst(prefix.count)) : nil
     }
 
     private static func getVersion(_ helper: any RestockHelperProtocol, _ done: @escaping @Sendable (Result<String, any Error>) -> Void) {
@@ -158,9 +176,11 @@ public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [Call] = []
     private var _failure: String?
+    private var _error: (any Error)?
 
-    public init(failure: String? = nil) {
+    public init(failure: String? = nil, error: (any Error)? = nil) {
         _failure = failure
+        _error = error
     }
 
     public var calls: [Call] { lock.withLock { _calls } }
@@ -168,6 +188,12 @@ public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     public var failure: String? {
         get { lock.withLock { _failure } }
         set { lock.withLock { _failure = newValue } }
+    }
+
+    /// Fails every call with this error instead of `failure`.
+    public var error: (any Error)? {
+        get { lock.withLock { _error } }
+        set { lock.withLock { _error = newValue } }
     }
 
     public func prepareService() async throws {
@@ -187,10 +213,11 @@ public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     }
 
     private func record(_ call: Call) throws {
-        let failure = lock.withLock {
+        let (failure, error) = lock.withLock {
             _calls.append(call)
-            return _failure
+            return (_failure, _error)
         }
+        if let error { throw error }
         if let failure { throw PrivilegedHelperError.failed(failure) }
     }
 }

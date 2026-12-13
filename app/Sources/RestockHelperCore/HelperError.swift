@@ -1,7 +1,9 @@
 import Foundation
+import RestockHelperShared
 
 public enum HelperError: Error, Equatable, LocalizedError {
     case commandFailed(String, CommandOutput)
+    case fullDiskAccessRequired(String)
     case invalidMountPoint(String)
     case notMounted(String)
     case notLocal(String)
@@ -21,6 +23,8 @@ public enum HelperError: Error, Equatable, LocalizedError {
         case .commandFailed(let command, let output):
             let detail = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             return "\(command) failed with status \(output.status)" + (detail.isEmpty ? "." : ": \(detail)")
+        case .fullDiskAccessRequired(let path):
+            return "macOS won't let Restock write to \(path) until Restock has Full Disk Access. Add Restock in System Settings › Privacy & Security › Full Disk Access, then try again."
         case .invalidMountPoint(let path):
             return "\(path) isn't a drive Restock can use. Pick / or a drive under /Volumes."
         case .notMounted(let path):
@@ -48,5 +52,12 @@ public enum HelperError: Error, Equatable, LocalizedError {
         case .notRoot:
             return "Run this as root (with sudo), or add --dry-run to see the commands."
         }
+    }
+
+    /// The message restock-helper sends the app: the description, with a code in front when the failure has a setting
+    /// the app can point the user at. The helper's log and its command-line output show the plain message.
+    public var wireMessage: String {
+        if case .fullDiskAccessRequired = self { return HelperFailureCode.fullDiskAccess + localizedDescription }
+        return localizedDescription
     }
 }
