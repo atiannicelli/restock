@@ -159,6 +159,22 @@ final class LockedClock: @unchecked Sendable {
         #expect(server.runner.changes.isEmpty)
     }
 
+    @Test func aDriveBlockedByMacOSPointsAtFullDiskAccess() async {
+        let server = Server(runner: RecordingRunner { command in
+            command.path == "/bin/mkdir"
+                ? CommandOutput(status: 1, stderr: "mkdir: /Volumes/Stockpile/Restock: Operation not permitted\n")
+                : directory(uid: 401, gid: 401)(command)
+        })
+        await #expect {
+            try await server.client.prepareVolume(mountPoint: "/Volumes/Stockpile")
+        } throws: { error in
+            guard let error = error as? PrivilegedHelperError,
+                  case .needsFullDiskAccess(let message) = error else { return false }
+            return error.isFullDiskAccess && message.hasPrefix("macOS won't let Restock write to /Volumes/Stockpile")
+                && message.contains("Full Disk Access")
+        }
+    }
+
     // A listener that never resumes stands in for a helper launchd never starts.
     @Test func aHelperThatNeverStartsIsReportedInsteadOfWaitingForever() async {
         let listener = NSXPCListener.anonymous()
