@@ -38,6 +38,8 @@ public final class RestockStore {
 
     /// The most recent failed action, shown as a banner until dismissed.
     public var lastError: String?
+    /// Whether `lastError` is one the user fixes in System Settings › Privacy & Security › Full Disk Access.
+    public private(set) var lastErrorNeedsFullDiskAccess = false
 
     /// The plan the storage plan sheet is showing; plan events are forwarded to it.
     public weak var activePlan: PlanModel?
@@ -310,8 +312,15 @@ public final class RestockStore {
             return true
         } catch {
             lastError = Self.describe(error)
+            lastErrorNeedsFullDiskAccess = (error as? PrivilegedHelperError)?.isFullDiskAccess ?? false
             return false
         }
+    }
+
+    /// Clears the error banner, and the setting it points at.
+    public func dismissError() {
+        lastError = nil
+        lastErrorNeedsFullDiskAccess = false
     }
 
     public func restockNow(_ entry: Schemas.StockEntry, force: Bool = false) async {

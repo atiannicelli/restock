@@ -16,6 +16,13 @@ import Foundation
     func installContainerRuntime(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void)
 }
 
+/// Codes restock-helper puts in front of a failure message when the app can offer the setting that fixes it. The app
+/// strips the code before showing the message; everything after it is what the user reads.
+public enum HelperFailureCode {
+    /// macOS blocked a write to a drive until Restock has Full Disk Access.
+    public static let fullDiskAccess = "full-disk-access: "
+}
+
 public enum HelperIdentity {
     public static let machServiceName = "io.github.atiannicelli.restock.helper"
     public static let helperIdentifier = "io.github.atiannicelli.restock.helper"
