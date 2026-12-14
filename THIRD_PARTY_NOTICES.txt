@@ -3680,7 +3680,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 ================================================================================
-@fontsource/noto-sans 5.3.0 (OFL-1.1)
+@fontsource/noto-sans 5.3.1 (OFL-1.1)
 https://github.com/fontsource/font-files
 --------------------------------------------------------------------------------
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) NotoSans-Italic[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
@@ -4066,7 +4066,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ================================================================================
-@maplibre/maplibre-gl-style-spec 27.1.0 (ISC)
+@maplibre/maplibre-gl-style-spec 27.2.0 (ISC)
 https://github.com/maplibre/maplibre-style-spec
 --------------------------------------------------------------------------------
 Copyright (c) 2020, MapLibre contributors
@@ -5327,7 +5327,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-marked 18.4.0 (MIT)
+marked 18.4.1 (MIT)
 https://github.com/markedjs/marked
 --------------------------------------------------------------------------------
 # License information
