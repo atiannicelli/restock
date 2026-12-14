@@ -166,6 +166,11 @@ Stealth mode can stay on. Restock only answers HTTP on its gateway port.
 - **Add the drive** in Restock (onboarding, or **Storage > Add drive**). Restock creates a `Restock/` folder owned by
   its service account and turns on ownership for the volume (`diskutil enableOwnership`). It also excludes its staging
   folder from Spotlight and Time Machine.
+- **Full Disk Access** is needed. macOS blocks Restock's background service from writing to removable drives until
+  Restock has it, and **Use for Restock** then fails with `Operation not permitted`. Add Restock in
+  **System Settings > Privacy & Security > Full Disk Access**, then try again. The app's error message has a button
+  that opens that pane, and you can grant it before adding a drive. An ad-hoc signed local build may need to be added
+  again after each update.
 - **Models** go on the internal SSD by default. All models must be on one drive.
 - **Moving a drive** to another Restock Mac: plug it in and choose **Adopt** in the Storage view. Its contents join the
   stock list without downloading again.
@@ -303,6 +308,7 @@ shut the Mac down, restore power, and check that the portal comes back on its ow
 | After a power cut, the Mac sits at a login or password screen and the portal is down | FileVault is on | Turn FileVault off (step 1) |
 | The Mac stays off after a power cut | `autorestart` is off, the UPS didn't restore power, or it's a laptop | Step 2, and check the UPS's own "restart on power return" setting |
 | Items on an external drive are *offline* after a restart | The drive didn't mount before login | Step 4, and check *Allow accessories to connect* if your Mac has it |
+| **Use for Restock** on a drive fails with `Operation not permitted` | macOS blocks Restock's background service from removable drives until Restock has Full Disk Access | Turn Restock on in **System Settings › Privacy & Security › Full Disk Access**, then try again |
 | Phones can't open `restock.local` | The device doesn't resolve `.local` names | Use the IP address or QR code from the Sharing page |
 | Nobody on the LAN can connect, but the portal works on the Mac | Sharing is off, or the firewall is blocking `restockd` | Turn sharing on, and check step 7 |
 | Sharing doesn't turn on by itself at home | The network isn't marked as home, **Share on the network** is **Off**, or you switched sharing off by hand | Mark the network with **This is my home network**, check the setting, or switch sharing on. With **Always on home networks**, switching sharing off by hand keeps it off until you switch it on again or the Mac joins another network |

@@ -47,7 +47,7 @@ public final class HelperService: NSObject, RestockHelperProtocol, @unchecked Se
             Self.logger.notice("\(name, privacy: .public): done")
             return nil
         } catch {
-            let message = error.localizedDescription
+            let message = (error as? HelperError)?.wireMessage ?? error.localizedDescription
             Self.logger.error("\(name, privacy: .public): \(message, privacy: .public)")
             return message
         }
