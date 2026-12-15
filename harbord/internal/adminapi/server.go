@@ -61,8 +61,8 @@ type Deps struct {
 	StockIDs func(itemID string) []string
 	// RetiredItem returns the last catalog definition of a stocked item that left the catalog.
 	RetiredItem func(itemID string) (*catalog.Item, bool)
-	// ImportVolume imports the entries in an adopted volume's manifest.
-	ImportVolume func(ctx context.Context, volumeID string, m *volumes.Manifest) (imported, verifyJobs any, err error)
+	// ImportVolume imports the entries in an adopted volume's inventory.
+	ImportVolume func(ctx context.Context, volumeID string, m *volumes.Inventory) (imported, verifyJobs any, err error)
 	// Resolve measures an item's sizes.
 	Resolve func(ctx context.Context, it *catalog.Item, variant string, params map[string]any) (*model.SizeResolution, error)
 	// LogFiles returns a log source's files, the current file first and rotated files after.

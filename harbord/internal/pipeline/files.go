@@ -78,8 +78,8 @@ func skipFile(name string) bool {
 
 // sealDir lists the regular files under dir with their sizes and SHA-256 digests. known holds digests already
 // verified against the publisher, by slash-separated name; other files are hashed.
-func sealDir(ctx context.Context, dir string, known map[string]string, progress core.Progress) ([]volumes.ManifestFile, error) {
-	var files []volumes.ManifestFile
+func sealDir(ctx context.Context, dir string, known map[string]string, progress core.Progress) ([]volumes.InventoryFile, error) {
+	var files []volumes.InventoryFile
 	var total int64
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -94,7 +94,7 @@ func sealDir(ctx context.Context, dir string, known map[string]string, progress 
 		}
 		rel, _ := filepath.Rel(dir, path)
 		rel = filepath.ToSlash(rel)
-		files = append(files, volumes.ManifestFile{Name: rel, Bytes: info.Size(), SHA256: known[rel]})
+		files = append(files, volumes.InventoryFile{Name: rel, Bytes: info.Size(), SHA256: known[rel]})
 		total += info.Size()
 		return nil
 	})
@@ -155,7 +155,7 @@ func hashFile(ctx context.Context, path string, read func(n int64)) (string, err
 }
 
 // filesHash identifies a version's content from its files' names and digests.
-func filesHash(files []volumes.ManifestFile) string {
+func filesHash(files []volumes.InventoryFile) string {
 	h := sha256.New()
 	for _, f := range files {
 		fmt.Fprintf(h, "%s\x00%d\x00%s\n", f.Name, f.Bytes, f.SHA256)

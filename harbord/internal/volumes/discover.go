@@ -24,7 +24,7 @@ type Info struct {
 	ReadOnly   bool
 	Capacity   int64
 	Free       int64
-	// Adopted is true when Root exists with a manifest.
+	// Adopted is true when Root exists with a inventory.
 	Adopted bool
 	// Solid is true for SSDs (fast); false for spinning disks or unknown.
 	Solid bool
@@ -64,7 +64,7 @@ func (d *DevDiscoverer) Discover(ctx context.Context) ([]Info, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}
-		m, err := EnsureManifest(dir, "")
+		m, err := EnsureInventory(dir, "")
 		if err != nil {
 			return nil, err
 		}

@@ -490,7 +490,7 @@ func (p *Pipeline) runRestock(h *handle) error {
 			n.Path = versionPath(root, it, e.ID, v.ID, prev.Path)
 		}
 		n.Bytes = &total
-		n.Manifest = manifestEntry(e.ID, it, n, cur.Files, p.now())
+		n.Inventory = inventoryEntry(e.ID, it, n, cur.Files, p.now())
 		return n
 	}
 	staged := ""
@@ -776,12 +776,12 @@ func stringMeta(m map[string]any) map[string]string {
 	return out
 }
 
-func manifestEntry(stockID string, it *catalog.Item, n served, files []volumes.ManifestFile, now time.Time) *volumes.ManifestEntry {
+func inventoryEntry(stockID string, it *catalog.Item, n served, files []volumes.InventoryFile, now time.Time) *volumes.InventoryEntry {
 	if files == nil {
-		files = []volumes.ManifestFile{}
+		files = []volumes.InventoryFile{}
 	}
-	m := &volumes.ManifestEntry{StockID: stockID, ItemID: it.ID, Variant: n.Variant, Params: n.Params, Path: n.Path, Files: files,
-		Licence: volumes.ManifestLicence{SPDX: it.Licence.SPDX, Name: it.Licence.Name, URL: it.Licence.URL}, ActivatedAt: now}
+	m := &volumes.InventoryEntry{StockID: stockID, ItemID: it.ID, Variant: n.Variant, Params: n.Params, Path: n.Path, Files: files,
+		Licence: volumes.InventoryLicence{SPDX: it.Licence.SPDX, Name: it.Licence.Name, URL: it.Licence.URL}, ActivatedAt: now}
 	if n.Version != nil {
 		m.Version = *n.Version
 	}

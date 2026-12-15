@@ -23,16 +23,16 @@ func (p *Pipeline) setResult(h *handle, msg string) {
 	p.mu.Unlock()
 }
 
-// recordedFiles returns the active version's files as recorded in the volume manifest, or by name only.
-func (p *Pipeline) recordedFiles(root string, e *model.StockEntry) []volumes.ManifestFile {
-	if m, err := volumes.ReadManifest(root); err == nil {
+// recordedFiles returns the active version's files as recorded in the volume inventory, or by name only.
+func (p *Pipeline) recordedFiles(root string, e *model.StockEntry) []volumes.InventoryFile {
+	if m, err := volumes.ReadInventory(root); err == nil {
 		if me, ok := m.Entries[e.ID]; ok && me.Path == e.Internal.Path && len(me.Files) > 0 {
 			return me.Files
 		}
 	}
-	out := make([]volumes.ManifestFile, 0, len(e.Internal.Files))
+	out := make([]volumes.InventoryFile, 0, len(e.Internal.Files))
 	for _, f := range e.Internal.Files {
-		out = append(out, volumes.ManifestFile{Name: f, Bytes: -1})
+		out = append(out, volumes.InventoryFile{Name: f, Bytes: -1})
 	}
 	return out
 }
@@ -173,7 +173,7 @@ func (p *Pipeline) runMove(h *handle) error {
 		return err
 	}
 	err = p.phase(h, model.PhaseVerify, gateLocal, func() error {
-		recorded := map[string]volumes.ManifestFile{}
+		recorded := map[string]volumes.InventoryFile{}
 		for _, f := range p.recordedFiles(srcRoot, e) {
 			recorded[f.Name] = f
 		}
@@ -207,13 +207,13 @@ func (p *Pipeline) runMove(h *handle) error {
 		n := prev
 		n.VolumeID = st.VolumeID
 		n.Path = versionPath(dstRoot, it, e.ID, deref(prev.Version), "")
-		if prev.Manifest != nil {
-			m := *prev.Manifest
+		if prev.Inventory != nil {
+			m := *prev.Inventory
 			m.Path = n.Path
 			m.Files = files
-			n.Manifest = &m
+			n.Inventory = &m
 		} else {
-			n.Manifest = manifestEntry(e.ID, it, n, files, p.now())
+			n.Inventory = inventoryEntry(e.ID, it, n, files, p.now())
 		}
 		return n
 	}
@@ -276,7 +276,7 @@ func (p *Pipeline) runRemove(h *handle) error {
 					return err
 				}
 			}
-			if err := volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
+			if err := volumes.UpdateInventory(root, func(m *volumes.Inventory) error {
 				delete(m.Entries, e.ID)
 				return nil
 			}); err != nil {

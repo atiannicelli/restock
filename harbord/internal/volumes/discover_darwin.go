@@ -75,7 +75,7 @@ func (s *SystemDiscoverer) Discover(ctx context.Context) ([]Info, error) {
 		if mnt == "/System/Volumes/Data" {
 			info.MountPoint = "/"
 		}
-		if m, err := ReadManifest(root); err == nil {
+		if m, err := ReadInventory(root); err == nil {
 			info.Adopted = true
 			if m.VolumeID != "" {
 				info.ID = m.VolumeID

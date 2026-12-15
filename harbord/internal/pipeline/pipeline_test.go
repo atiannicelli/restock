@@ -490,9 +490,9 @@ func (h *harness) stocked(itemID string) string {
 	return id
 }
 
-func (h *harness) manifest(root string) *volumes.Manifest {
+func (h *harness) inventory(root string) *volumes.Inventory {
 	h.t.Helper()
-	m, err := volumes.ReadManifest(root)
+	m, err := volumes.ReadInventory(root)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -573,10 +573,10 @@ func TestStockThenRestock(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, "staging", j.ID), false)
 	assertExists(t, filepath.Join(h.root, "staging", j.ID+".work"), false)
-	me, ok := h.manifest(h.root).Entries[id]
+	me, ok := h.inventory(h.root).Entries[id]
 	if !ok || me.Version != "2026-01" || me.Path != wantPath || len(me.Files) != 1 || len(me.Files[0].SHA256) != 64 ||
 		me.Licence.SPDX != "CC-BY-SA-4.0" {
-		t.Errorf("manifest entry: %+v", me)
+		t.Errorf("inventory entry: %+v", me)
 	}
 	if v, dir := h.svc.get(id); v != "2026-01" || dir != filepath.Join(h.root, wantPath) {
 		t.Errorf("service serves %q from %q", v, dir)
@@ -601,8 +601,8 @@ func TestStockThenRestock(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, newPath, "data.bin"), true)
 	assertExists(t, filepath.Join(h.root, wantPath), false)
-	if me := h.manifest(h.root).Entries[id]; me.Version != "2026-02" || me.Path != newPath {
-		t.Errorf("manifest after restock: %+v", me)
+	if me := h.inventory(h.root).Entries[id]; me.Version != "2026-02" || me.Path != newPath {
+		t.Errorf("inventory after restock: %+v", me)
 	}
 	if v, _ := h.svc.get(id); v != "2026-02" {
 		t.Errorf("service serves %q", v)
@@ -750,8 +750,8 @@ func TestHealthFailureRollsBack(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, old.Internal.Path, "data.bin"), true)
 	assertExists(t, filepath.Join(h.root, "zim", id, "v2"), false)
-	if me := h.manifest(h.root).Entries[id]; me.Version != "v1" || me.Path != old.Internal.Path {
-		t.Errorf("manifest not rolled back: %+v", me)
+	if me := h.inventory(h.root).Entries[id]; me.Version != "v1" || me.Path != old.Internal.Path {
+		t.Errorf("inventory not rolled back: %+v", me)
 	}
 	h.svc.mu.Lock()
 	acts := strings.Join(h.svc.activations, ",")
@@ -813,8 +813,8 @@ func TestFirstStockHealthFailureDeactivates(t *testing.T) {
 	if e.Version != nil || e.State != model.StockFailed || e.Internal.Path != "" || e.Served {
 		t.Fatalf("entry: %+v", e)
 	}
-	if _, ok := h.manifest(h.root).Entries[id]; ok {
-		t.Error("manifest still lists the failed first stock")
+	if _, ok := h.inventory(h.root).Entries[id]; ok {
+		t.Error("inventory still lists the failed first stock")
 	}
 	assertExists(t, filepath.Join(h.root, "zim", id, "v1"), false)
 	if v, _ := h.svc.get(id); v != "" {
@@ -1070,8 +1070,8 @@ func TestExternalStore(t *testing.T) {
 	if deref(e.Version) != "sha-1" || e.Internal.Path != "" || e.Bytes == nil || *e.Bytes != 4e9 {
 		t.Fatalf("entry: %+v %+v", e, e.Internal)
 	}
-	if me := h.manifest(h.root).Entries[id]; me.Path != "models" || me.Version != "sha-1" {
-		t.Errorf("manifest: %+v", me)
+	if me := h.inventory(h.root).Entries[id]; me.Path != "models" || me.Version != "sha-1" {
+		t.Errorf("inventory: %+v", me)
 	}
 	if v, dir := h.llm.get(id); v != "sha-1" || dir != "" {
 		t.Errorf("ollama serves %q from %q", v, dir)
@@ -1312,11 +1312,11 @@ func TestApplyPlanAddMoveRemove(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, oldPath), false)
 	assertExists(t, filepath.Join(h.root, "zim", id), false)
-	if _, ok := h.manifest(h.root).Entries[id]; ok {
-		t.Error("old volume's manifest still lists the entry")
+	if _, ok := h.inventory(h.root).Entries[id]; ok {
+		t.Error("old volume's inventory still lists the entry")
 	}
-	if me := h.manifest(h.root2).Entries[id]; me.Path != e.Internal.Path || len(me.Files) != 1 || len(me.Files[0].SHA256) != 64 {
-		t.Errorf("new manifest: %+v", me)
+	if me := h.inventory(h.root2).Entries[id]; me.Path != e.Internal.Path || len(me.Files) != 1 || len(me.Files[0].SHA256) != 64 {
+		t.Errorf("new inventory: %+v", me)
 	}
 	if _, dir := h.svc.get(id); dir != filepath.Join(h.root2, e.Internal.Path) {
 		t.Errorf("served from %s", dir)
@@ -1334,8 +1334,8 @@ func TestApplyPlanAddMoveRemove(t *testing.T) {
 		t.Errorf("entry still stored: %v", err)
 	}
 	assertExists(t, filepath.Join(h.root2, "zim", id), false)
-	if _, ok := h.manifest(h.root2).Entries[id]; ok {
-		t.Error("manifest still lists the removed entry")
+	if _, ok := h.inventory(h.root2).Entries[id]; ok {
+		t.Error("inventory still lists the removed entry")
 	}
 	if v, _ := h.svc.get(id); v != "" {
 		t.Errorf("still served: %q", v)
@@ -1467,7 +1467,7 @@ func TestReconcileFollowsVolumes(t *testing.T) {
 	}
 }
 
-func TestImportManifest(t *testing.T) {
+func TestImportInventory(t *testing.T) {
 	h := newHarness(t)
 	old := item("oldwiki", "fake", "kiwix", "zim", 1000)
 	h.cfg.RetiredItem = func(id string) (*catalog.Item, bool) {
@@ -1481,7 +1481,7 @@ func TestImportManifest(t *testing.T) {
 	contract := apitest.Admin(t)
 	existing := h.addEntry("wiki", "vol1")
 
-	write := func(stockID, itemID string) volumes.ManifestEntry {
+	write := func(stockID, itemID string) volumes.InventoryEntry {
 		rel := filepath.Join("zim", stockID, "2026-01")
 		data := []byte("adopted " + itemID)
 		if err := os.MkdirAll(filepath.Join(h.root2, rel), 0o755); err != nil {
@@ -1491,16 +1491,16 @@ func TestImportManifest(t *testing.T) {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(data)
-		return volumes.ManifestEntry{StockID: stockID, ItemID: itemID, Variant: "std", Version: "2026-01", Path: rel,
-			Bytes: int64(len(data)), Files: []volumes.ManifestFile{{Name: "data.zim", Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}}}
+		return volumes.InventoryEntry{StockID: stockID, ItemID: itemID, Variant: "std", Version: "2026-01", Path: rel,
+			Bytes: int64(len(data)), Files: []volumes.InventoryFile{{Name: "data.zim", Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}}}
 	}
 	newID, retiredID, unknownID := ids.New(ids.Stock), ids.New(ids.Stock), ids.New(ids.Stock)
-	m := &volumes.Manifest{SchemaVersion: 1, VolumeID: "vol2", Entries: map[string]volumes.ManifestEntry{
+	m := &volumes.Inventory{SchemaVersion: 1, VolumeID: "vol2", Entries: map[string]volumes.InventoryEntry{
 		newID: write(newID, "wiki"), retiredID: write(retiredID, "oldwiki"), unknownID: write(unknownID, "nope"),
 		existing: write(existing, "wiki"),
 	}}
 
-	entries, jobs, err := h.p.ImportManifest(h.ctx, "vol2", m)
+	entries, jobs, err := h.p.ImportInventory(h.ctx, "vol2", m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1542,7 +1542,7 @@ func TestImportManifest(t *testing.T) {
 	}
 
 	// Adopting again changes nothing, and returns empty lists rather than nil.
-	entries, jobs, err = h.p.ImportManifest(h.ctx, "vol2", m)
+	entries, jobs, err = h.p.ImportInventory(h.ctx, "vol2", m)
 	if err != nil || entries == nil || jobs == nil || len(entries)+len(jobs) != 0 {
 		t.Errorf("second adopt: %v %v %v", entries, jobs, err)
 	}

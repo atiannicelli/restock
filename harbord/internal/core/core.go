@@ -56,7 +56,7 @@ type Checksum struct {
 
 // Version is what Check found: the newest version at the source and how to get it.
 type Version struct {
-	// ID identifies the version: an OPDS date and flavour, an ETag, a release tag, a manifest digest, an Overture
+	// ID identifies the version: an OPDS date and flavour, an ETag, a release tag, a inventory digest, an Overture
 	// release. Two checks returning the same ID mean nothing changed.
 	ID    string       `json:"id"`
 	Files []RemoteFile `json:"files"`

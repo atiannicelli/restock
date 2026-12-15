@@ -92,7 +92,7 @@ func (m *Manager) save(ctx context.Context, r *Record) {
 	}
 }
 
-// Refresh rediscovers volumes. Volumes that already hold a manifest are adopted automatically; the first adopted
+// Refresh rediscovers volumes. Volumes that already hold a inventory are adopted automatically; the first adopted
 // internal volume becomes primary and holds models when no volume does.
 func (m *Manager) Refresh(ctx context.Context) error {
 	infos, err := m.disc.Discover(ctx)
@@ -431,8 +431,8 @@ func (m *Manager) SetReserveOverride(ctx context.Context, id string, bytes *int6
 	return m.update(ctx, id, func(r *Record) error { r.ReserveOverride = bytes; return nil })
 }
 
-// Adopt starts using a prepared volume and returns its manifest, so the caller can import its entries.
-func (m *Manager) Adopt(ctx context.Context, id string, primary bool) (*Manifest, model.Volume, error) {
+// Adopt starts using a prepared volume and returns its inventory, so the caller can import its entries.
+func (m *Manager) Adopt(ctx context.Context, id string, primary bool) (*Inventory, model.Volume, error) {
 	root, ok := m.Root(id)
 	if !ok {
 		if _, known := m.Get(id); !known {
@@ -443,7 +443,7 @@ func (m *Manager) Adopt(ctx context.Context, id string, primary bool) (*Manifest
 	if !prepared(root) {
 		return nil, model.Volume{}, problem.Conflict("volume_not_prepared", "harbor-helper has not prepared the volume yet.")
 	}
-	man, err := EnsureManifest(root, id)
+	man, err := EnsureInventory(root, id)
 	if err != nil {
 		return nil, model.Volume{}, err
 	}

@@ -67,15 +67,15 @@ func TestManager(t *testing.T) {
 	}
 }
 
-func TestUpdateManifest(t *testing.T) {
+func TestUpdateInventory(t *testing.T) {
 	root := t.TempDir()
-	if err := UpdateManifest(root, func(m *Manifest) error {
-		m.Entries["s1"] = ManifestEntry{StockID: "s1", Bytes: 3}
+	if err := UpdateInventory(root, func(m *Inventory) error {
+		m.Entries["s1"] = InventoryEntry{StockID: "s1", Bytes: 3}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m, err := ReadManifest(root)
+	m, err := ReadInventory(root)
 	if err != nil || m.Entries["s1"].Bytes != 3 || m.VolumeID == "" {
 		t.Fatalf("%v %+v", err, m)
 	}

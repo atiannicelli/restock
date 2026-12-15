@@ -40,12 +40,12 @@ type jobState struct {
 	// Version is what check found; persisted so a resumed job doesn't check again.
 	Version *core.Version `json:"version,omitempty"`
 	// NeedBytes is the space preflight reserved on the volume (download plus work space and the stored copy).
-	NeedBytes   int64                  `json:"need_bytes,omitempty"`
-	Downloaded  int64                  `json:"downloaded,omitempty"`
-	ContentHash string                 `json:"content_hash,omitempty"`
-	Files       []volumes.ManifestFile `json:"files,omitempty"`
-	Built       bool                   `json:"built,omitempty"`
-	Changed     bool                   `json:"changed,omitempty"`
+	NeedBytes   int64                   `json:"need_bytes,omitempty"`
+	Downloaded  int64                   `json:"downloaded,omitempty"`
+	ContentHash string                  `json:"content_hash,omitempty"`
+	Files       []volumes.InventoryFile `json:"files,omitempty"`
+	Built       bool                    `json:"built,omitempty"`
+	Changed     bool                    `json:"changed,omitempty"`
 	// NoSpace marks a job skipped because the volume couldn't hold the new version.
 	NoSpace bool `json:"no_space,omitempty"`
 	// Swap is the activation record, written before anything moves so a crash or a failed health check can be
@@ -55,18 +55,18 @@ type jobState struct {
 
 // served is everything activation changes on an entry, before or after the swap.
 type served struct {
-	VolumeID       string                 `json:"volume_id"`
-	Path           string                 `json:"path,omitempty"`
-	Files          []string               `json:"files,omitempty"`
-	Meta           map[string]string      `json:"meta,omitempty"`
-	Version        *string                `json:"version"`
-	Bytes          *int64                 `json:"bytes"`
-	CatalogVersion string                 `json:"catalog_version,omitempty"`
-	ContentHash    string                 `json:"content_hash,omitempty"`
-	Variant        string                 `json:"variant"`
-	Params         model.Params           `json:"params,omitempty"`
-	Title          string                 `json:"title"`
-	Manifest       *volumes.ManifestEntry `json:"manifest,omitempty"`
+	VolumeID       string                  `json:"volume_id"`
+	Path           string                  `json:"path,omitempty"`
+	Files          []string                `json:"files,omitempty"`
+	Meta           map[string]string       `json:"meta,omitempty"`
+	Version        *string                 `json:"version"`
+	Bytes          *int64                  `json:"bytes"`
+	CatalogVersion string                  `json:"catalog_version,omitempty"`
+	ContentHash    string                  `json:"content_hash,omitempty"`
+	Variant        string                  `json:"variant"`
+	Params         model.Params            `json:"params,omitempty"`
+	Title          string                  `json:"title"`
+	Inventory      *volumes.InventoryEntry `json:"inventory,omitempty"`
 }
 
 type swap struct {
@@ -94,7 +94,7 @@ func cloneJob(j model.Job) model.Job {
 func cloneDoc(d jobDoc) jobDoc {
 	d.Job = cloneJob(d.Job)
 	if d.Internal.Files != nil {
-		d.Internal.Files = append([]volumes.ManifestFile(nil), d.Internal.Files...)
+		d.Internal.Files = append([]volumes.InventoryFile(nil), d.Internal.Files...)
 	}
 	if d.Internal.Swap != nil {
 		s := *d.Internal.Swap

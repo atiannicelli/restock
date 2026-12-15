@@ -25,7 +25,7 @@ export const ALLOWED = new Map([
 
 export const SKIPPED = new Map([['third-party-notices.txt', 'licence texts of the bundled software, read by people']]);
 
-const TEXT = new Set(['.html', '.htm', '.js', '.mjs', '.cjs', '.css', '.json', '.svg', '.webmanifest', '.txt', '.xml', '.map']);
+const TEXT = new Set(['.html', '.htm', '.js', '.mjs', '.cjs', '.css', '.json', '.svg', '.webinventory', '.txt', '.xml', '.map']);
 
 // Absolute URLs with a host, and protocol-relative URLs in a quoted string, attribute or CSS url().
 const ABSOLUTE = /\b(?:https?|wss?|ftp):\/\/[^\s"'`<>()\\,;{}]+/gi;

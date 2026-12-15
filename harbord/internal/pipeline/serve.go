@@ -180,11 +180,11 @@ func (p *Pipeline) setServing(ctx context.Context, id string, fn func(*model.Sto
 	}
 }
 
-// ImportManifest adopts the entries of a volume's stockpile.json: each manifest entry whose stock id isn't known yet
+// ImportInventory adopts the entries of a volume's stockpile.json: each inventory entry whose stock id isn't known yet
 // and whose item is in the catalog (or retired from it) becomes a ready stock entry, and a verify job is queued for it.
 // Entries already in the store and items the catalog doesn't know are skipped. The new entries are served at once
 // (see Reconcile); a failed verification raises an alert like any other.
-func (p *Pipeline) ImportManifest(ctx context.Context, volumeID string, m *volumes.Manifest) ([]model.StockEntry, []model.Job, error) {
+func (p *Pipeline) ImportInventory(ctx context.Context, volumeID string, m *volumes.Inventory) ([]model.StockEntry, []model.Job, error) {
 	entries, jobs := []model.StockEntry{}, []model.Job{}
 	if m == nil {
 		return entries, jobs, nil
@@ -207,7 +207,7 @@ func (p *Pipeline) ImportManifest(ctx context.Context, volumeID string, m *volum
 			continue
 		}
 		if me.Version == "" {
-			p.cfg.Log.Warn("pipeline: adopt: manifest entry has no version", "volume", volumeID, "stock", me.StockID)
+			p.cfg.Log.Warn("pipeline: adopt: inventory entry has no version", "volume", volumeID, "stock", me.StockID)
 			continue
 		}
 		e := p.adoptedEntry(volumeID, me, it, retired, now)
@@ -237,8 +237,8 @@ func (p *Pipeline) ImportManifest(ctx context.Context, volumeID string, m *volum
 	return entries, jobs, nil
 }
 
-// adoptedEntry builds the ready entry for a manifest entry.
-func (p *Pipeline) adoptedEntry(volumeID string, me volumes.ManifestEntry, it *catalog.Item, retired bool, now time.Time) *model.StockEntry {
+// adoptedEntry builds the ready entry for a inventory entry.
+func (p *Pipeline) adoptedEntry(volumeID string, me volumes.InventoryEntry, it *catalog.Item, retired bool, now time.Time) *model.StockEntry {
 	params := model.Params{}
 	for k, v := range me.Params {
 		params[k] = v
@@ -252,7 +252,7 @@ func (p *Pipeline) adoptedEntry(volumeID string, me volumes.ManifestEntry, it *c
 	}
 	e.Internal.Path = me.Path
 	if p.external(it) {
-		// External stores keep their own files; the manifest's path is only a label.
+		// External stores keep their own files; the inventory's path is only a label.
 		e.Internal.Path = ""
 	}
 	e.Internal.Files = make([]string, 0, len(me.Files))

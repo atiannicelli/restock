@@ -13,15 +13,15 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
 )
 
-// servedOf captures what an entry serves now, with its manifest entry when its volume is mounted.
+// servedOf captures what an entry serves now, with its inventory entry when its volume is mounted.
 func (p *Pipeline) servedOf(e *model.StockEntry) served {
 	s := served{VolumeID: e.VolumeID, Path: e.Internal.Path, Files: append([]string(nil), e.Internal.Files...),
 		Meta: copyMeta(e.Internal.Meta), Version: e.Version, Bytes: e.Bytes, CatalogVersion: e.Internal.CatalogVersion,
 		ContentHash: e.Internal.ContentHash, Variant: e.Variant, Params: e.Params, Title: e.Title}
 	if root, ok := p.cfg.Volumes.Root(e.VolumeID); ok && e.Version != nil {
-		if m, err := volumes.ReadManifest(root); err == nil {
+		if m, err := volumes.ReadInventory(root); err == nil {
 			if me, ok := m.Entries[e.ID]; ok {
-				s.Manifest = &me
+				s.Inventory = &me
 			}
 		}
 	}
@@ -143,7 +143,7 @@ func (p *Pipeline) swapIn(h *handle, it *catalog.Item, a core.Adapter, env *core
 	})
 }
 
-// activate moves the new version into place, records it on the entry and the volume manifest, then has the service
+// activate moves the new version into place, records it on the entry and the volume inventory, then has the service
 // serve it. Every step is idempotent so a resumed job can repeat it.
 func (p *Pipeline) activate(ctx context.Context, h *handle, it *catalog.Item, svc core.Service, sw *swap) error {
 	root, ok := p.cfg.Volumes.Root(sw.Next.VolumeID)
@@ -163,9 +163,9 @@ func (p *Pipeline) activate(ctx context.Context, h *handle, it *catalog.Item, sv
 	if err != nil {
 		return err
 	}
-	if sw.Next.Manifest != nil {
-		if err := volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
-			m.Entries[h.doc.StockID] = *sw.Next.Manifest
+	if sw.Next.Inventory != nil {
+		if err := volumes.UpdateInventory(root, func(m *volumes.Inventory) error {
+			m.Entries[h.doc.StockID] = *sw.Next.Inventory
 			return nil
 		}); err != nil {
 			return err
@@ -191,7 +191,7 @@ func deref(s *string) string {
 	return *s
 }
 
-// rollback puts the previous version back: the entry, the service, the manifest, then deletes the new files.
+// rollback puts the previous version back: the entry, the service, the inventory, then deletes the new files.
 func (p *Pipeline) rollback(ctx context.Context, h *handle, it *catalog.Item, a core.Adapter, env *core.Env, req core.Request, svc core.Service, sw *swap) {
 	p.logf(h.doc.ID, "warn", "Rolling back to the previous version.")
 	id := h.doc.StockID
@@ -229,16 +229,16 @@ func (p *Pipeline) rollback(ctx context.Context, h *handle, it *catalog.Item, a 
 		}
 	}
 	if root, ok := p.cfg.Volumes.Root(sw.Next.VolumeID); ok {
-		err := volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
-			if sw.Prev.VolumeID == sw.Next.VolumeID && sw.Prev.Manifest != nil {
-				m.Entries[id] = *sw.Prev.Manifest
+		err := volumes.UpdateInventory(root, func(m *volumes.Inventory) error {
+			if sw.Prev.VolumeID == sw.Next.VolumeID && sw.Prev.Inventory != nil {
+				m.Entries[id] = *sw.Prev.Inventory
 			} else {
 				delete(m.Entries, id)
 			}
 			return nil
 		})
 		if err != nil {
-			p.logf(h.doc.ID, "error", "Rollback: manifest: %v", err)
+			p.logf(h.doc.ID, "error", "Rollback: inventory: %v", err)
 		}
 		if sw.Next.Path != "" && !sameLocation(sw.Prev, sw.Next) {
 			if err := os.RemoveAll(filepath.Join(root, sw.Next.Path)); err != nil {
@@ -274,7 +274,7 @@ func (p *Pipeline) retire(ctx context.Context, h *handle, it *catalog.Item, a co
 				p.logf(h.doc.ID, "info", "Deleted the previous version.")
 			}
 			if sw.Prev.VolumeID != sw.Next.VolumeID {
-				_ = volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
+				_ = volumes.UpdateInventory(root, func(m *volumes.Inventory) error {
 					delete(m.Entries, id)
 					return nil
 				})

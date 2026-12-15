@@ -290,8 +290,8 @@ func (d *Daemon) stockDeps(deps *adminapi.Deps) {
 	deps.AI = d.ask
 	deps.StockIDs = d.stockIDs
 	deps.RetiredItem = d.retiredItem
-	deps.ImportVolume = func(ctx context.Context, id string, m *volumes.Manifest) (any, any, error) {
-		entries, jobs, err := d.pipe.ImportManifest(ctx, id, m)
+	deps.ImportVolume = func(ctx context.Context, id string, m *volumes.Inventory) (any, any, error) {
+		entries, jobs, err := d.pipe.ImportInventory(ctx, id, m)
 		return entries, jobs, err
 	}
 	deps.Resolve = func(ctx context.Context, it *catalog.Item, variant string, params map[string]any) (*model.SizeResolution, error) {

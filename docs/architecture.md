@@ -273,7 +273,7 @@ runtime's package, guest kernel and the saved images of all four containers are 
 machine-learning models as their own entry, so Immich can be recreated with no internet.
 
 - Every stock entry has its own folder, and each version its own subfolder. Activating a version is a rename inside
-  one volume, which is atomic, followed by a manifest update.
+  one volume, which is atomic, followed by an inventory update.
 - `staging/` is on the same volume as the entry, so the rename never copies data. Staging is cleared of anything not
   owned by a running job at startup.
 - Runtimes are stocked like content, so a Mac can be rebuilt with no internet from a stockpile drive.

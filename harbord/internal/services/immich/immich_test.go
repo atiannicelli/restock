@@ -360,10 +360,10 @@ func imagesTar(t *testing.T, path, version string, names ...string) {
 			"ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0", "docker.io/valkey/valkey:9"}
 	}
 	var idx struct {
-		Manifests []map[string]any `json:"manifests"`
+		Inventorys []map[string]any `json:"inventorys"`
 	}
 	for _, n := range names {
-		idx.Manifests = append(idx.Manifests, map[string]any{"mediaType": "application/vnd.oci.image.index.v1+json",
+		idx.Inventorys = append(idx.Inventorys, map[string]any{"mediaType": "application/vnd.oci.image.index.v1+json",
 			"annotations": map[string]string{"org.opencontainers.image.ref.name": n}})
 	}
 	b, _ := json.Marshal(idx)
