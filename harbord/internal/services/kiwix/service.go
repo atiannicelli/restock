@@ -133,7 +133,7 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 		if err != nil {
 			return err
 		}
-		rt := &runtimeEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: bin, version: deref(sv.Entry.Version)}
+		rt := &runtimeEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: s.signedCopy(bin), version: deref(sv.Entry.Version)}
 		s.mu.Lock()
 		s.runtime = rt
 		s.mu.Unlock()
