@@ -96,6 +96,8 @@ These refine the tables above. Where they differ, this section wins.
   `store_id`, `supply_id`, `dock_id`, `stow_plan_id`, `loadout_id`, `manifest_version`, `last_resupplied_at`,
   job kinds `stow` and `resupply`, entry state `stowing`, phase `stow_plan`, events `stores.updated`, `stow_plan.stale`
   and `seaworthy.updated`.
+- **The manifest routes** are `/manifest`, `/manifest/sync`, `/manifest/categories`, `/manifest/supplies`,
+  `/manifest/loadouts` and `/manifest/custom-cargo` (they were `/catalog/…`, `/catalog/items` and `/catalog/custom-items`).
 - **`restock_used_bytes` became `stores_used_bytes`**, not `resupply_used_bytes`: it is the space the stores use on a
   dock, which has nothing to do with resupplying.
 - **Stored ids and content paths are unchanged.** `stk_` ids, `pln_`, `job_`, `alr_`, `doc_` and `rdy_` prefixes and

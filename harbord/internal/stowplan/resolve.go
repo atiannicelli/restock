@@ -153,7 +153,7 @@ func (p *StowPlanner) failed(it *manifest.Supply, variant string, err error) *si
 	return fallback(it, variant, err)
 }
 
-// Resolve measures one item's latest version without changing anything (POST /catalog/items/{id}/resolve).
+// Resolve measures one item's latest version without changing anything (POST /manifest/supplies/{id}/resolve).
 func (p *StowPlanner) Resolve(ctx context.Context, supplyID, variant string, params model.Params) (*model.SizeResolution, error) {
 	snap := p.cfg.Manifest()
 	it, ok := snap.Supply(supplyID)
