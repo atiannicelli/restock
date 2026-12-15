@@ -29,3 +29,10 @@ else
     echo "build-harbord: $portal_dist/index.html not found; using harbord's embedded placeholder" >&2
 fi
 make -C "$harbord_dir" build VERSION="${VERSION:-0.1.0}" CATALOG_PUBKEY="$pub"
+
+# A -X flag for a variable that no longer exists is ignored without a word, which would ship a harbord that trusts no
+# catalog key. Ask the binary which key it will use. (grep is no good here: Go records the -ldflags text in the binary.)
+if [[ -n "$pub" && "$("$harbord_dir/bin/harbord" version --manifest-key)" != "$pub" ]]; then
+    echo "build-harbord: $harbord_dir/bin/harbord does not carry the public key; check the -X flag in harbord/Makefile" >&2
+    exit 1
+fi

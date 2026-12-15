@@ -111,10 +111,10 @@ func Parse(args []string) (*Config, error) {
 	fs.StringVar(&c.ContainerPath, "container", "/usr/local/bin/container", "Apple's container CLI")
 	fs.StringVar(&c.ManifestURL, "manifest-url", "", "manifest base URL (default "+DefaultManifestURL+")")
 	fs.StringVar(&c.ManifestPublicKey, "manifest-pubkey", "", "minisign public key for the manifest (overrides the built-in key)")
-	fs.StringVar(&c.BundledManifest, "bundled-manifest", "", "directory with the bundled catalog.json and regions.json (default ../Resources/manifest next to the binary)")
+	fs.StringVar(&c.BundledManifest, "bundled-manifest", "", "directory with the bundled catalog.json and regions.json (default ../Resources/catalog next to the binary)")
 	fs.StringVar(&c.LocalManifest, "local-manifest", "", "load an unsigned manifest from a repository catalog/ directory (development)")
 	var docks stringList
-	fs.Var(&docks, "stores", "directory to use as a dock in dev mode (repeatable)")
+	fs.Var(&docks, "dock", "directory to use as a dock in dev mode (repeatable)")
 	fs.DurationVar(&c.DockWait, "dock-wait", 5*time.Minute, "how long to wait at boot for stow-list docks")
 	fs.BoolVar(&c.Offline, "offline", false, "never make outbound requests")
 	var probes stringList

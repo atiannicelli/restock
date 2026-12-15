@@ -22,13 +22,13 @@ Dev mode runs the whole daemon as the current user, with no system changes:
 ```sh
 make dev
 # or
-./bin/harbord --dev --local-manifest ../manifest [--stores /path/to/dir ...]
+./bin/harbord --dev --local-manifest ../catalog [--dock /path/to/dir ...]
 ```
 
 In dev mode harbord:
 
 - keeps its state in a temporary directory (or `--state-dir`) and its logs under it,
-- uses a temporary stores dock unless `--stores` names one or more directories,
+- uses a temporary stores dock unless `--dock` names one or more directories,
 - listens on unprivileged ports: the gateway on 18080 (fallback 18081) and 12283 for Immich, kiwix-serve on 18701,
   Ollama on 18702, Jellyfin on 18704 and Immich on 18706,
 - runs the containers agent for Immich in the current user's Background session, labelled
@@ -63,9 +63,9 @@ curl --unix-socket "$STATE/run/admin.sock" http://harbor/v1/system
 | `--container` | `/usr/local/bin/container` | Apple's `container` CLI, which runs Immich. |
 | `--manifest-url` | the published manifest | Manifest base URL. |
 | `--manifest-pubkey` | built in | minisign public key that signs the manifest. |
-| `--bundled-manifest` | `../Resources/manifest` next to the binary | Manifest shipped with the app, used until the first sync. |
+| `--bundled-manifest` | `../Resources/catalog` next to the binary | Manifest shipped with the app, used until the first sync. |
 | `--local-manifest` | none | Load an unsigned repository `catalog/` directory (development). |
-| `--stores` | none | Directory to use as a dock in dev mode; repeatable. |
+| `--dock` | none | Directory to use as a dock in dev mode; repeatable. |
 | `--dock-wait` | 5m | How long to wait at boot for docks in the store list. |
 | `--offline` | off | Never make outbound requests. |
 

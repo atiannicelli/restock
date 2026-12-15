@@ -6,7 +6,7 @@ CATALOG_PUBKEY ?= $(shell tail -n 1 $(CURDIR)/../catalog/snug-harbor-catalog.pub
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 LDFLAGS := -X github.com/atiannicelli/snug-harbor/harbord/internal/config.Version=$(VERSION) \
 	-X github.com/atiannicelli/snug-harbor/harbord/internal/config.Commit=$(COMMIT) \
-	-X github.com/atiannicelli/snug-harbor/harbord/internal/config.CatalogPublicKey=$(CATALOG_PUBKEY)
+	-X github.com/atiannicelli/snug-harbor/harbord/internal/config.ManifestPublicKey=$(CATALOG_PUBKEY)
 PORTAL_DIST := ../portal/dist
 WEB_DIST := internal/web/dist
 
@@ -33,7 +33,7 @@ vet:
 
 # Run the daemon as the current user with a temporary dock and the repository catalog.
 dev: build
-	./bin/harbord --dev --local-catalog ../catalog
+	./bin/harbord --dev --local-manifest ../catalog
 
 catalog:
 	$(GO) run $(GOFLAGS) ./cmd/harbord catalog build --src ../catalog --out bin/catalog

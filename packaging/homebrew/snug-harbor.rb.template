@@ -25,7 +25,7 @@ cask "snug-harbor" do
             ],
             quit:      "io.github.atiannicelli.snug-harbor"
 
-  # The stockpile on the user's drives is never removed; delete it from the drive if you want the space back.
+  # The stores on the user's drives is never removed; delete it from the drive if you want the space back.
   zap trash: [
     "/Library/Application Support/SnugHarbor",
     "/Library/Logs/SnugHarbor",
