@@ -274,7 +274,7 @@ func TestDevModeStowAndServeOffline(t *testing.T) {
 		t.Fatalf("daemon reached the internet: %v", ext)
 	}
 
-	// Restart with the network gone; the stow must still be served.
+	// Restart with the network gone; the stores must still be served.
 	d.Stop()
 	stopped = true
 	o.srv.Close()

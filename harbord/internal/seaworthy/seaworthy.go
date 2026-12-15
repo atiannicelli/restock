@@ -1,4 +1,4 @@
-// Package seaworthiness runs the quick, full and offline-drill seaworthiness checks that prove Snug Harbor works with no
+// Package seaworthy runs the quick, full and offline-drill seaworthy checks that prove Snug Harbor works with no
 // internet, and keeps their logbook.
 package seaworthy
 

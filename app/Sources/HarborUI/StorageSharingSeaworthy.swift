@@ -142,7 +142,7 @@ struct SharingView: View {
     }
 
     private func sharingDetail(_ lan: Schemas.LanState) -> String {
-        guard lan.sharing else { return "Turn sharing on so phones, tablets and laptops on your network can reach your stow." }
+        guard lan.sharing else { return "Turn sharing on so phones, tablets and laptops on your network can reach your stores." }
         var parts: [String] = []
         if lan.enabledBy == .auto {
             parts.append(store.lanSettings?.shareMode == .outage
@@ -217,7 +217,7 @@ struct SharingView: View {
     private func shareModeDetail(_ mode: Schemas.ShareMode) -> String {
         switch mode {
         case .home:
-            "Movies, music and your stow are on the network whenever this Mac is on a home network. If you turn "
+            "Movies, music and your stores are on the network whenever this Mac is on a home network. If you turn "
                 + "sharing off, it stays off on this network until you turn it back on."
         case .outage:
             "Sharing turns on by itself on a home network once the internet has been down for a while."
@@ -310,7 +310,7 @@ struct AddressRow: View {
     }
 }
 
-/// The offline-seaworthiness check: quick and full runs, and the drill that disconnects and checks everything offline.
+/// The offline-seaworthy check: quick and full runs, and the drill that disconnects and checks everything offline.
 struct SeaworthyView: View {
     var store: HarborStore
 

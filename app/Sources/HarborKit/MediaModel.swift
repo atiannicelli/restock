@@ -67,7 +67,7 @@ public final class MediaModel {
 
     var api: any APIProtocol { store.api }
 
-    /// Whether Jellyfin is in the stow.
+    /// Whether Jellyfin is in the stores.
     public var isStowed: Bool { status?.storeId != nil }
 
     /// The store entry of the Jellyfin server.

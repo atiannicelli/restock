@@ -202,7 +202,7 @@ into the environment (Settings → Environments → release) and limit its deplo
 
 ## Installing on a Mac
 
-The DMG holds `SnugHarbor.app` and a link to Applications. On first launch the app walks through the server-seaworthiness
+The DMG holds `SnugHarbor.app` and a link to Applications. On first launch the app walks through the server-seaworthy
 checklist and asks before it registers `harbord` with `SMAppService`; macOS then asks the user to allow it in System
 Settings → General → Login Items & Extensions. Uninstalling from the app unregisters the daemon. The Homebrew cask's
 `uninstall` stops the daemon too, and `zap` removes Snug Harbor's settings and state under `/Library/Application
@@ -272,7 +272,7 @@ on a disposable Mac or VM with an APFS test drive attached, never on a Mac you r
    onboarding. Approve it in System Settings → General → Login Items & Extensions. Then check
    `sudo launchctl print system/io.github.atiannicelli.snug-harbor.helper` (on demand, not running once idle), that
    `_harbor` exists again, and that `sudo launchctl print system/io.github.atiannicelli.snug-harbor.daemon` shows harbord
-   running as `_harbor`. Adopt the test drive and apply each fix in the seaworthiness checklist, watching
+   running as `_harbor`. Adopt the test drive and apply each fix in the seaworthy checklist, watching
    `log stream --predicate 'subsystem == "io.github.atiannicelli.snug-harbor.helper"' --info`; each action logs `done`.
    About 30 seconds after the last call the helper should exit.
 7. **Check it refuses other callers:** `/Applications/SnugHarbor.app/Contents/MacOS/harbor-helper --ping` connects as

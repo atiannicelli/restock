@@ -1,4 +1,4 @@
-// Package kiwix serves stowed ZIM files with kiwix-serve: it keeps library.xml in step with the stow, supervises
+// Package kiwix serves stowed ZIM files with kiwix-serve: it keeps library.xml in step with the stores, supervises
 // the kiwix-serve process and answers the portal's /library operations.
 package kiwix
 

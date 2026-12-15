@@ -147,7 +147,7 @@ FileVault on). Findings:
   or `--disable-kernel-install`, to `container system start`.
 - **The fallback**, a LaunchAgent in the admin's `gui/<uid>` session, also worked, but Snug Harbor doesn't use it. A
   second agent running as the admin would fight `harbord`'s over the runtime and own files `_harbor` needs. Instead,
-  if the runtime won't start before login, the agent retries until someone logs in and the seaworthiness checklist
+  if the runtime won't start before login, the agent retries until someone logs in and the seaworthy checklist
   suggests automatic login.
 - **Storage.** Postgres runs on a container dock, which Immich recommends over shared filesystems, and the library
   in a folder shared from the Mac. A dock attaches to only one running container.

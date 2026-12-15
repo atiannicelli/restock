@@ -2,7 +2,7 @@
 
 Snug Harbor works best on a dedicated Mac that stays on, restarts on its own after a power cut and serves the stores
 before anyone logs in. This guide covers the hardware, the macOS settings and the drills that make that work.
-Snug Harbor's onboarding wizard runs a **server-seaworthiness checklist** that checks each of these settings and can apply most
+Snug Harbor's onboarding wizard runs a **server-seaworthy checklist** that checks each of these settings and can apply most
 of them for you. The commands below are what it runs, for anyone who wants to do it by hand or check its work.
 
 - [Hardware](#hardware)
@@ -50,13 +50,13 @@ and 8 TB for Archive. Stow plan shows exactly what your selection needs before a
 3. When macOS asks, allow Snug Harbor's background item in **System Settings > General > Login Items & Extensions >
    Allow in the Background**. This lets `harbord` run as a system daemon that starts before login. Snug Harbor also needs
    your administrator password once to install its helper.
-4. Follow the onboarding wizard: choose drives, run the seaworthiness checklist, choose a loadout and review the
+4. Follow the onboarding wizard: choose drives, run the seaworthy checklist, choose a loadout and review the
    stow plan.
 
 ## Unattended recovery checklist
 
 After a power cut, the Mac must start, mount its drives and start Snug Harbor with no one there to log in. Each item below
-is checked by the seaworthiness checklist. Items marked **auto** can be applied from the wizard. The others need you.
+is checked by the seaworthy checklist. Items marked **auto** can be applied from the wizard. The others need you.
 
 ### 1. Turn FileVault off (you)
 
@@ -140,7 +140,7 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /Applications/
 
 Stealth mode can stay on. Snug Harbor only answers HTTP on its gateway port.
 
-### What the seaworthiness checklist checks
+### What the seaworthy checklist checks
 
 | Check | How Snug Harbor checks it | Pass |
 |---|---|---|
@@ -243,7 +243,7 @@ Immich, the photo library, runs on Apple's `container` runtime (Phase 3).
 ### Automatic login for Photos
 
 Snug Harbor starts Immich at boot, before anyone logs in. If the container runtime can't start yet (for example because
-macOS hasn't set up the session it needs), Photos waits and starts when you log in. The seaworthiness checklist then
+macOS hasn't set up the session it needs), Photos waits and starts when you log in. The seaworthy checklist then
 suggests turning on automatic login (**System Settings > Users & Groups > Automatically log in as**) so Photos comes
 back on its own after a power cut, and the portal's Photos page says Photos starts when the admin logs in. Automatic
 login needs FileVault off, which step 1 already requires.
@@ -282,7 +282,7 @@ Run the drill after stowing, and again every few months. It proves that everythi
 2. When asked, unplug the cable between your router and your modem, or turn the modem off. Leave the router on.
 3. Snug Harbor waits for its connectivity check to report *offline*. On your home network, sharing is already on with
    **Always on home networks**, and turns on after the delay you set with **Only during an outage**.
-4. Snug Harbor runs the full seaworthiness check: every service, every portal page, every book, every map, a place search and
+4. Snug Harbor runs the full seaworthy check: every service, every portal page, every book, every map, a place search and
    an Ask question, all through the gateway.
 5. Check from a phone on your Wi-Fi: open `http://harbor.local`, search the library, open the map, find the nearest
    pharmacy and ask a question.
@@ -296,7 +296,7 @@ shut the Mac down, restore power, and check that the portal comes back on its ow
 | How often | What |
 |---|---|
 | Weekly | Glance at the menu bar for alerts: failed resupplies, drives filling up, services restarting, media not backed up |
-| Monthly | Run the quick seaworthiness check. Look at **Storage > Trend** to see how fast the stores is growing |
+| Monthly | Run the quick seaworthy check. Look at **Storage > Trend** to see how fast the stores are growing |
 | Every few months | Run the offline drill and the power-cut test |
 | Every 3–5 years | Replace the UPS battery. Most UPS units warn when the battery fails its self-test |
 | When a drive fills | Stow plan skips resupplies that no longer fit and tells you. Choose smaller variants, move items to another drive or add a drive |

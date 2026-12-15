@@ -114,7 +114,7 @@ The portal at `http://harbor.local` works on any phone, tablet or laptop browser
 
 The **menu-bar app** is where the owner runs Snug Harbor:
 
-- **Onboarding wizard**: pick drives, run the server-seaworthiness checklist (see [server-setup.md](server-setup.md)) and
+- **Onboarding wizard**: pick drives, run the server-seaworthy checklist (see [server-setup.md](server-setup.md)) and
   choose a loadout.
 - **Manifest**: browse and search the manifest, compare variants and add items to a stow plan.
 - **Store list**: what's stowed, where, which version and how fresh; change a schedule; resupply now; move an item to

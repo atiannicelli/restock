@@ -406,7 +406,7 @@ public struct MockStowPlanner: Sendable {
                 if duplicate {
                     blockers.append(
                         Schemas.StowPlanIssue(
-                            code: .duplicateEntry, message: "\(item.title) is already in your stow.",
+                            code: .duplicateEntry, message: "\(item.title) is already in your stores.",
                             overridable: false, changeId: draft.changeId))
                 }
             }

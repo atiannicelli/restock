@@ -63,7 +63,7 @@ var titles = map[string]string{
 	"dock_offline":             "Dock offline",
 	"cargo_in_use":             "Item in use",
 	"service_not_controllable": "Service not controllable",
-	"seaworthy_running":        "Seaworthiness check running",
+	"seaworthy_running":        "Seaworthy check running",
 	"seaworthy_not_waiting":    "Seaworthiness run not waiting",
 	"seaworthy_finished":       "Seaworthiness run finished",
 	"embedding_model_missing":  "Embedding model missing",

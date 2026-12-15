@@ -91,7 +91,7 @@ extension MockAdminAPI {
         state.seaworthyRuns[index].finishedAt = Date()
         publish(.seaworthy_updated, state.seaworthyRuns[index])
         if summary.fail > 0 {
-            raise(.seaworthyFailed, .warning, "Seaworthiness check found problems",
+            raise(.seaworthyFailed, .warning, "Seaworthy check found problems",
                   "\(summary.fail) checks failed. Open Status to see what to fix.")
         }
     }

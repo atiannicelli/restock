@@ -8,8 +8,8 @@ info:
     identifier: Apache-2.0
   summary: Local admin API served by harbord over a Unix socket. The Snug Harbor menu-bar app is its only client.
   description: "The admin API controls everything Snug Harbor does: the manifest, the store list and schedules, storage stow\
-    \ plan\nstow plans, jobs, services, LAN sharing, seaworthiness checks, alerts, AI settings and library documents. It is\
-    \ the\ncontract between `harbord` (Go) and `SnugHarbor.app` (SwiftUI). See [docs/architecture.md](../docs/architecture.md)\n\
+    \ plan\nstow plans, jobs, services, LAN sharing, seaworthy checks, alerts, AI settings and library documents. It is the\n\
+    contract between `harbord` (Go) and `SnugHarbor.app` (SwiftUI). See [docs/architecture.md](../docs/architecture.md)\n\
     for how the pieces behave.\n\n## Transport\n\n- `harbord` listens on the Unix domain socket `/Library/Application Support/SnugHarbor/run/admin.sock`,\
     \ owned by\n  `_harbor` with group `admin` and mode `0660`. It also checks the caller with `getpeereid` and accepts only\n\
     \  members of the `admin` group. Other callers get `403 forbidden`.\n- Clients speak HTTP/1.1 over the socket with `Host:\
@@ -86,7 +86,7 @@ tags:
 - name: Connectivity
   description: Internet connectivity monitor
 - name: Seaworthy
-  description: Seaworthiness checks and the offline drill
+  description: Seaworthy checks and the offline drill
 - name: Alerts
   description: Alerts shown in the menu bar
 - name: AI
@@ -4636,7 +4636,7 @@ components:
           description: 'The user has confirmed that the router reserves this Mac''s address (a DHCP reservation). harbord
             keeps
 
-            it with the address it was confirmed for; see `fixed_address_ipv4`. The seaworthiness check
+            it with the address it was confirmed for; see `fixed_address_ipv4`. The seaworthy check
 
             `server.fixed_address` passes when the Mac''s address is configured manually, or when this is true and the
 

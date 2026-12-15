@@ -88,7 +88,7 @@ public struct MenuBarContent: View {
     }
 }
 
-/// First run: background service, drives, the server-seaworthiness checklist, a loadout, and its stow plan.
+/// First run: background service, drives, the server-seaworthy checklist, a loadout, and its stow plan.
 public struct OnboardingView: View {
     @Bindable var model: OnboardingModel
     var onFinish: () -> Void
@@ -162,7 +162,7 @@ public struct OnboardingView: View {
     private var daemon: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Background service").font(.title.bold())
-            Text("harbord does the downloading and serving. It runs at boot, before anyone logs in, so your stow stays available after a power cut.")
+            Text("harbord does the downloading and serving. It runs at boot, before anyone logs in, so your stores stay available after a power cut.")
             GroupBox {
                 HStack {
                     Image(systemName: daemonHealthy ? "checkmark.circle.fill" : "exclamationmark.circle")

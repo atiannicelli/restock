@@ -36,7 +36,7 @@ public final class PhotosModel {
 
     var api: any APIProtocol { store.api }
 
-    /// Whether Immich is in the stow.
+    /// Whether Immich is in the stores.
     public var isStowed: Bool { status?.storeId != nil }
 
     /// The address for the Mac's browser and the Immich apps, such as `http://harbor.local:2283`.

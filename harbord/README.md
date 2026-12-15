@@ -101,6 +101,6 @@ harbord manifest regions [--geometry=false] [--release 2026-11-18.0] [--out ../c
 | `internal/ask`, `documents`, `ollamaapi` | The Ask chat, its tools and uploaded documents. |
 | `internal/gateway`, `portalapi`, `web` | The gateway, the portal API and the embedded portal. |
 | `internal/lan`, `connectivity`, `bonjour` | LAN sharing, the connectivity monitor and `harbor.local`. |
-| `internal/adminapi`, `seaworthy` | The admin API and the seaworthiness checks. |
+| `internal/adminapi`, `seaworthy` | The admin API and the seaworthy checks. |
 
 [docs/spikes.md](docs/spikes.md) lists the checks that need root and can't run in CI.

@@ -41,7 +41,7 @@ type Prechecker interface {
 type Config struct {
 	DB       *store.DB
 	Manifest func() *manifest.Snapshot
-	// RetiredItem returns the last manifest definition of an item that left the manifest, so its stow stays served
+	// RetiredItem returns the last manifest definition of an item that left the manifest, so its store entry stays served
 	// and can be adopted. Optional.
 	RetiredItem func(supplyID string) (*manifest.Supply, bool)
 	Registry    *core.Registry

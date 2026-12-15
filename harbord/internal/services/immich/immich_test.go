@@ -609,7 +609,7 @@ func TestModelRevision(t *testing.T) {
 	}
 }
 
-// writeModel makes the stow layout of one model: <modelDir>/<revision>/model.onnx.
+// writeModel makes the on-disk layout of one model: <modelDir>/<revision>/model.onnx.
 func writeModel(t *testing.T, modelDir, revision string) {
 	t.Helper()
 	dir := filepath.Join(modelDir, revision)

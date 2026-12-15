@@ -13,7 +13,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// Server runs the server-seaworthiness checklist from docs/server-setup.md. Every command is read-only.
+// Server runs the server-seaworthy checklist from docs/server-setup.md. Every command is read-only.
 type Server struct {
 	// Exec runs a command and returns its combined output. Defaults to os/exec with a 10 second timeout.
 	Exec func(ctx context.Context, name string, args ...string) (string, error)

@@ -221,7 +221,7 @@ a lightweight VM, without Docker.
   stack and copies the Postgres dock to `<state>/immich-backups/<version>`. A new major version waits for approval
   and **Roll back** restores the copy.
 - **Before login.** If the runtime won't start while nobody is logged in, the agent reports `waiting_for_login` and
-  keeps retrying, so Photos starts when the admin logs in. The seaworthiness checklist then suggests automatic login (see
+  keeps retrying, so Photos starts when the admin logs in. The seaworthy checklist then suggests automatic login (see
   [server-setup.md](server-setup.md#automatic-login-for-photos)), and the portal's Photos page says Photos starts when
   the admin logs in. The rest of Snug Harbor, Jellyfin included, still starts at boot.
 
@@ -694,7 +694,7 @@ different network.
 ## Unattended recovery
 
 The Mac must come back on its own after a power cut, with no one there to log in. The onboarding wizard's
-**server-seaworthiness checklist** checks and, where the user agrees, applies these settings through `harbor-helper`. The
+**server-seaworthy checklist** checks and, where the user agrees, applies these settings through `harbor-helper`. The
 full procedure is in [server-setup.md](server-setup.md).
 
 | Setting | Why |
@@ -764,7 +764,7 @@ After a successful stow, nothing Snug Harbor serves needs the internet:
 - Search, places and Ask run against local indexes.
 - The DuckDB build runs only at stow time; offline queries use plain SQLite.
 
-The **seaworthiness check** proves it. It comes in three levels, each run from the menu bar or the admin API:
+The **seaworthy check** proves it. It comes in three levels, each run from the menu bar or the admin API:
 
 | Level | What it checks |
 |---|---|

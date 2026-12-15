@@ -8,7 +8,7 @@ public protocol PrivilegedHelper: Sendable {
     func prepareService() async throws
     /// Creates `SnugHarbor/` on the dock harbord reports at `mountPoint`, owned by `_harbor`.
     func prepareDock(mountPoint: String) async throws
-    /// Applies a seaworthiness checklist fix.
+    /// Applies a seaworthy checklist fix.
     func apply(_ action: Schemas.SeaworthyCheck.FixActionPayload) async throws
     /// Installs Apple's `container` runtime from the installer package harbord stowed at `path`, after the helper
     /// checks its hash and Apple's signature.
