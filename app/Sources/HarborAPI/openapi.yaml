@@ -328,7 +328,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ManifestInfo'
-  /catalog/sync:
+  /manifest/sync:
     post:
       tags:
       - Manifest
@@ -348,7 +348,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ManifestSyncResult'
-  /catalog/categories:
+  /manifest/categories:
     get:
       tags:
       - Manifest
@@ -368,7 +368,7 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/CategoryInfo'
-  /catalog/items:
+  /manifest/supplies:
     get:
       tags:
       - Manifest
@@ -413,7 +413,7 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SupplySummary'
-  /catalog/items/{supply_id}:
+  /manifest/supplies/{supply_id}:
     parameters:
     - $ref: '#/components/parameters/SupplyId'
     get:
@@ -431,7 +431,7 @@ paths:
                 $ref: '#/components/schemas/SupplyDetail'
         '404':
           $ref: '#/components/responses/NotFound'
-  /catalog/items/{supply_id}/resolve:
+  /manifest/supplies/{supply_id}/resolve:
     parameters:
     - $ref: '#/components/parameters/SupplyId'
     post:
@@ -466,7 +466,7 @@ paths:
           $ref: '#/components/responses/InvalidParams'
         '502':
           $ref: '#/components/responses/SourceUnreachable'
-  /catalog/items/{supply_id}/credentials:
+  /manifest/supplies/{supply_id}/credentials:
     parameters:
     - $ref: '#/components/parameters/SupplyId'
     put:
@@ -504,7 +504,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '501':
           $ref: '#/components/responses/NotImplemented'
-  /catalog/loadouts:
+  /manifest/loadouts:
     get:
       tags:
       - Manifest
@@ -524,7 +524,7 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Loadout'
-  /catalog/loadouts/{loadout_id}:
+  /manifest/loadouts/{loadout_id}:
     parameters:
     - name: loadout_id
       in: path
@@ -545,7 +545,7 @@ paths:
                 $ref: '#/components/schemas/Loadout'
         '404':
           $ref: '#/components/responses/NotFound'
-  /catalog/custom-items:
+  /manifest/custom-cargo:
     get:
       tags:
       - Manifest
@@ -593,7 +593,7 @@ paths:
                 $ref: '#/components/schemas/SupplyDetail'
         '422':
           $ref: '#/components/responses/InvalidParams'
-  /catalog/custom-items/{supply_id}:
+  /manifest/custom-cargo/{supply_id}:
     parameters:
     - $ref: '#/components/parameters/SupplyId'
     put:

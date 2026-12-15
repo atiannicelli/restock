@@ -113,18 +113,18 @@ func want(t *testing.T, resp *http.Response, code int, body []byte) {
 
 func TestReadOperations(t *testing.T) {
 	f := newFixture(t)
-	for _, p := range []string{"/health", "/system", "/settings", "/docks", "/manifest", "/catalog/categories",
-		"/catalog/items", "/catalog/items?include_hidden=true", "/catalog/items?category=maps&q=overture",
-		"/catalog/items?stowed=false&phase=mvp", "/catalog/items/overture-region", "/catalog/loadouts",
-		"/catalog/custom-items", "/regions?q=united", "/alerts", "/alerts?state=all&limit=5"} {
+	for _, p := range []string{"/health", "/system", "/settings", "/docks", "/manifest", "/manifest/categories",
+		"/manifest/supplies", "/manifest/supplies?include_hidden=true", "/manifest/supplies?category=maps&q=overture",
+		"/manifest/supplies?stowed=false&phase=mvp", "/manifest/supplies/overture-region", "/manifest/loadouts",
+		"/manifest/custom-cargo", "/regions?q=united", "/alerts", "/alerts?state=all&limit=5"} {
 		resp, b := f.do(t, "GET", p, "")
 		want(t, resp, 200, b)
 	}
-	resp, b := f.do(t, "GET", "/catalog/items/nope", "")
+	resp, b := f.do(t, "GET", "/manifest/supplies/nope", "")
 	want(t, resp, 404, b)
 	resp, b = f.do(t, "GET", "/regions?country=usa", "")
 	want(t, resp, 422, b)
-	resp, b = f.do(t, "PUT", "/catalog/items/overture-region/credentials", `{"password":"x"}`)
+	resp, b = f.do(t, "PUT", "/manifest/supplies/overture-region/credentials", `{"password":"x"}`)
 	want(t, resp, 501, b)
 }
 
@@ -161,7 +161,7 @@ func TestRegionRank(t *testing.T) {
 
 func TestLoadoutsSmallestFirst(t *testing.T) {
 	f := newFixture(t)
-	resp, b := f.do(t, "GET", "/catalog/loadouts", "")
+	resp, b := f.do(t, "GET", "/manifest/loadouts", "")
 	want(t, resp, 200, b)
 	var out struct {
 		Loadouts []loadoutView `json:"loadouts"`
@@ -177,13 +177,13 @@ func TestLoadoutsSmallestFirst(t *testing.T) {
 			t.Errorf("loadouts out of order: %s before %s", out.Loadouts[i-1].ID, k.ID)
 		}
 	}
-	resp, b = f.do(t, "GET", "/catalog/loadouts/"+out.Loadouts[0].ID, "")
+	resp, b = f.do(t, "GET", "/manifest/loadouts/"+out.Loadouts[0].ID, "")
 	want(t, resp, 200, b)
 }
 
 func TestModelFitAndPhases(t *testing.T) {
 	f := newFixture(t)
-	resp, b := f.do(t, "GET", "/catalog/items?include_hidden=true", "")
+	resp, b := f.do(t, "GET", "/manifest/supplies?include_hidden=true", "")
 	want(t, resp, 200, b)
 	var out struct {
 		Items []itemSummary `json:"items"`
@@ -253,27 +253,27 @@ func TestCustomCargo(t *testing.T) {
 	in := `{"title":"Field Manual","category":"survival","adapter":"http-file",
 		"config":{"url":"https://example.org/manual.pdf"},"licence":{"name":"Public domain"},
 		"attribution":"US Army","rights_confirmed":true}`
-	resp, b := f.do(t, "POST", "/catalog/custom-items", in)
+	resp, b := f.do(t, "POST", "/manifest/custom-cargo", in)
 	want(t, resp, 201, b)
 	var d itemDetail
 	_ = json.Unmarshal(b, &d)
 	if d.Item.ID != "custom-field-manual" || !d.Custom {
 		t.Fatalf("created %s", b)
 	}
-	resp, b = f.do(t, "GET", "/catalog/items/custom-field-manual", "")
+	resp, b = f.do(t, "GET", "/manifest/supplies/custom-field-manual", "")
 	want(t, resp, 200, b)
-	resp, b = f.do(t, "PUT", "/catalog/custom-items/custom-field-manual", strings.Replace(in, "Field Manual", "Field Manual 2", 1))
+	resp, b = f.do(t, "PUT", "/manifest/custom-cargo/custom-field-manual", strings.Replace(in, "Field Manual", "Field Manual 2", 1))
 	want(t, resp, 200, b)
-	resp, b = f.do(t, "GET", "/catalog/custom-items", "")
+	resp, b = f.do(t, "GET", "/manifest/custom-cargo", "")
 	want(t, resp, 200, b)
 	if !strings.Contains(string(b), "Field Manual 2") {
 		t.Fatalf("list: %s", b)
 	}
-	resp, b = f.do(t, "POST", "/catalog/custom-items", strings.Replace(in, `"rights_confirmed":true`, `"rights_confirmed":false`, 1))
+	resp, b = f.do(t, "POST", "/manifest/custom-cargo", strings.Replace(in, `"rights_confirmed":true`, `"rights_confirmed":false`, 1))
 	want(t, resp, 422, b)
-	resp, b = f.do(t, "DELETE", "/catalog/custom-items/custom-field-manual", "")
+	resp, b = f.do(t, "DELETE", "/manifest/custom-cargo/custom-field-manual", "")
 	want(t, resp, 204, b)
-	resp, b = f.do(t, "DELETE", "/catalog/custom-items/custom-field-manual", "")
+	resp, b = f.do(t, "DELETE", "/manifest/custom-cargo/custom-field-manual", "")
 	want(t, resp, 404, b)
 }
 

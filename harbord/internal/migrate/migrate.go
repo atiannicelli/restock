@@ -324,6 +324,24 @@ func rewriteDocs(ctx context.Context, db *sql.DB, r *Report, repls []replacement
 	return nil
 }
 
+// ownedRoots are the folders that belong to the new service account: state, logs, the internal root and every dock
+// root that exists. They come from the plan, not from what this run renamed, so a resumed run covers them too.
+func ownedRoots(opts Options) []string {
+	roots := []string{opts.NewStateDir, opts.NewLogDir, opts.NewInternalRoot}
+	for _, p := range volumeRootPairs(opts) {
+		roots = append(roots, p.new)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, root := range roots {
+		if !seen[root] && exists(root) {
+			seen[root] = true
+			out = append(out, root)
+		}
+	}
+	return out
+}
+
 func chownNewPaths(opts Options, r *Report) {
 	if os.Geteuid() != 0 {
 		r.warnf("not root; skipping chown")
@@ -337,15 +355,8 @@ func chownNewPaths(opts Options, r *Report) {
 	}
 	uid := atoi(u.Uid)
 	gid := atoi(g.Gid)
-	roots := []string{opts.NewStateDir, opts.NewLogDir, opts.NewInternalRoot}
-	for _, vr := range r.VolumeRoots {
-		roots = append(roots, vr.New)
-	}
-	for _, root := range roots {
-		if _, err := os.Stat(root); err != nil {
-			continue
-		}
-		r.stepf("chown -R %s %s", opts.NewOwner, root)
+	for _, root := range ownedRoots(opts) {
+		r.stepf("chown -R %s:%s (uid %d, gid %d) %s", NewUser, NewGroup, uid, gid, root)
 		if opts.DryRun {
 			continue
 		}
@@ -353,10 +364,35 @@ func chownNewPaths(opts Options, r *Report) {
 			if err != nil {
 				return nil
 			}
-			_ = os.Chown(path, uid, gid)
+			_ = os.Lchown(path, uid, gid)
 			return nil
 		})
 	}
+	// The admin socket's folder belongs to group admin: harbord is not an admin, and the app is, so the folder's group
+	// is what lets the app reach the socket. Put it back after the blanket chown above.
+	run := filepath.Join(opts.NewStateDir, "run")
+	if ag, err := user.LookupGroup("admin"); err == nil && exists(run) {
+		r.stepf("keep %s in group admin (mode 750), so the app can reach the admin socket", run)
+		if !opts.DryRun {
+			if err := restoreRunDir(run, uid, atoi(ag.Gid)); err != nil {
+				r.warnf("restore %s: %v", run, err)
+			}
+		}
+	}
+}
+
+// restoreRunDir gives the admin socket's folder (and what is in it) to uid and the admin group, with mode 750.
+func restoreRunDir(run string, uid, gid int) error {
+	err := filepath.WalkDir(run, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		return os.Lchown(path, uid, gid)
+	})
+	if err != nil {
+		return err
+	}
+	return os.Chmod(run, 0o750)
 }
 
 func atoi(s string) int { var n int; fmt.Sscanf(s, "%d", &n); return n }

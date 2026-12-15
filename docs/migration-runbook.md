@@ -85,8 +85,17 @@ sudo /Applications/SnugHarbor.app/Contents/MacOS/harbord migrate --volume-root /
 ```
 
 Pass `--volume-root` for each external dock that is not mounted under `/Volumes` or that you want named explicitly (every
-volume under `/Volumes` is checked anyway). Then open Snug Harbor.app, let it register the background items, and approve
-them in System Settings › General › Login Items & Extensions.
+volume under `/Volumes` is checked anyway). Then:
+
+1. Open Snug Harbor.app and let it register the background items. Approve them in System Settings › General › Login Items
+   & Extensions.
+2. **Give it Full Disk Access** (System Settings › Privacy & Security › Full Disk Access, `+`, add
+   `/Applications/SnugHarbor.app`). Without it macOS answers `operation not permitted` for everything on an external
+   drive, so every item on it fails to serve. The old Restock grant does not carry over, and an ad-hoc-signed build
+   needs the grant again after every rebuild.
+3. Restart the daemon: `sudo launchctl kickstart -k system/io.github.atiannicelli.snug-harbor.daemon` (or restart the Mac).
+
+If the migrator stops early, run it again: it resumes from where it stopped.
 
 ## Verify
 
@@ -98,10 +107,14 @@ them in System Settings › General › Login Items & Extensions.
 - Immich is running and shows the same number of photos, and Alex and Kathleen can still sign in.
 - `ls /Volumes/Disko/SnugHarbor` shows `stores.json`, `library/`, `Media/`; `stockpile.json.pre-snugharbor` is the
   backup of the old inventory.
-- `ls -ld /Library/Application\ Support/SnugHarbor` is owned by `_harbor`.
+- `ls -ld /Library/Application\ Support/SnugHarbor` is owned by `_harbor`, and `run/` inside it is `_harbor:admin` mode 750
+  (the app is an admin user and reaches the daemon's socket through that group).
 - `launchctl print system/io.github.atiannicelli.snug-harbor.daemon` is running as `_harbor`.
 
 ## Known risks
+
+- **A new build is a new identity to macOS.** After installing any rebuilt, ad-hoc-signed app, Full Disk Access has to be
+  granted again, or drive content stops serving.
 
 - **Immich's container runtime.** Apple's container runtime keeps metadata under the state folder. If any of it holds
   absolute paths into the old folder, the symlink at the old path keeps them working. If Immich does not start, do

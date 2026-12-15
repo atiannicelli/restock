@@ -53,13 +53,8 @@ func (s *SystemDiscoverer) Discover(ctx context.Context) ([]Info, error) {
 		if st.Flags&unix.MNT_LOCAL == 0 {
 			continue
 		}
-		var root string
-		switch {
-		case mnt == "/System/Volumes/Data":
-			root = InternalRoot
-		case strings.HasPrefix(mnt, "/Volumes/") && strings.Count(mnt, "/") == 2:
-			root = filepath.Join(mnt, "Snug Harbor")
-		default:
+		root, ok := volumeRoot(mnt)
+		if !ok {
 			continue
 		}
 		if fs == "autofs" || fs == "devfs" || fs == "nullfs" {

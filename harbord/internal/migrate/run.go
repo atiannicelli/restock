@@ -21,7 +21,8 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}
 
 	marker := filepath.Join(opts.NewStateDir, MarkerName)
-	oldThere := exists(opts.OldStateDir)
+	// The compatibility symlink we leave behind makes the old path "exist"; it is not an old install.
+	oldThere := exists(opts.OldStateDir) && !isLinkTo(opts.OldStateDir, opts.NewStateDir)
 	newThere := exists(opts.NewStateDir)
 	switch {
 	case exists(marker): // checked first: a compatibility symlink can make the old path "exist" again
@@ -74,7 +75,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	if !opts.SkipChown {
 		chownNewPaths(opts, r)
 	}
-	r.stepf("register the new services: open Snug Harbor.app once and approve its background items; this command only stops the old ones")
+	r.stepf("register the new services: open Snug Harbor.app once, approve its background items, and give it Full Disk Access (System Settings › Privacy & Security) so it can read your drives; this command only stops the old ones")
 	if err := writeMarker(opts, r, marker); err != nil {
 		return finish(err)
 	}
@@ -211,4 +212,16 @@ func leaveSymlink(opts Options, r *Report) {
 	if err := os.Symlink(opts.NewStateDir, opts.OldStateDir); err != nil {
 		r.warnf("symlink %s: %v", opts.OldStateDir, err)
 	}
+}
+
+// isLinkTo reports whether link is a symlink that points at target.
+func isLinkTo(link, target string) bool {
+	dest, err := os.Readlink(link)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(dest) {
+		dest = filepath.Join(filepath.Dir(link), dest)
+	}
+	return filepath.Clean(dest) == filepath.Clean(target)
 }
