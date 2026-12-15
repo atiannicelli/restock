@@ -22,6 +22,8 @@ func main() {
 			os.Exit(catalogCmd(args[1:]))
 		case "containers":
 			os.Exit(containersCmd(args[1:]))
+		case "migrate":
+			os.Exit(migrateCmd(args[1:]))
 		}
 	}
 	cfg, err := config.Parse(args)
