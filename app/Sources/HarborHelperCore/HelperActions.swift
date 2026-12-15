@@ -6,9 +6,9 @@ import HarborHelperShared
 public struct HelperPaths: Equatable, Sendable {
     public var stateDir = "/Library/Application Support/SnugHarbor"
     public var logDir = "/Library/Logs/SnugHarbor"
-    /// `SnugHarbor/` for the startup volume, which harbord reports as mounted at `/`.
+    /// `SnugHarbor/` for the startup dock, which harbord reports as mounted at `/`.
     public var internalRoot = "/Users/Shared/SnugHarbor"
-    /// The writable half of the startup volume; `/` itself is the sealed system volume.
+    /// The writable half of the startup dock; `/` itself is the sealed system dock.
     public var dataVolume = "/System/Volumes/Data"
     /// The harbord binary the firewall rule is for.
     public var harbord: String
@@ -161,13 +161,13 @@ public final class HelperActions: @unchecked Sendable {
         return result
     }
 
-    // MARK: Volumes
+    // MARK: Docks
 
-    /// Prepares `SnugHarbor/` on the volume harbord reports at `mountPoint`: `/` for the startup volume, or `/Volumes/<name>`.
-    public func prepareVolume(mountPoint: String) throws {
+    /// Prepares `SnugHarbor/` on the dock harbord reports at `mountPoint`: `/` for the startup dock, or `/Volumes/<name>`.
+    public func prepareDock(mountPoint: String) throws {
         try lock.withLock {
-            let (root, volume) = try Self.harborRoot(for: mountPoint, paths: paths)
-            guard let mount = probe.mount(at: volume), mount.mountedOn == volume else {
+            let (root, dock) = try Self.harborRoot(for: mountPoint, paths: paths)
+            guard let mount = probe.mount(at: dock), mount.mountedOn == dock else {
                 throw HelperError.notMounted(mountPoint)
             }
             guard mount.isLocal else { throw HelperError.notLocal(mountPoint) }
@@ -176,7 +176,7 @@ public final class HelperActions: @unchecked Sendable {
                 throw HelperError.unsupportedFileSystem(mountPoint, mount.fileSystem)
             }
             if mount.ignoresOwnership {
-                try runChecked(Command("/usr/sbin/diskutil", ["enableOwnership", volume]), on: volume)
+                try runChecked(Command("/usr/sbin/diskutil", ["enableOwnership", dock]), on: dock)
             }
 
             let staging = root + "/staging"
@@ -188,44 +188,44 @@ public final class HelperActions: @unchecked Sendable {
             guard account.uid != nil || runner is DryRunRunner else { throw HelperError.serviceUserMissing }
             let owner = "\(Self.account):\(Self.account)"
 
-            try runChecked(Command("/bin/mkdir", ["-p", staging]), on: volume)
+            try runChecked(Command("/bin/mkdir", ["-p", staging]), on: dock)
             // A drive from another Mac can hold files owned by a different _harbor uid; take them all over.
             if let existing, existing.owner == account.uid.map({ uid_t($0) }) {
-                try runChecked(Command("/usr/sbin/chown", ["-h", owner, root, staging]), on: volume)
+                try runChecked(Command("/usr/sbin/chown", ["-h", owner, root, staging]), on: dock)
             } else {
-                try runChecked(Command("/usr/sbin/chown", ["-R", owner, root]), on: volume)
+                try runChecked(Command("/usr/sbin/chown", ["-R", owner, root]), on: dock)
             }
-            try runChecked(Command("/bin/chmod", ["-h", "0755", root, staging]), on: volume)
+            try runChecked(Command("/bin/chmod", ["-h", "0755", root, staging]), on: dock)
 
             switch probe.item(at: marker)?.kind {
-            case nil: try runChecked(Command("/usr/bin/touch", [marker]), on: volume)
+            case nil: try runChecked(Command("/usr/bin/touch", [marker]), on: dock)
             case .file: break
             default: throw HelperError.notDirectory(marker)
             }
-            try runChecked(Command("/usr/sbin/chown", ["-h", owner, marker]), on: volume)
-            // Best effort: some volumes don't support Time Machine exclusions, and that shouldn't block adoption.
+            try runChecked(Command("/usr/sbin/chown", ["-h", owner, marker]), on: dock)
+            // Best effort: some docks don't support Time Machine exclusions, and that shouldn't block adoption.
             _ = try runner.run(Command("/usr/bin/tmutil", ["addexclusion", staging]))
         }
     }
 
-    /// Runs a command that writes to the drive at `volume`. macOS blocks a root daemon from creating anything on an
+    /// Runs a command that writes to the drive at `dock`. macOS blocks a root daemon from creating anything on an
     /// external drive until the user turns on Full Disk Access for Snug Harbor, and every write then fails with "Operation
     /// not permitted", so name the setting instead of the command.
     @discardableResult
-    private func runChecked(_ command: Command, on volume: String) throws -> CommandOutput {
+    private func runChecked(_ command: Command, on dock: String) throws -> CommandOutput {
         do {
             return try runner.runChecked(command)
         } catch let error as HelperError {
             if case .commandFailed(_, let output) = error,
                output.stderr.localizedCaseInsensitiveContains("Operation not permitted") {
-                throw HelperError.fullDiskAccessRequired(volume)
+                throw HelperError.fullDiskAccessRequired(dock)
             }
             throw error
         }
     }
 
     /// `SnugHarbor/` for a mount point, and the path to check the mount at.
-    static func harborRoot(for mountPoint: String, paths: HelperPaths) throws -> (root: String, volume: String) {
+    static func harborRoot(for mountPoint: String, paths: HelperPaths) throws -> (root: String, dock: String) {
         var path = mountPoint
         while path.count > 1, path.hasSuffix("/") { path.removeLast() }
         guard path.hasPrefix("/") else { throw HelperError.invalidMountPoint(mountPoint) }
@@ -255,14 +255,14 @@ public final class HelperActions: @unchecked Sendable {
     /// Apple's team for the `container` installer, whose certificate reads "Developer ID Installer: Apple Inc. -
     /// Containerization (UPBK2H6LZM)".
     public static let containerTeamID = "UPBK2H6LZM"
-    /// The `container` installer packages Snug Harbor has tested, by SHA-256: the `runtime-container` catalog item's pinned
+    /// The `container` installer packages Snug Harbor has tested, by SHA-256: the `runtime-container` supply's pinned
     /// checksums. A package with any other hash is refused even when Apple signed it, so a caller can't downgrade the
     /// runtime to an untested release.
     public static let containerPackages: [String: String] = [
         "b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97": "1.7.1",
     ]
 
-    /// Installs Apple's `container` runtime from the installer package harbord stocked at `path`. The package is
+    /// Installs Apple's `container` runtime from the installer package harbord stowed at `path`. The package is
     /// copied somewhere only root can write first, so it can't change between the checks and the install; then its
     /// hash must be one of `containerPackages` and its signature Apple's Containerization installer certificate.
     /// Returns the version installed. harbord stops Photos before the app asks for this.
@@ -319,15 +319,15 @@ public final class HelperActions: @unchecked Sendable {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    // MARK: Readiness settings
+    // MARK: Seaworthiness settings
 
-    public func apply(_ setting: ReadinessSetting) throws {
+    public func apply(_ setting: SeaworthySetting) throws {
         try lock.withLock {
             for command in try commands(for: setting) { try runner.runChecked(command) }
         }
     }
 
-    func commands(for setting: ReadinessSetting) throws -> [Command] {
+    func commands(for setting: SeaworthySetting) throws -> [Command] {
         switch setting {
         case .autorestart:
             return [Command("/usr/bin/pmset", ["-a", "autorestart", "1"])]

@@ -3,7 +3,7 @@ import { mapFontFaces } from '../fonts';
 import { textFonts } from './style';
 
 /**
- * Points stockpile URLs in a style at the origin the portal was opened from. Styles carry absolute URLs built from
+ * Points stores URLs in a style at the origin the portal was opened from. Styles carry absolute URLs built from
  * the request's host, and a phone that opened the portal by IP address may not resolve `harbor.local`.
  */
 export function rebaseUrl(raw: string, origin: string): string {

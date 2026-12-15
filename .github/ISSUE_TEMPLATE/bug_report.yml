@@ -53,11 +53,11 @@ body:
       multiple: true
       options:
         - Menu bar app
-        - Stocking and restocking
-        - Storage pre-flight
+        - Stowing and resupplying
+        - Storage stow plan
         - LAN portal
         - Sharing on the network
-        - Catalog
+        - Manifest
         - Installing or updating
         - Other
   - type: textarea

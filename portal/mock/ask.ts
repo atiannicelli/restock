@@ -123,7 +123,7 @@ function emit(answer: Answer, event: AskEvent): void {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-interface Plan {
+interface StowPlan {
   thinking: string;
   tools: { name: ToolName; arguments: Record<string, unknown>; summary: string; count: number }[];
   citations: Omit<Citation, 'n'>[];
@@ -148,7 +148,7 @@ function placeCitation(name: string): Omit<Citation, 'n'> {
   };
 }
 
-function planFor(question: string, docs: StoredDocument[]): Plan {
+function stowPlanFor(question: string, docs: StoredDocument[]): StowPlan {
   const q = question.toLowerCase();
   if (/hypotherm|cold|freez/.test(q)) {
     return {
@@ -195,7 +195,7 @@ function planFor(question: string, docs: StoredDocument[]): Plan {
   }
   const allDocs = [...docs, ...LIBRARY_DOCUMENTS];
   const doc = allDocs.find((d) => q.split(/\W+/).some((w) => w.length > 3 && d.text.toLowerCase().includes(w)));
-  if (doc && /plan|meet|generator|document|my /.test(q)) {
+  if (doc && /stow_plan|meet|generator|document|my /.test(q)) {
     const line = doc.text.split('\n').find((l) => q.split(/\W+/).some((w) => w.length > 3 && l.toLowerCase().includes(w))) ?? doc.text.split('\n')[0]!;
     return {
       thinking: `This is about their own documents. I'll search them.`,
@@ -284,9 +284,9 @@ async function generate(s: SessionRecord, answer: Answer, user: Message, content
   try {
     m.state = 'generating';
     emit(answer, { type: 'start', message_id: m.id, user_message_id: user.id, model: MODEL });
-    const plan = planFor(content, s.documents);
+    const stowPlan = stowPlanFor(content, s.documents);
     if (think) {
-      for (const piece of chunks(plan.thinking)) {
+      for (const piece of chunks(stowPlan.thinking)) {
         if (answer.stop) break;
         m.thinking = (m.thinking ?? '') + piece;
         emit(answer, { type: 'thinking', message_id: m.id, text: piece });
@@ -294,7 +294,7 @@ async function generate(s: SessionRecord, answer: Answer, user: Message, content
       }
     }
     let round = 1;
-    for (const tool of plan.tools) {
+    for (const tool of stowPlan.tools) {
       if (answer.stop) break;
       if (allowed && !allowed.includes(tool.name)) continue;
       const call: ToolCall = { id: `call_${counter++}`, name: tool.name, arguments: tool.arguments, round, state: 'running' };
@@ -313,13 +313,13 @@ async function generate(s: SessionRecord, answer: Answer, user: Message, content
       emit(answer, { type: 'error', message_id: m.id, problem });
       return;
     }
-    plan.citations.forEach((c, i) => {
+    stowPlan.citations.forEach((c, i) => {
       if (answer.stop) return;
       const citation = { ...c, n: i + 1 } as Citation;
       m.citations.push(citation);
       emit(answer, { type: 'citation', message_id: m.id, citation });
     });
-    for (const piece of chunks(plan.text)) {
+    for (const piece of chunks(stowPlan.text)) {
       if (answer.stop) break;
       m.content += piece;
       emit(answer, { type: 'token', message_id: m.id, text: piece });

@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
 
 test('media lists the libraries and how to connect the Jellyfin apps', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('region', { name: "What's stocked" }).getByRole('link', { name: /^Media/ }).click();
+  await page.getByRole('region', { name: "What's stowed" }).getByRole('link', { name: /^Media/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Media' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Jellyfin' })).toHaveAttribute('href', '/media/web/');
   await expect(page.getByRole('link', { name: /^Movies/ })).toHaveAttribute(

@@ -17,38 +17,38 @@ import (
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/alerts"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/api"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalogsvc"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/events"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifestsvc"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/scheduler"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/settings"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
 )
 
 // Prefix is the path prefix of every admin operation.
 const Prefix = "/v1"
 
 // Deps are the parts of the daemon the admin API reads and drives. Function fields are optional hooks filled in by
-// the daemon once the stock list, pipeline and services exist.
+// the daemon once the store list, pipeline and services exist.
 type Deps struct {
 	Config    *config.Config
 	DB        *store.DB
 	Bus       *events.Bus
 	Log       *slog.Logger
-	Catalog   *catalogsvc.Service
-	Volumes   *volumes.Manager
+	Manifest  *manifestsvc.Service
+	Docks     *docks.Manager
 	Alerts    *alerts.Manager
 	Settings  *settings.Store
 	StartedAt time.Time
 
-	// Pipeline runs restock jobs, Scheduler schedules them and Planner computes storage plans.
-	Pipeline  Pipeline
-	Scheduler *scheduler.Scheduler
-	Planner   Planner
+	// Pipeline runs resupply jobs, Scheduler schedules them and Stow planner computes stow plan.
+	Pipeline    Pipeline
+	Scheduler   *scheduler.Scheduler
+	StowPlanner StowPlanner
 	// Services lists and controls the managed services; AI reports and configures the local model.
 	Services Services
 	AI       AI
@@ -57,14 +57,14 @@ type Deps struct {
 	GatewayPort func() int
 	// Restart asks the daemon to exit so launchd starts it again.
 	Restart func()
-	// StockIDs returns the stock entries that use an item.
-	StockIDs func(itemID string) []string
-	// RetiredItem returns the last catalog definition of a stocked item that left the catalog.
-	RetiredItem func(itemID string) (*catalog.Item, bool)
-	// ImportVolume imports the entries in an adopted volume's inventory.
-	ImportVolume func(ctx context.Context, volumeID string, m *volumes.Inventory) (imported, verifyJobs any, err error)
+	// StoreIDs returns the store entries that use an item.
+	StoreIDs func(supplyID string) []string
+	// RetiredItem returns the last manifest definition of a stowed item that left the manifest.
+	RetiredItem func(supplyID string) (*manifest.Supply, bool)
+	// ImportDock imports the entries in an adopted dock's inventory.
+	ImportDock func(ctx context.Context, dockID string, m *docks.Inventory) (imported, verifyJobs any, err error)
 	// Resolve measures an item's sizes.
-	Resolve func(ctx context.Context, it *catalog.Item, variant string, params map[string]any) (*model.SizeResolution, error)
+	Resolve func(ctx context.Context, it *manifest.Supply, variant string, params map[string]any) (*model.SizeResolution, error)
 	// LogFiles returns a log source's files, the current file first and rotated files after.
 	LogFiles func(source string) []string
 	// Bundle adds extra JSON documents to the diagnostics bundle (name → value).
@@ -257,43 +257,43 @@ func (s *Server) routes() {
 	s.Handle("GET /settings", s.getSettings)
 	s.Handle("PATCH /settings", s.patchSettings)
 
-	s.Handle("GET /volumes", s.listVolumes)
-	s.Handle("GET /volumes/{volume_id}", s.getVolume)
-	s.Handle("PATCH /volumes/{volume_id}", s.patchVolume)
-	s.Handle("POST /volumes/{volume_id}/adopt", s.adoptVolume)
-	s.Handle("POST /volumes/{volume_id}/release", s.releaseVolume)
+	s.Handle("GET /docks", s.listDocks)
+	s.Handle("GET /docks/{dock_id}", s.getDock)
+	s.Handle("PATCH /docks/{dock_id}", s.patchDock)
+	s.Handle("POST /docks/{dock_id}/adopt", s.adoptDock)
+	s.Handle("POST /docks/{dock_id}/release", s.releaseDock)
 
-	s.Handle("GET /catalog", s.catalogInfo)
-	s.Handle("POST /catalog/sync", s.catalogSync)
+	s.Handle("GET /manifest", s.manifestInfo)
+	s.Handle("POST /catalog/sync", s.manifestSync)
 	s.Handle("GET /catalog/categories", s.categories)
 	s.Handle("GET /catalog/items", s.listItems)
-	s.Handle("GET /catalog/items/{item_id}", s.getItem)
-	s.Handle("POST /catalog/items/{item_id}/resolve", s.resolveItem)
-	s.Handle("PUT /catalog/items/{item_id}/credentials", NotImplemented)
-	s.Handle("DELETE /catalog/items/{item_id}/credentials", NotImplemented)
-	s.Handle("GET /catalog/kits", s.listKits)
-	s.Handle("GET /catalog/kits/{kit_id}", s.getKit)
+	s.Handle("GET /catalog/items/{supply_id}", s.getItem)
+	s.Handle("POST /catalog/items/{supply_id}/resolve", s.resolveItem)
+	s.Handle("PUT /catalog/items/{supply_id}/credentials", NotImplemented)
+	s.Handle("DELETE /catalog/items/{supply_id}/credentials", NotImplemented)
+	s.Handle("GET /catalog/loadouts", s.listLoadouts)
+	s.Handle("GET /catalog/loadouts/{loadout_id}", s.getLoadout)
 	s.Handle("GET /catalog/custom-items", s.listCustom)
 	s.Handle("POST /catalog/custom-items", s.createCustom)
-	s.Handle("PUT /catalog/custom-items/{item_id}", s.updateCustom)
-	s.Handle("DELETE /catalog/custom-items/{item_id}", s.deleteCustom)
+	s.Handle("PUT /catalog/custom-items/{supply_id}", s.updateCustom)
+	s.Handle("DELETE /catalog/custom-items/{supply_id}", s.deleteCustom)
 	s.Handle("GET /regions", s.regions)
 
-	s.Handle("GET /stock", s.listStock)
-	s.Handle("GET /stock/{stock_id}", s.getStock)
-	s.Handle("PATCH /stock/{stock_id}", s.patchStock)
-	s.Handle("POST /stock/{stock_id}/restock", s.restockNow)
-	s.Handle("POST /stock/{stock_id}/verify", s.verifyStock)
-	s.Handle("GET /stock/{stock_id}/history", s.stockHistory)
+	s.Handle("GET /stores", s.listStores)
+	s.Handle("GET /stores/{store_id}", s.getStoreEntry)
+	s.Handle("PATCH /stores/{store_id}", s.patchStoreEntry)
+	s.Handle("POST /stores/{store_id}/resupply", s.resupplyNow)
+	s.Handle("POST /stores/{store_id}/verify", s.verifyStoreEntry)
+	s.Handle("GET /stores/{store_id}/logbook", s.storeLogbook)
 	s.Handle("GET /schedule", s.schedule)
 
-	s.Handle("GET /plans", s.listPlans)
-	s.Handle("POST /plans", s.createPlan)
-	s.Handle("GET /plans/{plan_id}", s.getPlan)
-	s.Handle("PATCH /plans/{plan_id}", s.updatePlan)
-	s.Handle("DELETE /plans/{plan_id}", s.discardPlan)
-	s.Handle("POST /plans/{plan_id}/suggestions/{suggestion_id}/accept", s.acceptSuggestion)
-	s.Handle("POST /plans/{plan_id}/apply", s.applyPlan)
+	s.Handle("GET /stow_plans", s.listStowPlans)
+	s.Handle("POST /stow_plans", s.createStowPlan)
+	s.Handle("GET /stow_plans/{stow_plan_id}", s.getStowPlan)
+	s.Handle("PATCH /stow_plans/{stow_plan_id}", s.updateStowPlan)
+	s.Handle("DELETE /stow_plans/{stow_plan_id}", s.discardStowPlan)
+	s.Handle("POST /stow_plans/{stow_plan_id}/suggestions/{suggestion_id}/accept", s.acceptSuggestion)
+	s.Handle("POST /stow_plans/{stow_plan_id}/apply", s.applyStowPlan)
 	s.Handle("GET /storage", s.storage)
 	s.Handle("GET /storage/trend", s.storageTrend)
 

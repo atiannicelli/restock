@@ -16,7 +16,7 @@ import (
 	"github.com/paulmach/orb/encoding/wkb"
 	"github.com/paulmach/orb/planar"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
@@ -120,7 +120,7 @@ func writeFixture(t *testing.T) string {
 
 var now = time.Date(2026, 12, 6, 1, 2, 3, 0, time.UTC)
 
-func build(t *testing.T, geometry bool) *catalog.RegionsFile {
+func build(t *testing.T, geometry bool) *manifest.RegionsFile {
 	t.Helper()
 	f, err := Build(context.Background(), Options{Files: []string{writeFixture(t)}, Geometry: geometry,
 		Now: func() time.Time { return now }})
@@ -136,8 +136,8 @@ func build(t *testing.T, geometry bool) *catalog.RegionsFile {
 	return f
 }
 
-func byID(f *catalog.RegionsFile) map[string]catalog.RegionEntry {
-	m := map[string]catalog.RegionEntry{}
+func byID(f *manifest.RegionsFile) map[string]manifest.RegionEntry {
+	m := map[string]manifest.RegionEntry{}
 	for _, r := range f.Regions {
 		m[r.ID] = r
 	}
@@ -206,7 +206,7 @@ func TestEncodeRoundTrip(t *testing.T) {
 	if lines := strings.Count(buf.String(), "\n"); lines != len(f.Regions)+2 {
 		t.Errorf("%d lines for %d regions:\n%s", lines, len(f.Regions), buf.String())
 	}
-	got, err := catalog.ParseRegions(buf.Bytes())
+	got, err := manifest.ParseRegions(buf.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,24 +299,24 @@ func TestOutward(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	ok := func() *catalog.RegionsFile {
-		return &catalog.RegionsFile{SchemaVersion: 1, Version: "20261206T010203Z", License: License,
-			Attribution: Attribution, Regions: []catalog.RegionEntry{
+	ok := func() *manifest.RegionsFile {
+		return &manifest.RegionsFile{SchemaVersion: 1, Version: "20261206T010203Z", License: License,
+			Attribution: Attribution, Regions: []manifest.RegionEntry{
 				{ID: "a", Name: "A", Subtype: "country", Country: "AA", BBox: [4]float64{170, -10, -170, 10}}}}
 	}
 	if err := Validate(ok()); err != nil {
 		t.Fatalf("valid file: %v", err)
 	}
-	for name, mut := range map[string]func(*catalog.RegionsFile){
-		"schema":    func(f *catalog.RegionsFile) { f.SchemaVersion = 2 },
-		"version":   func(f *catalog.RegionsFile) { f.Version = "x" },
-		"empty":     func(f *catalog.RegionsFile) { f.Regions = nil },
-		"license":   func(f *catalog.RegionsFile) { f.License = "" },
-		"credit":    func(f *catalog.RegionsFile) { f.Attribution = "" },
-		"duplicate": func(f *catalog.RegionsFile) { f.Regions = append(f.Regions, f.Regions[0]) },
-		"subtype":   func(f *catalog.RegionsFile) { f.Regions[0].Subtype = "locality" },
-		"country":   func(f *catalog.RegionsFile) { f.Regions[0].Country = "aa" },
-		"bbox":      func(f *catalog.RegionsFile) { f.Regions[0].BBox[1] = 20 },
+	for name, mut := range map[string]func(*manifest.RegionsFile){
+		"schema":    func(f *manifest.RegionsFile) { f.SchemaVersion = 2 },
+		"version":   func(f *manifest.RegionsFile) { f.Version = "x" },
+		"empty":     func(f *manifest.RegionsFile) { f.Regions = nil },
+		"license":   func(f *manifest.RegionsFile) { f.License = "" },
+		"credit":    func(f *manifest.RegionsFile) { f.Attribution = "" },
+		"duplicate": func(f *manifest.RegionsFile) { f.Regions = append(f.Regions, f.Regions[0]) },
+		"subtype":   func(f *manifest.RegionsFile) { f.Regions[0].Subtype = "locality" },
+		"country":   func(f *manifest.RegionsFile) { f.Regions[0].Country = "aa" },
+		"bbox":      func(f *manifest.RegionsFile) { f.Regions[0].BBox[1] = 20 },
 	} {
 		f := ok()
 		mut(f)
@@ -328,7 +328,7 @@ func TestValidate(t *testing.T) {
 
 func TestSnapshotRegionParams(t *testing.T) {
 	geom := json.RawMessage(`{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}`)
-	s := catalog.NewSnapshot(catalog.File{}, []catalog.RegionEntry{{ID: "d-x", Name: "X", Geometry: geom},
+	s := manifest.NewSnapshot(manifest.File{}, []manifest.RegionEntry{{ID: "d-x", Name: "X", Geometry: geom},
 		{ID: "d-y", Name: "Y"}}, "bundled")
 	p := model.Params{"region": map[string]any{"id": "d-x", "name": "X", "bbox": []float64{0, 0, 1, 1}}, "other": 1}
 	got := s.RegionParams(p)
@@ -344,7 +344,7 @@ func TestSnapshotRegionParams(t *testing.T) {
 			t.Errorf("RegionParams(%v) = %v", in, out)
 		}
 	}
-	var nilSnap *catalog.Snapshot
+	var nilSnap *manifest.Snapshot
 	if out := nilSnap.RegionParams(p); fmt.Sprint(out) != fmt.Sprint(p) {
 		t.Error("nil snapshot")
 	}

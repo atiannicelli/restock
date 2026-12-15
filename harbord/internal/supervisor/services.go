@@ -20,7 +20,7 @@ type Builtin struct {
 	Status func(ctx context.Context) (state, reason string)
 	// Version reports a container service's version. Optional.
 	Version func() string
-	// Serving counts the stock entries a container service serves. Optional.
+	// Serving counts the store entries a container service serves. Optional.
 	Serving func() int
 	// Control starts, stops or restarts a container service: verb is "start", "stop" or "restart". Nil means the
 	// service can't be controlled.

@@ -23,7 +23,7 @@ import (
 const ClientCookie = "harbor_client"
 
 // LegacyClientCookie is the cookie's name before the rename; it is read, never set.
-const LegacyClientCookie = "restock_client"
+const LegacyClientCookie = "resupply_client"
 
 func cookieClientID(r *http.Request) string {
 	for _, name := range []string{ClientCookie, LegacyClientCookie} {

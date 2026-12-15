@@ -525,7 +525,7 @@ func (m *Monitor) alert(ctx context.Context, first bool, prev, cur Status) {
 	case cur.Up() && !prev.Up():
 		m.o.Alerts.Resolve(ctx, alerts.InternetLost, none)
 		m.o.Alerts.Raise(ctx, alerts.InternetRestored, alerts.Info, "The internet is back",
-			"Snug Harbor can reach the internet again. Restocks that were waiting will run now.", none)
+			"Snug Harbor can reach the internet again. Resupplies that were waiting will run now.", none)
 	}
 }
 
@@ -533,11 +533,11 @@ func lostText(state string) (title, message string) {
 	switch state {
 	case Captive:
 		return "The network needs a sign-in", "The network answered with a sign-in page (a captive portal), so Snug Harbor " +
-			"can't reach the internet. Everything stocked keeps working, and restocks wait until the internet is back."
+			"can't reach the internet. Everything stowed keeps working, and resupplies wait until the internet is back."
 	case NoNetwork:
 		return "The Mac isn't on a network", "The Mac has no Ethernet or Wi-Fi connection, so phones and laptops " +
-			"can't reach Snug Harbor. Everything stocked keeps working on the Mac itself."
+			"can't reach Snug Harbor. Everything stowed keeps working on the Mac itself."
 	}
-	return "The internet is down", "Snug Harbor can't reach the internet. Everything stocked keeps working, and " +
-		"restocks wait until the internet is back."
+	return "The internet is down", "Snug Harbor can't reach the internet. Everything stowed keeps working, and " +
+		"resupplies wait until the internet is back."
 }

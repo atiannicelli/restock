@@ -2,7 +2,7 @@ import HarborAPI
 import HarborKit
 import SwiftUI
 
-/// The main window: a sidebar of screens, with the storage plan sheet on top when one is open.
+/// The main window: a sidebar of screens, with the stow plan sheet on top when one is open.
 public struct MainWindow: View {
     @Bindable var env: AppEnvironment
 
@@ -21,20 +21,20 @@ public struct MainWindow: View {
         } detail: {
             ScreenView(env: env, screen: env.screen)
         }
-        .sheet(item: planBinding) { model in
-            PlanSheet(model: model) { env.closePlan() }
+        .sheet(item: stowPlanBinding) { model in
+            StowPlanSheet(model: model) { env.closeStowPlan() }
         }
         .frame(minWidth: 900, minHeight: 600)
     }
 
-    private var planBinding: Binding<PlanModel?> {
-        Binding(get: { env.plan }, set: { if $0 == nil { env.closePlan() } })
+    private var stowPlanBinding: Binding<StowPlanModel?> {
+        Binding(get: { env.stowPlan }, set: { if $0 == nil { env.closeStowPlan() } })
     }
 
     private func badge(for screen: Screen) -> Int {
         switch screen {
         case .status: env.store.alerts.filter { $0.severity != .info }.count
-        case .stock: env.store.stock.filter { $0.state == .failed }.count
+        case .stores: env.store.stores.filter { $0.state == .failed }.count
         default: 0
         }
     }
@@ -70,11 +70,11 @@ public struct ScreenView: View {
             } else {
                 switch screen {
                 case .status: StatusView(env: env)
-                case .catalog: CatalogView(env: env)
-                case .stock: StockView(env: env)
+                case .manifest: ManifestView(env: env)
+                case .stores: StoresView(env: env)
                 case .storage: StorageView(env: env)
                 case .sharing: SharingView(store: env.store)
-                case .readiness: ReadinessView(store: env.store)
+                case .seaworthy: SeaworthyView(store: env.store)
                 }
             }
         }

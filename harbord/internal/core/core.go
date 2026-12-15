@@ -1,4 +1,4 @@
-// Package core defines the interfaces shared by adapters, the pre-flight planner and the restock pipeline.
+// Package core defines the interfaces shared by adapters, the stow planner and the resupply pipeline.
 package core
 
 import (
@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// Request identifies what to stock: an item, a variant, its effective source config and parameters.
+// Request identifies what to stow: an item, a variant, its effective source config and parameters.
 type Request struct {
-	Item    *catalog.Item
+	Item    *manifest.Supply
 	Variant string
 	// Config is the item's source config with the variant's merge patch applied.
 	Config json.RawMessage
@@ -86,7 +86,7 @@ type Env struct {
 	Log  *slog.Logger
 	// Ollama pulls models through the supervised Ollama, or is nil when Ollama is not running.
 	Ollama OllamaPuller
-	// WorkDir is a scratch directory on the entry's volume, for temporary files during a build.
+	// WorkDir is a scratch directory on the entry's dock, for temporary files during a build.
 	WorkDir string
 	// BandwidthLimit caps download speed in bytes per second (0 = unlimited).
 	BandwidthLimit int64
@@ -102,7 +102,7 @@ type OllamaPuller interface {
 
 // Adapter knows how to find, size, fetch, verify and build one kind of source.
 //
-// The pipeline calls Check, then Size (pre-flight), then Fetch into an empty staging directory, then Verify, then
+// The pipeline calls Check, then Size (stow plan), then Fetch into an empty staging directory, then Verify, then
 // Build. After Build, the staging directory's "out" subfolder (or the staging directory itself if "out" does not
 // exist) holds exactly the files of the new version, which activation renames into place.
 type Adapter interface {
@@ -113,7 +113,7 @@ type Adapter interface {
 	Build(ctx context.Context, env *Env, req Request, v *Version, staging string, p Progress) error
 }
 
-// Resolver measures a version's download size before anything downloads (catalog size.resolver).
+// Resolver measures a version's download size before anything downloads (manifest size.resolver).
 type Resolver interface {
 	Name() string
 	Resolve(ctx context.Context, env *Env, req Request, v *Version) (*Size, error)

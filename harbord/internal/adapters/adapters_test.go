@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
@@ -15,10 +15,10 @@ type offline struct{}
 
 func (offline) RoundTrip(*http.Request) (*http.Response, error) { return nil, core.ErrOffline }
 
-// TestCatalogItems checks every MVP catalog item has a registered adapter and resolver, and that each variant's
+// TestSupplies checks every MVP supply has a registered adapter and resolver, and that each variant's
 // config decodes: Check gets as far as its first request (refused as offline) or succeeds without one.
-func TestCatalogItems(t *testing.T) {
-	f, err := catalog.LoadDir("../../../catalog")
+func TestSupplies(t *testing.T) {
+	f, err := manifest.LoadDir("../../../catalog")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,8 +27,8 @@ func TestCatalogItems(t *testing.T) {
 	env := &core.Env{HTTP: &http.Client{Transport: offline{}}}
 	region := model.Params{"region": model.Region{ID: "us-ma", Name: "Massachusetts", BBox: [4]float64{-73.5, 41.2, -69.9, 42.9}}}
 	checked := map[string]int{}
-	for i := range f.Items {
-		it := &f.Items[i]
+	for i := range f.Supplies {
+		it := &f.Supplies[i]
 		if it.Source.Adapter == "overture-geoparquet" {
 			continue
 		}
@@ -57,7 +57,7 @@ func TestCatalogItems(t *testing.T) {
 	t.Logf("variants checked: %v", checked)
 	for _, name := range []string{"kiwix-opds", "http-file", "http-index", "github-release", "ollama-registry", "overture-pmtiles"} {
 		if checked[name] == 0 {
-			t.Errorf("no catalog item uses %s", name)
+			t.Errorf("no supply uses %s", name)
 		}
 	}
 }
@@ -72,7 +72,7 @@ func TestResolverFallsBackToItemCheck(t *testing.T) {
 		}
 	}
 	env := &core.Env{HTTP: &http.Client{Transport: offline{}}}
-	it := &catalog.Item{ID: "x", Source: catalog.Source{Adapter: "no-such-adapter"}}
+	it := &manifest.Supply{ID: "x", Source: manifest.Source{Adapter: "no-such-adapter"}}
 	_, err := reg.Resolvers["http-head"].Resolve(context.Background(), env, core.Request{Item: it, Config: []byte(`{}`)}, nil)
 	if !errors.Is(err, core.ErrUnknownAdapter) {
 		t.Fatalf("err = %v", err)

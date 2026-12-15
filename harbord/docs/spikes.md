@@ -10,7 +10,7 @@ that closes the spike.
 ## Before you start
 
 1. Build the daemon: `cd harbord && make build`.
-2. Install Ollama's CLI (`brew install ollama`) or unpack the release that the catalog's `runtime-ollama` item pins.
+2. Install Ollama's CLI (`brew install ollama`) or unpack the release that the manifest's `runtime-ollama` item pins.
 3. Create a throwaway service user. Snug Harbor's helper normally does this; for the spike, do it by hand:
 
    ```sh
@@ -94,7 +94,7 @@ binds `127.0.0.1:80` all the time, and `0.0.0.0:80` while LAN sharing is on. Bot
 
    ```sh
    sudo -u _harbor_spike ./bin/harbord --dev --state-dir /Users/Shared/SnugHarborSpike/state \
-     --stockpile /Users/Shared/SnugHarborSpike/stock --local-catalog ../catalog --gateway-port 80
+     --stores /Users/Shared/SnugHarborSpike/stores --local-manifest ../manifest --gateway-port 80
    ```
 
 3. Check the loopback listener: `curl -sI http://127.0.0.1/` returns `200`.
@@ -147,18 +147,18 @@ FileVault on). Findings:
   or `--disable-kernel-install`, to `container system start`.
 - **The fallback**, a LaunchAgent in the admin's `gui/<uid>` session, also worked, but Snug Harbor doesn't use it. A
   second agent running as the admin would fight `harbord`'s over the runtime and own files `_harbor` needs. Instead,
-  if the runtime won't start before login, the agent retries until someone logs in and the readiness checklist
+  if the runtime won't start before login, the agent retries until someone logs in and the seaworthiness checklist
   suggests automatic login.
-- **Storage.** Postgres runs on a container volume, which Immich recommends over shared filesystems, and the library
-  in a folder shared from the Mac. A volume attaches to only one running container.
+- **Storage.** Postgres runs on a container dock, which Immich recommends over shared filesystems, and the library
+  in a folder shared from the Mac. A dock attaches to only one running container.
 - **Memory.** About 5.2 GB under load with the limits in `services/immich/stack.go`; `harbord` reserves 6.3 GB.
 - **Networking.** Only the server is published, on `127.0.0.1:8706`. The Mac itself can reach Postgres and Valkey on
   the runtime's network, so both have random passwords.
 - **Offline.** Saving all four images, the runtime's init image and the guest kernel was enough to recreate
-  everything with the network off. The machine-learning models are stocked into Immich's model cache.
+  everything with the network off. The machine-learning models are stowed into Immich's model cache.
 - **Risks.** The runtime is young and has no restart policy, so the agent is the watchdog. Only one runtime can run
   per Mac. The runtime's per-user helpers linger after it stops until the next reboot. GHCR rate-limits large image
-  downloads, so stocking retries.
+  downloads, so stowing retries.
 
 The one thing not yet proven is a cold boot with nobody logged in. Run it on the Mac that will serve Photos.
 
@@ -184,7 +184,7 @@ The one thing not yet proven is a cold boot with nobody logged in. Run it on the
 **Pass.** The ping returns `{"res":"pong"}`, the console user is `root` (the login window), the agent is running in the
 `Background` session, and the log shows the stack came up before your SSH login (`last -1`). If the log shows
 `waiting_for_login` instead, Photos needs automatic login on this Mac; keep `immich.log` and the output of
-`log show --last boot --predicate 'process == "launchd"' | grep -i restock` in the pull request.
+`log show --last boot --predicate 'process == "launchd"' | grep -i resupply` in the pull request.
 
 **Clean up.** Nothing; Snug Harbor keeps running.
 

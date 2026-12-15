@@ -9,8 +9,8 @@ import { buildStyle, overlayFont, textFonts } from '../src/map/style';
 
 function source(kind: 'overview' | 'region', themes: string[]): MapSource {
   return {
-    stock_id: 'stk_1',
-    item_id: `overture-${kind}`,
+    store_id: 'stk_1',
+    supply_id: `overture-${kind}`,
     kind,
     name: kind === 'overview' ? 'World' : 'Vermont',
     bbox: kind === 'overview' ? [-180, -85, 180, 85] : [-73.4, 42.7, -71.5, 45],
@@ -20,7 +20,7 @@ function source(kind: 'overview' | 'region', themes: string[]): MapSource {
     themes,
     files: themes.map((theme) => ({ theme, url: `/maps/data/stk_1/${kind}-${theme}.pmtiles`, bytes: 1 })),
     state: 'ready',
-    last_restocked_at: null,
+    last_resupplied_at: null,
   } as MapSource;
 }
 
@@ -56,7 +56,7 @@ describe('buildStyle', () => {
 describe('prepareStyle', () => {
   const origin = 'http://192.168.1.20';
 
-  it('points stockpile URLs at the page origin and leaves others alone', () => {
+  it('points stores URLs at the page origin and leaves others alone', () => {
     expect(rebaseUrl('pmtiles://http://harbor.local/maps/data/a/base.pmtiles', origin)).toBe(
       'pmtiles://http://192.168.1.20/maps/data/a/base.pmtiles',
     );
@@ -117,7 +117,7 @@ describe('overlayFont', () => {
 });
 
 describe('mapCredits', () => {
-  it('names OpenStreetMap and Overture whenever a stocked map credits them', () => {
+  it('names OpenStreetMap and Overture whenever a stowed map credits them', () => {
     expect(
       mapCredits([
         '© OpenStreetMap contributors, Overture Maps Foundation',

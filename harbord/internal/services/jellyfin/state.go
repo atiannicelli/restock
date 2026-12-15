@@ -45,12 +45,12 @@ type backupInfo struct {
 type pendingUpgrade struct {
 	From    string    `json:"from"`
 	To      string    `json:"to"`
-	StockID string    `json:"stock_id"`
+	StoreID string    `json:"store_id"`
 	Since   time.Time `json:"since"`
 }
 
 type rollback struct {
-	// From is the stocked version the admin rolled back from; To is the backed-up version running instead.
+	// From is the stowed version the admin rolled back from; To is the backed-up version running instead.
 	From string    `json:"from"`
 	To   string    `json:"to"`
 	At   time.Time `json:"at"`

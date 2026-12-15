@@ -17,10 +17,10 @@ const (
 	// appCSP covers the portal and the API.
 	appCSP = "default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; " +
 		"base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-	// contentCSP covers other proxied and stocked content. Book pages under /library/content/ get no policy from the
+	// contentCSP covers other proxied and stowed content. Book pages under /library/content/ get no policy from the
 	// gateway: the portal's reader frames them and kiwix-serve sets its own.
 	contentCSP = "frame-ancestors 'none'"
-	// sandboxCSP covers stocked HTML, SVG and XML files, so they can't run scripts on the portal's origin.
+	// sandboxCSP covers stowed HTML, SVG and XML files, so they can't run scripts on the portal's origin.
 	sandboxCSP = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
 		"media-src 'self'; frame-ancestors 'none'"
 )
@@ -36,11 +36,11 @@ func (g *Gateway) handler() http.Handler {
 	}
 	mux.HandleFunc("/api/", notFound)
 	mux.Handle("/library/", g.kiwixProxy())
-	mux.Handle("/maps/data/{stock_id}/{file}", readOnly(http.HandlerFunc(g.mapData)))
+	mux.Handle("/maps/data/{store_id}/{file}", readOnly(http.HandlerFunc(g.mapData)))
 	mux.Handle("/maps/assets/", readOnly(http.HandlerFunc(g.mapAssets)))
 	mux.HandleFunc("/maps/", notFound)
-	mux.Handle("/files/{stock_id}/", readOnly(http.HandlerFunc(g.files)))
-	mux.Handle("/files/{stock_id}/source/", readOnly(http.HandlerFunc(g.sourceFiles)))
+	mux.Handle("/files/{store_id}/", readOnly(http.HandlerFunc(g.files)))
+	mux.Handle("/files/{store_id}/source/", readOnly(http.HandlerFunc(g.sourceFiles)))
 	mux.Handle("/files/{$}", readOnly(http.RedirectHandler("/#/files", http.StatusFound)))
 	mux.Handle("/files", readOnly(http.RedirectHandler("/#/files", http.StatusFound)))
 	for prefix, h := range g.o.Extra {

@@ -13,23 +13,23 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/preflight"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/stowplan"
 )
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // fetchSource downloads a copyleft item's source archive into the job's work directory when it is small enough to
-// stock. A failure only costs the local copy, since the portal still links to the publisher, so it returns an error
+// stow. A failure only costs the local copy, since the portal still links to the publisher, so it returns an error
 // only when the job is cancelled.
-func (p *Pipeline) fetchSource(h *handle, env *core.Env, it *catalog.Item, v *core.Version) error {
+func (p *Pipeline) fetchSource(h *handle, env *core.Env, it *manifest.Supply, v *core.Version) error {
 	sc := it.SourceCode
-	if !sc.Stocked() {
+	if !sc.Stowed() {
 		return nil
 	}
 	u := sc.URLFor(v.ID)
-	dest := filepath.Join(env.WorkDir, catalog.SourceDir, sourceFileName(it.ID, v.ID, u))
+	dest := filepath.Join(env.WorkDir, manifest.SourceDir, sourceFileName(it.ID, v.ID, u))
 	if exists(dest) {
 		return nil
 	}
@@ -37,16 +37,16 @@ func (p *Pipeline) fetchSource(h *handle, env *core.Env, it *catalog.Item, v *co
 		if h.ctx.Err() != nil {
 			return h.ctx.Err()
 		}
-		p.logf(h.doc.ID, "warn", "Couldn't stock the source code (%v); the portal links to it instead.", err)
+		p.logf(h.doc.ID, "warn", "Couldn't stow the source code (%v); the portal links to it instead.", err)
 		return nil
 	}
-	p.logf(h.doc.ID, "info", "Stocked the source code from %s.", u)
+	p.logf(h.doc.ID, "info", "Stowed the source code from %s.", u)
 	return nil
 }
 
-// placeSource moves a stocked source archive from the work directory into the directory that will be sealed.
+// placeSource moves a stowed source archive from the work directory into the directory that will be sealed.
 func placeSource(work, staging string) error {
-	src := filepath.Join(work, catalog.SourceDir)
+	src := filepath.Join(work, manifest.SourceDir)
 	if !exists(src) {
 		return nil
 	}
@@ -54,10 +54,10 @@ func placeSource(work, staging string) error {
 	if fi, err := os.Stat(filepath.Join(staging, "out")); err == nil && fi.IsDir() {
 		dir = filepath.Join(staging, "out")
 	}
-	return moveInto(src, filepath.Join(dir, catalog.SourceDir))
+	return moveInto(src, filepath.Join(dir, manifest.SourceDir))
 }
 
-func sourceFileName(itemID, version, rawURL string) string {
+func sourceFileName(supplyID, version, rawURL string) string {
 	ext := ""
 	if u, err := url.Parse(rawURL); err == nil {
 		p := strings.ToLower(u.Path)
@@ -71,7 +71,7 @@ func sourceFileName(itemID, version, rawURL string) string {
 			ext = unsafeName.ReplaceAllString(path.Ext(p), "")
 		}
 	}
-	return unsafeName.ReplaceAllString(itemID+"-"+version, "-") + "-source" + ext
+	return unsafeName.ReplaceAllString(supplyID+"-"+version, "-") + "-source" + ext
 }
 
 // fetchCapped downloads rawURL to dest, giving up once it is larger than limit.
@@ -91,7 +91,7 @@ func fetchCapped(ctx context.Context, c *http.Client, rawURL, dest string, limit
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s returned %s", rawURL, resp.Status)
 	}
-	tooBig := fmt.Errorf("the archive is larger than %s", preflight.FormatBytes(limit))
+	tooBig := fmt.Errorf("the archive is larger than %s", stowplan.FormatBytes(limit))
 	if resp.ContentLength > limit {
 		return tooBig
 	}

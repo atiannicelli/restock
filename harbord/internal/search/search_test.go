@@ -462,7 +462,7 @@ func TestService(t *testing.T) {
 	if svc.ID() != "search" {
 		t.Error(svc.ID())
 	}
-	sv := core.Served{Entry: &model.StockEntry{ID: "stk_1"}, Dir: filepath.Dir(path), Files: []string{"search.sqlite"}}
+	sv := core.Served{Entry: &model.StoreEntry{ID: "stk_1"}, Dir: filepath.Dir(path), Files: []string{"search.sqlite"}}
 	if err := svc.Activate(ctx, sv); err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +475,7 @@ func TestService(t *testing.T) {
 	if err := svc.Health(ctx, sv); err == nil || ix.Available() {
 		t.Error("healthy after deactivate")
 	}
-	if err := svc.Activate(ctx, core.Served{Entry: &model.StockEntry{ID: "stk_2"}, Dir: t.TempDir()}); err == nil {
+	if err := svc.Activate(ctx, core.Served{Entry: &model.StoreEntry{ID: "stk_2"}, Dir: t.TempDir()}); err == nil {
 		t.Error("activated a folder without an index")
 	}
 	if err := svc.Activate(ctx, core.Served{Dir: filepath.Dir(path)}); err == nil {

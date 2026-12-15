@@ -315,9 +315,9 @@ func (p *fakePlaces) Search(_ context.Context, q PlaceQuery) ([]Place, error) {
 const placeID = "08f2baa8a10c4b2a0345c3e1b2d4f6a7"
 
 var (
-	qwen8  = Model{StockID: ids.New(ids.Stock), Name: "qwen3:8b", Title: "Qwen3 8B", Family: "qwen3", Capabilities: []string{"completion", "tools", "thinking"}, ContextLength: 40960, RAMBytes: 6e9}
-	nomic  = Model{StockID: ids.New(ids.Stock), Name: "nomic-embed-text:latest", Title: "Nomic Embed Text", Capabilities: []string{"embedding"}, RAMBytes: 3e8}
-	gemma3 = Model{StockID: ids.New(ids.Stock), Name: "gemma3:4b", Title: "Gemma 3 4B", Capabilities: []string{"completion", "vision"}, RAMBytes: 4e9}
+	qwen8  = Model{StoreID: ids.New(ids.Stores), Name: "qwen3:8b", Title: "Qwen3 8B", Family: "qwen3", Capabilities: []string{"completion", "tools", "thinking"}, ContextLength: 40960, RAMBytes: 6e9}
+	nomic  = Model{StoreID: ids.New(ids.Stores), Name: "nomic-embed-text:latest", Title: "Nomic Embed Text", Capabilities: []string{"embedding"}, RAMBytes: 3e8}
+	gemma3 = Model{StoreID: ids.New(ids.Stores), Name: "gemma3:4b", Title: "Gemma 3 4B", Capabilities: []string{"completion", "vision"}, RAMBytes: 4e9}
 )
 
 func installed(ms ...Model) []ollamaapi.ModelInfo {
@@ -338,9 +338,9 @@ type fixture struct {
 	srv      *httptest.Server
 	contract *apitest.Contract
 
-	mu      sync.Mutex
-	stocked []Model
-	offset  time.Duration
+	mu     sync.Mutex
+	stowed []Model
+	offset time.Duration
 }
 
 func newFixture(t *testing.T, mod func(*Options)) *fixture {
@@ -355,7 +355,7 @@ func newFixture(t *testing.T, mod func(*Options)) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	f := &fixture{db: db, ol: newFakeOllama(t), contract: apitest.Portal(t), stocked: []Model{qwen8, nomic}}
+	f := &fixture{db: db, ol: newFakeOllama(t), contract: apitest.Portal(t), stowed: []Model{qwen8, nomic}}
 	f.ol.models = installed(qwen8, nomic)
 	f.lib = &fakeLibrary{available: true,
 		hits: []LibraryHit{{BookID: "wikipedia_en_medicine_maxi", BookTitle: "Wikipedia Medicine", Path: "A/Burn",
@@ -379,7 +379,7 @@ func newFixture(t *testing.T, mod func(*Options)) *fixture {
 		Models: func(context.Context) ([]Model, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			return append([]Model{}, f.stocked...), nil
+			return append([]Model{}, f.stowed...), nil
 		},
 		Budget:    func() int64 { return 16 << 30 },
 		Heartbeat: 40 * time.Millisecond,
@@ -419,9 +419,9 @@ func (f *fixture) refresh() {
 	f.svc.cacheMu.Unlock()
 }
 
-func (f *fixture) setModels(stocked []Model, inst ...Model) {
+func (f *fixture) setModels(stowed []Model, inst ...Model) {
 	f.mu.Lock()
-	f.stocked = stocked
+	f.stowed = stowed
 	f.mu.Unlock()
 	f.ol.set(func(o *fakeOllama) { o.models = installed(inst...) })
 	f.refresh()
@@ -700,22 +700,22 @@ func TestInfoAndModelChoice(t *testing.T) {
 		t.Errorf("info: %s", b)
 	}
 
-	qwen14 := Model{StockID: ids.New(ids.Stock), Name: "qwen3:14b", Capabilities: qwen8.Capabilities, RAMBytes: 9e9}
-	qwen32 := Model{StockID: ids.New(ids.Stock), Name: "qwen3:32b", Capabilities: qwen8.Capabilities, RAMBytes: 20e9}
+	qwen14 := Model{StoreID: ids.New(ids.Stores), Name: "qwen3:14b", Capabilities: qwen8.Capabilities, RAMBytes: 9e9}
+	qwen32 := Model{StoreID: ids.New(ids.Stores), Name: "qwen3:32b", Capabilities: qwen8.Capabilities, RAMBytes: 20e9}
 	all := []Model{qwen8, qwen14, qwen32, nomic, gemma3}
 	f.setModels(all, all...)
 	if m := f.svc.ChatModel(ctx); m == nil || m.Name != "qwen3:14b" {
 		t.Errorf("default chat model %+v, want the largest that fits", m)
 	}
-	f.patch(t, `{"chat_model": "`+qwen8.StockID+`"}`)
+	f.patch(t, `{"chat_model": "`+qwen8.StoreID+`"}`)
 	if m := f.svc.ChatModel(ctx); m == nil || m.Name != "qwen3:8b" {
 		t.Errorf("configured chat model %+v", m)
 	}
-	f.patch(t, `{"chat_model": "`+gemma3.StockID+`"}`)
+	f.patch(t, `{"chat_model": "`+gemma3.StoreID+`"}`)
 	if m := f.svc.ChatModel(ctx); m == nil || m.Name != "qwen3:14b" {
 		t.Errorf("a configured model without tools should fall back, got %+v", m)
 	}
-	if m := f.svc.EmbeddingChoice(ctx); m == nil || m.StockID != nomic.StockID {
+	if m := f.svc.EmbeddingChoice(ctx); m == nil || m.StoreID != nomic.StoreID {
 		t.Errorf("embedding model %+v", m)
 	}
 
@@ -726,15 +726,15 @@ func TestInfoAndModelChoice(t *testing.T) {
 
 	sid := f.newSession(t, "client-a")
 	for _, tc := range []struct {
-		stocked, inst []Model
+		stowed, inst  []Model
 		down          bool
 		reason, admin string
 	}{
-		{stocked: []Model{gemma3, nomic}, inst: []Model{gemma3, nomic}, reason: ReasonNoToolsModel, admin: "no_tools_model"},
-		{stocked: []Model{nomic}, inst: []Model{nomic}, reason: ReasonNoModel, admin: "no_model"},
-		{stocked: []Model{qwen8}, inst: []Model{qwen8}, down: true, reason: ReasonServiceDown, admin: "ollama_down"},
+		{stowed: []Model{gemma3, nomic}, inst: []Model{gemma3, nomic}, reason: ReasonNoToolsModel, admin: "no_tools_model"},
+		{stowed: []Model{nomic}, inst: []Model{nomic}, reason: ReasonNoModel, admin: "no_model"},
+		{stowed: []Model{qwen8}, inst: []Model{qwen8}, down: true, reason: ReasonServiceDown, admin: "ollama_down"},
 	} {
-		f.setModels(tc.stocked, tc.inst...)
+		f.setModels(tc.stowed, tc.inst...)
 		f.ol.set(func(o *fakeOllama) { o.down = tc.down })
 		resp, b := f.do(t, http.MethodGet, "/api/v1/ask", "", "")
 		info := decode[Info](t, b)
@@ -778,13 +778,13 @@ func TestAISettings(t *testing.T) {
 	}
 
 	a = f.patch(t, `{"keep_alive":"PT1H30M","max_queue":4,"allow_uploads":true,"context_length":8192,
-		"extra_instructions":"Answer in French.","embedding_model":"`+nomic.StockID+`"}`)
+		"extra_instructions":"Answer in French.","embedding_model":"`+nomic.StoreID+`"}`)
 	if err := admin.ValidateValue("AiSettings", a); err != nil {
 		t.Error(err)
 	}
 	st := f.svc.settings(ctx)
 	if st.KeepAlive != 90*time.Minute || st.MaxQueue != 4 || !st.AllowUploads || st.ContextLength != 8192 ||
-		st.ExtraInstructions != "Answer in French." || st.EmbeddingModel != nomic.StockID || st.MaxToolRounds != 6 {
+		st.ExtraInstructions != "Answer in French." || st.EmbeddingModel != nomic.StoreID || st.MaxToolRounds != 6 {
 		t.Errorf("settings: %+v", st)
 	}
 	if got := f.svc.DocumentsConfig(ctx); !got.AllowUploads || got.EmbeddingModel != nomic.Name {

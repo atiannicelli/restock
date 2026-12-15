@@ -67,11 +67,11 @@ public final class MediaModel {
 
     var api: any APIProtocol { store.api }
 
-    /// Whether Jellyfin is in the stock.
-    public var isStocked: Bool { status?.stockId != nil }
+    /// Whether Jellyfin is in the stow.
+    public var isStowed: Bool { status?.storeId != nil }
 
-    /// The stock entry of the Jellyfin server.
-    public var entry: Schemas.StockEntry? { store.stock.first { $0.itemId == Self.serverItem } }
+    /// The store entry of the Jellyfin server.
+    public var entry: Schemas.StoreEntry? { store.stores.first { $0.supplyId == Self.serverItem } }
 
     /// The address for the Mac's browser, such as `http://harbor.local/media`.
     public var serverURL: String? { status?.serverUrls.first }
@@ -86,26 +86,26 @@ public final class MediaModel {
     public var webURL: URL? { serverURL.flatMap { URL(string: $0 + "/web/") } }
 
     /// Online drives Snug Harbor manages, external ones first, for choosing where media goes.
-    public var drives: [Schemas.Volume] {
-        store.volumes
+    public var drives: [Schemas.Dock] {
+        store.docks
             .filter { $0.adopted && $0.state == .online }
             .sorted { ($0.kind == .external ? 0 : 1, $0.name) < ($1.kind == .external ? 0 : 1, $1.name) }
     }
 
     /// The drive suggested for media: an external one, which keeps large files off the internal disk.
-    public var suggestedDrive: Schemas.Volume? {
+    public var suggestedDrive: Schemas.Dock? {
         if let drive = status?.drive, drive.kind == .external { return nil }
-        return drives.first { $0.kind == .external && $0.id != status?.drive?.volumeId }
+        return drives.first { $0.kind == .external && $0.id != status?.drive?.dockId }
     }
 
-    /// A plan that adds Jellyfin with its media folders on `volumeId`.
-    public static func addRequest(volumeId: String?) -> Schemas.PlanRequest {
-        .init(changes: [.add(.init(op: .add, itemId: serverItem, volumeId: volumeId))])
+    /// A stow plan that adds Jellyfin with its media folders on `dockId`.
+    public static func addRequest(dockId: String?) -> Schemas.StowPlanRequest {
+        .init(changes: [.add(.init(op: .add, supplyId: serverItem, dockId: dockId))])
     }
 
-    /// A plan that moves Jellyfin and its media folders' home to `volumeId`. Files already in the folders stay put.
-    public func moveRequest(to volumeId: String) -> Schemas.PlanRequest? {
-        entry.map { CatalogModel.moveRequest($0, to: volumeId) }
+    /// A stow plan that moves Jellyfin and its media folders' home to `dockId`. Files already in the folders stay put.
+    public func moveRequest(to dockId: String) -> Schemas.StowPlanRequest? {
+        entry.map { ManifestModel.moveRequest($0, to: dockId) }
     }
 
     public func load() async {
@@ -156,7 +156,7 @@ public final class MediaModel {
         }
     }
 
-    /// Removes `person` from the list and turns off their accounts. Their watch history stays in Jellyfin.
+    /// Removes `person` from the list and turns off their accounts. Their watch logbook stays in Jellyfin.
     public func remove(_ person: Schemas.Person) async {
         await perform {
             _ = try await APIError.unwrap(api.removeMediaPerson(path: .init(personId: person.id))) { try $0.noContent }

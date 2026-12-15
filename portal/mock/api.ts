@@ -472,12 +472,12 @@ function getArchives(): Archives {
   const sizes: Record<string, number> = {};
   for (const [theme, layers] of Object.entries(overviewLayers())) {
     const data = writeArchive({ layers, bbox: [-170, 5, -50, 75], minZoom: 0, maxZoom: 6, name: `overview ${theme}`, attribution: 'Overture Maps Foundation' });
-    files.set(`/maps/data/${overview.stock_id}/${theme}.pmtiles`, data);
+    files.set(`/maps/data/${overview.store_id}/${theme}.pmtiles`, data);
     sizes[`overview/${theme}`] = data.length;
   }
   for (const [theme, layers] of Object.entries(regionLayers())) {
     const data = writeArchive({ layers, bbox: REGION_BBOX, minZoom: 0, maxZoom: 14, name: `region ${theme}`, attribution: 'Overture Maps Foundation' });
-    files.set(`/maps/data/${region.stock_id}/${theme}.pmtiles`, data);
+    files.set(`/maps/data/${region.store_id}/${theme}.pmtiles`, data);
     sizes[`region/${theme}`] = data.length;
   }
   archives = { files, sizes };
@@ -815,7 +815,7 @@ export function createMockApi(): MockApi {
       const q = (params.get('q') ?? '').trim();
       const found = FILES.filter(
         (f) =>
-          (!params.get('stock_id') || f.stock_id === params.get('stock_id')) &&
+          (!params.get('store_id') || f.store_id === params.get('store_id')) &&
           (!params.get('category') || f.category === params.get('category')) &&
           (!q || matches(`${f.title} ${f.filename} ${(f.tags ?? []).join(' ')}`, q)),
       );

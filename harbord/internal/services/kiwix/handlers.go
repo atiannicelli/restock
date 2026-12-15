@@ -9,7 +9,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 )
 
-// Categories are the catalog categories a book filter accepts.
+// Categories are the manifest categories a book filter accepts.
 var Categories = []string{
 	"reference", "medical", "survival", "food-agriculture", "repair-diy", "education", "books", "computing",
 	"communications", "language", "maps", "ai", "media", "apps", "runtime",

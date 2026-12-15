@@ -129,7 +129,7 @@ type Config struct {
 	AllowUploads      bool
 	UploadMaxBytes    int64
 	UploadsPerSession int
-	// EmbeddingModel is the Ollama name of the stocked embedding model, or "" when none is stocked.
+	// EmbeddingModel is the Ollama name of the stowed embedding model, or "" when none is stowed.
 	EmbeddingModel string
 }
 

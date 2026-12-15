@@ -5,7 +5,7 @@ let usage = """
     usage: harbor-mock [--socket PATH] [--fresh] [--speed N] [--frozen]
 
       --socket PATH  Unix socket to listen on (default: $TMPDIR/harbor-mock.sock)
-      --fresh        Start as a first run: nothing stocked and setup not finished
+      --fresh        Start as a first run: nothing stowed and setup not finished
       --speed N      Multiply download rates by N so jobs finish quickly (default: 1)
       --frozen       Never advance jobs, for repeatable screenshots
 

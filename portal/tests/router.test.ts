@@ -19,7 +19,7 @@ describe('router', () => {
 });
 
 describe('safeLibraryUrl', () => {
-  it('only opens stocked library pages from this origin', () => {
+  it('only opens stowed library pages from this origin', () => {
     expect(safeLibraryUrl('/library/content/wikem/A/Burns?x=1#top')).toBe('/library/content/wikem/A/Burns?x=1#top');
     expect(safeLibraryUrl(`${location.origin}/library/content/a/b`)).toBe('/library/content/a/b');
     expect(safeLibraryUrl('https://evil.example/library/content/a')).toBeNull();

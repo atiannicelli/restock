@@ -1,17 +1,17 @@
 # Snug Harbor architecture
 
-This document describes how Snug Harbor is built: the processes, where data lives, how items are stocked and restocked,
+This document describes how Snug Harbor is built: the processes, where data lives, how items are stowed and resupplied,
 how storage is planned, how maps, search and the AI work, how sharing on the local network works, and how the Mac
 recovers on its own after a power cut. The API contracts are in [`api/admin.openapi.yaml`](../api/admin.openapi.yaml)
-and [`api/portal.openapi.yaml`](../api/portal.openapi.yaml), and the catalog format is in [catalog.md](catalog.md).
+and [`api/portal.openapi.yaml`](../api/portal.openapi.yaml), and the manifest format is in [manifest.md](manifest.md).
 
 - [Principles](#principles)
 - [Overview](#overview)
 - [Components](#components)
 - [Process model and supervision](#process-model-and-supervision)
-- [State and the stockpile layout](#state-and-the-stockpile-layout)
-- [The restock pipeline](#the-restock-pipeline)
-- [Storage pre-flight](#storage-pre-flight)
+- [State and the stores layout](#state-and-the-stores-layout)
+- [The resupply pipeline](#the-resupply-pipeline)
+- [Storage stow plan](#storage-stow plan)
 - [Maps and offline search](#maps-and-offline-search)
 - [AI and Ask](#ai-and-ask)
 - [Networking and LAN sharing](#networking-and-lan-sharing)
@@ -23,12 +23,12 @@ and [`api/portal.openapi.yaml`](../api/portal.openapi.yaml), and the catalog for
 
 ## Principles
 
-1. **Offline first.** Once an item is stocked, serving it never needs the internet. The internet is used only to
-   stock, restock, sync the catalog and check connectivity.
+1. **Offline first.** Once an item is stowed, serving it never needs the internet. The internet is used only to
+   stow, resupply, sync the manifest and check connectivity.
 2. **Never break what works.** A new version replaces the old one only after it is verified and healthy. A failure at
    any step leaves the working copy live.
-3. **Know before you download.** Every change goes through a storage plan that shows what it needs, and the plan is
-   checked again before every scheduled restock.
+3. **Know before you download.** Every change goes through a stow plan that shows what it needs, and the stow plan is
+   checked again before every scheduled resupply.
 4. **Native and quiet.** Native macOS processes only, no Docker. One daemon supervises everything and runs before
    anyone logs in.
 5. **One door to the network.** Every helper listens on `127.0.0.1`. The gateway is the only process that listens on
@@ -48,15 +48,15 @@ flowchart LR
     SUP --> K["kiwix-serve"]
     SUP --> O["ollama"]
     SUP --> P2["Jellyfin, Kolibri<br/>Phase 2"]
-    PL --> SP[("Stockpile<br/>volumes")]
+    PL --> SP[("Stores<br/>docks")]
     K & O & P2 --> SP
   end
-  NET(("Publishers")) -. "stocking only" .-> PL
-  CAT["Signed catalog"] -. "daily sync" .-> D
+  NET(("Publishers")) -. "stowing only" .-> PL
+  CAT["Signed manifest"] -. "daily sync" .-> D
   LAN["Phones and laptops"] -- "harbor.local" --> GW
 ```
 
-The Mac runs one daemon, `harbord`. It keeps the catalog, the stock list and the schedules, downloads and verifies
+The Mac runs one daemon, `harbord`. It keeps the manifest, the store list and the schedules, downloads and verifies
 content, supervises the helper servers that serve it, and runs the gateway that the local network talks to. The
 menu-bar app is a thin admin client. The portal is a web app embedded in `harbord`.
 
@@ -64,9 +64,9 @@ menu-bar app is a thin admin client. The portal is a web app embedded in `harbor
 
 | Component | Language | Runs as | Role |
 |---|---|---|---|
-| `harbord` | Go | LaunchDaemon, user `_harbor` | Catalog sync, stock list, schedules, adapters, pre-flight, the restock pipeline, supervision, the gateway, connectivity monitoring, Bonjour, the Ask orchestrator, the admin and portal APIs |
-| SnugHarbor.app | Swift (SwiftUI) | The logged-in admin | Menu-bar app: onboarding, catalog browser, stock list, storage plans, sharing, readiness, alerts and logs |
-| `harbor-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting volumes, applying `pmset` and firewall settings, installing Apple's `container` runtime. Only the app calls it, over XPC |
+| `harbord` | Go | LaunchDaemon, user `_harbor` | Manifest sync, store list, schedules, adapters, stow plan, the resupply pipeline, supervision, the gateway, connectivity monitoring, Bonjour, the Ask orchestrator, the admin and portal APIs |
+| SnugHarbor.app | Swift (SwiftUI) | The logged-in admin | Menu-bar app: onboarding, manifest browser, store list, stow plan, sharing, seaworthiness, alerts and logs |
+| `harbor-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting docks, applying `pmset` and firewall settings, installing Apple's `container` runtime. Only the app calls it, over XPC |
 | Portal | TypeScript, Vite, MapLibre GL, pmtiles.js | Browser | The LAN web app, embedded in `harbord` with `go:embed`. No CDN, no remote fonts, no remote scripts |
 | `kiwix-serve` | C++ (official arm64 build) | Child of `harbord` | Serves ZIM files and their full-text search |
 | `ollama` | Go (official arm64 build) | Child of `harbord` | Runs the AI models on the Apple GPU |
@@ -82,8 +82,8 @@ Inside `harbord`:
 flowchart TB
   ADM["Admin API<br/>Unix socket"] --> CORE["Core services"]
   POR["Portal API"] --> CORE
-  CORE --> CS["Catalog sync"]
-  CORE --> PF["Pre-flight planner"]
+  CORE --> CS["Manifest sync"]
+  CORE --> PF["Pre-flight stow_planner"]
   CORE --> SCH["Scheduler"]
   SCH --> Q["Job queue"]
   Q --> PIPE["Pipeline"]
@@ -96,10 +96,10 @@ flowchart TB
   CORE --> DB[("harbord.db")]
 ```
 
-- **Catalog sync** fetches `catalog.json` and `regions.json` with their minisign signatures, verifies them against the
+- **Manifest sync** fetches `catalog.json` and `regions.json` with their minisign signatures, verifies them against the
   public key built into `harbord`, and keeps the last good copy.
-- **Pre-flight planner** turns a list of changes into a storage plan per volume (see [Storage
-  pre-flight](#storage-pre-flight)).
+- **Stow planner** turns a list of changes into a stow plan per dock (see [Storage
+  stow plan](#storage-stow plan)).
 - **Scheduler** decides what is due and queues jobs. **Job queue** runs them with concurrency limits. **Pipeline** runs
   each job's phases using the item's **adapter**.
 - **Supervisor** starts, health-checks and restarts the helper servers, and reloads them after an item changes.
@@ -118,13 +118,13 @@ minisign verification. Everything else is the Go standard library.
 home folder, and is started by launchd at boot, before any login. launchd keeps it alive (`KeepAlive`).
 
 `harbord` starts each helper as a child in its own process group, with a minimal environment and its working directory
-on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
+on the stores. Helpers bind to `127.0.0.1` on fixed ports:
 
 | Service | Port | Notes |
 |---|---|---|
 | Gateway (loopback) | 80 (8080 fallback) | Always on, so the portal works on the Mac itself |
 | `kiwix-serve` | 8701 | `--library <state>/kiwix/library.xml --monitorLibrary --urlRootLocation /library --nodatealiases --blockexternal` |
-| `ollama` | 8702 | `OLLAMA_HOST=127.0.0.1:8702`, `OLLAMA_MODELS` on the models volume, `OLLAMA_MAX_LOADED_MODELS=2` |
+| `ollama` | 8702 | `OLLAMA_HOST=127.0.0.1:8702`, `OLLAMA_MODELS` on the models dock, `OLLAMA_MAX_LOADED_MODELS=2` |
 | Kolibri | 8703 | Phase 2 |
 | Jellyfin | 8704 | Phase 2, base URL `/media`, served on the LAN at `/media` through the gateway |
 | Open WebUI | 8705 | Phase 2, add-on |
@@ -132,7 +132,7 @@ on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
 
 A non-default port keeps Snug Harbor's Ollama separate from any Ollama the user runs. `--nodatealiases` also serves each
 book under its name without the date (`wikipedia_en_all_maxi`), so links, bookmarks and Ask citations keep working
-after a restock replaces the file. `--blockexternal` stops pages from linking out to the internet.
+after a resupply replaces the file. `--blockexternal` stops pages from linking out to the internet.
 
 Each service has a health check: an HTTP probe every 30 seconds (kiwix-serve `/library/catalog/v2/root.xml`, Ollama
 `/api/version`, Jellyfin `/media/health`). Its state moves through:
@@ -150,7 +150,7 @@ stateDiagram-v2
   stopping --> stopped
   failed --> starting: manual start
   stopped --> unavailable: runtime missing
-  unavailable --> stopped: runtime stocked
+  unavailable --> stopped: runtime stowed
 ```
 
 - A crash or three failed probes in a row restart the service with exponential backoff (1 second doubling to 5 minutes).
@@ -158,7 +158,7 @@ stateDiagram-v2
   the menu bar.
 - On start, `harbord` kills any orphaned children recorded in its pid files. On exit, it stops each process group.
 - A service with nothing to serve (for example Kiwix with no ZIM files) stays `stopped`. One whose runtime isn't
-  stocked is `unavailable`.
+  stowed is `unavailable`.
 
 Logs go to `/Library/Logs/SnugHarbor/<service>.log`, rotated at 10 MB with five files kept.
 
@@ -179,8 +179,8 @@ Jellyfin answers, `harbord` completes its setup through Jellyfin's own API:
 Setup runs again if a step fails or the media drive changes; it repoints the libraries at the folders on the new drive
 and never moves files. Libraries the admin deletes in Jellyfin stay deleted. The **People** list in Settings › Media
 creates Jellyfin accounts through the same API, and removing someone turns their account off rather than deleting it,
-so their watch history is still there if they're added again. Each person can have accounts in more than one app:
-when Immich is stocked, the same list creates an Immich account with the same password, whose login email is the
+so their watch logbook is still there if they're added again. Each person can have accounts in more than one app:
+when Immich is stowed, the same list creates an Immich account with the same password, whose login email is the
 person's name in lower case at `harbor.local` (`sam@harbor.local`).
 
 Jellyfin watches the media folders for new files, but only the folders of libraries it has already found something
@@ -198,15 +198,15 @@ stops Jellyfin, restores the copy and runs the server files saved with it; every
 machine learning, PostgreSQL with VectorChord, and Valkey) on Apple's `container` runtime, which runs each container in
 a lightweight VM, without Docker.
 
-- **The runtime.** The catalog pins a release of Apple's signed installer package. `harbor-helper` installs it only
+- **The runtime.** The manifest pins a release of Apple's signed installer package. `harbor-helper` installs it only
   if its SHA-256 is one the helper itself knows and `pkgutil` reports Apple's Developer ID Installer certificate (team
   `UPBK2H6LZM`). The admin installs and updates it from Settings › Photos; an update stops Immich first, because the
   runtime can't be replaced while it runs.
 - **The containers agent.** The runtime registers its services in the caller's per-user launchd domain and answers
   only callers there, so `harbord`, a system daemon, can't drive it directly. Instead it runs itself in `containers`
   mode as a LaunchAgent in the Background session of `user/<_harbor uid>`, which a role account has without anyone
-  logging in. The agent owns the runtime: it starts it with Snug Harbor's own app root and the stocked guest kernel, loads
-  the stocked images when any is missing, creates the network and the Postgres volume, runs the four containers in
+  logging in. The agent owns the runtime: it starts it with Snug Harbor's own app root and the stowed guest kernel, loads
+  the stowed images when any is missing, creates the network and the Postgres dock, runs the four containers in
   order and stops everything when asked. `harbord` sends it the stack it wants over a socket in `<state>/run/containers`
   and reads its status. Its watchdog pings Immich every 30 seconds and recreates the stack after three misses.
 - **Memory limits.** Postgres 1 GB, Valkey 256 MB, machine learning 2 GB and the server 2.5 GB, with CPU limits to
@@ -215,43 +215,43 @@ a lightweight VM, without Docker.
 - **Secrets.** Postgres and Valkey get random passwords, kept in `<state>/immich`. The Mac itself can reach them on
   the runtime's internal network, so the passwords are required.
 - **Setup.** The first time Immich answers, `harbord` creates its admin account (the password goes to the admin's
-  Keychain from Settings › Photos), points the map at the stocked Overture style when maps are stocked, and turns off
+  Keychain from Settings › Photos), points the map at the stowed Overture style when maps are stowed, and turns off
   version checks.
 - **Upgrades.** Like Jellyfin's: before switching versions `harbord` dumps the database with `pg_dump`, stops the
-  stack and copies the Postgres volume to `<state>/immich-backups/<version>`. A new major version waits for approval
+  stack and copies the Postgres dock to `<state>/immich-backups/<version>`. A new major version waits for approval
   and **Roll back** restores the copy.
 - **Before login.** If the runtime won't start while nobody is logged in, the agent reports `waiting_for_login` and
-  keeps retrying, so Photos starts when the admin logs in. The readiness checklist then suggests automatic login (see
+  keeps retrying, so Photos starts when the admin logs in. The seaworthiness checklist then suggests automatic login (see
   [server-setup.md](server-setup.md#automatic-login-for-photos)), and the portal's Photos page says Photos starts when
   the admin logs in. The rest of Snug Harbor, Jellyfin included, still starts at boot.
 
-## State and the stockpile layout
+## State and the stores layout
 
 Snug Harbor keeps its own state on the internal disk:
 
 ```
 /Library/Application Support/SnugHarbor/
-  harbord.db          # SQLite: stock entries, schedules, jobs, history, plans, alerts, settings, Ask sessions
+  harbord.db          # SQLite: stores entries, schedules, jobs, logbook, stowPlans, alerts, settings, Ask sessions
   catalog/             # catalog.json, regions.json and their .minisig files (last good copy)
-  kiwix/library.xml    # generated: every active ZIM on every volume
+  kiwix/library.xml    # generated: every active ZIM on every dock
   maps/styles/         # generated MapLibre styles
   run/admin.sock       # admin API socket
   run/*.pid
 /Library/Logs/SnugHarbor/
 ```
 
-Content lives on one or more **stockpile volumes**: the internal disk, external drives or both. Each volume holds a
+Content lives on one or more **stores docks**: the internal disk, external drives or both. Each dock holds a
 self-describing `SnugHarbor/` folder (on the internal disk, `/Users/Shared/SnugHarbor`):
 
 ```
-<Volume>/SnugHarbor/
-  stockpile.json       # volume id, and per stock entry: item, variant, params, version, files, checksums, sizes, licences
-  library/<stock_id>/<version>/*.zim
-  maps/<stock_id>/<version>/<theme>.pmtiles
-  search/<stock_id>/<version>/search.sqlite
-  models/              # OLLAMA_MODELS (one models volume per Mac)
+<Dock>/SnugHarbor/
+  stores.json       # dock id, and per stores entry: item, variant, params, version, files, checksums, sizes, licences
+  library/<store_id>/<version>/*.zim
+  maps/<store_id>/<version>/<theme>.pmtiles
+  search/<store_id>/<version>/search.sqlite
+  models/              # OLLAMA_MODELS (one models dock per Mac)
   books/ files/ learn/ apps/ tools/
-  runtimes/<stock_id>/<version>/   # kiwix-serve, ollama, Jellyfin, ffmpeg, map fonts and sprites, Python and uv
+  runtimes/<store_id>/<version>/   # kiwix-serve, ollama, Jellyfin, ffmpeg, map fonts and sprites, Python and uv
   Media/Movies/ Media/TV/ Media/Music/ Media/Audiobooks/   # the household's media (on the media drive only)
   cache/jellyfin/      # Jellyfin's image and transcoding cache (on the media drive only)
   staging/<job_id>/    # in-flight downloads and builds
@@ -264,41 +264,41 @@ Jellyfin's and Immich's own state stays on the internal disk:
   jellyfin/{data,config,log}/
   jellyfin-backups/<version>/{data,config,server}/   # the copy taken before the last version change
   immich/              # Postgres and Valkey passwords, the machine-learning model cache
-  immich-backups/<version>/   # pg_dump and the Postgres volume from before the last version change
-  container/           # the container runtime's app root: unpacked images, the Postgres volume, the guest kernel
+  immich-backups/<version>/   # pg_dump and the Postgres dock from before the last version change
+  container/           # the container runtime's app root: unpacked images, the Postgres dock, the guest kernel
 ```
 
 The photo library is `Media/Photos/` on the media drive, shared into the server and machine-learning containers. The
-runtime's package, guest kernel and the saved images of all four containers are stocked under `runtimes/`, and Immich's
+runtime's package, guest kernel and the saved images of all four containers are stowed under `runtimes/`, and Immich's
 machine-learning models as their own entry, so Immich can be recreated with no internet.
 
-- Every stock entry has its own folder, and each version its own subfolder. Activating a version is a rename inside
-  one volume, which is atomic, followed by an inventory update.
-- `staging/` is on the same volume as the entry, so the rename never copies data. Staging is cleared of anything not
+- Every store entry has its own folder, and each version its own subfolder. Activating a version is a rename inside
+  one dock, which is atomic, followed by an inventory update.
+- `staging/` is on the same dock as the entry, so the rename never copies data. Staging is cleared of anything not
   owned by a running job at startup.
-- Runtimes are stocked like content, so a Mac can be rebuilt with no internet from a stockpile drive.
-- `stockpile.json` makes a volume portable. Plug a drive into another Snug Harbor Mac and *adopt* it: its entries join that
-  Mac's stock list without downloading again.
-- Ollama keeps a single model store, so all models live on one volume (the internal SSD by default, because models load
-  faster from it). Pre-flight enforces this.
-- If a volume disappears (a drive unplugged), its entries are marked `offline`, the services stop serving them, and
+- Runtimes are stowed like content, so a Mac can be rebuilt with no internet from a stores drive.
+- `stores.json` makes a dock portable. Plug a drive into another Snug Harbor Mac and *adopt* it: its entries join that
+  Mac's store list without downloading again.
+- Ollama keeps a single model store, so all models live on one dock (the internal SSD by default, because models load
+  faster from it). Stow plan enforces this.
+- If a dock disappears (a drive unplugged), its entries are marked `offline`, the services stop serving them, and
   nothing is deleted. They come back when the drive does.
-- The **media drive** is the volume the Jellyfin entry is on. Its `Media/` folders hold the household's own files,
-  which Snug Harbor never moves or deletes. They aren't stocked content, so they aren't in `stockpile.json`. Snug Harbor creates
+- The **media drive** is the dock the Jellyfin entry is on. Its `Media/` folders hold the household's own files,
+  which Snug Harbor never moves or deletes. They aren't stowed content, so they aren't in `stores.json`. Snug Harbor creates
   them owned by `_harbor` with an ACL that lets members of `admin` add, rename and delete files in Finder. Moving
-  Jellyfin to another drive is an ordinary plan move; the admin moves the files themselves.
+  Jellyfin to another drive is an ordinary stow plan move; the admin moves the files themselves.
 
-`harbor-helper` *adopts* a volume by creating `SnugHarbor/` owned by `_harbor`, turning off "Ignore ownership on this
-volume" for external drives, and excluding `staging/` from Spotlight and Time Machine.
+`harbor-helper` *adopts* a dock by creating `SnugHarbor/` owned by `_harbor`, turning off "Ignore ownership on this
+dock" for external drives, and excluding `staging/` from Spotlight and Time Machine.
 
-## The restock pipeline
+## The resupply pipeline
 
-Every stock and restock is a **job** for one stock entry. A job moves through phases. Each phase is idempotent, so a
+Every stow and resupply is a **job** for one store entry. A job moves through phases. Each phase is idempotent, so a
 job interrupted by a power cut resumes where it left off.
 
 ```mermaid
 flowchart TD
-  DUE["Due or<br/>restock now"] --> CHK["Check latest"]
+  DUE["Due or<br/>resupply now"] --> CHK["Check latest"]
   CHK --> NEW{"Newer?"}
   NEW -- "no" --> DONE["Record check"]
   NEW -- "yes" --> PF["Pre-flight"]
@@ -316,13 +316,13 @@ flowchart TD
 | Phase | What happens |
 |---|---|
 | `check` | The adapter asks the source for its latest version (OPDS entry, ETag, release tag, manifest digest, Overture release). If it matches the active version, the job ends `succeeded` with nothing to do. |
-| `preflight` | The resolver measures the new version. The planner re-checks that the entry's volume can hold the new download and its work space next to the old version, plus the reserve. If not, the job ends `skipped` and raises an alert. |
+| `stow_plan` | The resolver measures the new version. The stow planner re-checks that the entry's dock can hold the new download and its work space next to the old version, plus the reserve. If not, the job ends `skipped` and raises an alert. |
 | `download` | Files download to `staging/<job_id>/` with HTTP Range resumption, up to 5 retries with backoff, the optional bandwidth cap, and Metalink mirrors for Kiwix. Large items run one at a time. A GPL, LGPL or AGPL item whose source archive is at most 50 MB also downloads that archive into `source/`; if that fails, the job carries on and the portal links to the upstream copy. |
 | `verify` | The publisher's checksum (Metalink, sidecar, index or pinned), the expected size and a format check: a ZIM opens and its checksum verifies, a PMTiles header reads, a SQLite file passes `PRAGMA integrity_check`, an archive lists cleanly. |
 | `build` | Adapter-specific work: unpacking archives, building the search index with DuckDB, writing a Kolibri channel import. Most adapters skip it. |
-| `activate` | Move the new version into place, update `stockpile.json` and the state DB, then reload the service (rewrite `library.xml`, regenerate map styles, swap the search database handle). |
+| `activate` | Move the new version into place, update `stores.json` and the state DB, then reload the service (rewrite `library.xml`, regenerate map styles, swap the search database handle). |
 | `health` | The service serves the new version: kiwix-serve lists the book and returns its main page, a tile reads from the new PMTiles, a test query returns rows, a model answers a one-token prompt. If not, the old version is reactivated and the job fails. |
-| `cleanup` | Delete the old version and the staging folder, then record history. |
+| `cleanup` | Delete the old version and the staging folder, then record logbook. |
 
 Jobs end in one of `succeeded`, `failed`, `cancelled` or `skipped`. While running they are `queued` or `running`. The
 working copy stays live throughout, and a failed or cancelled job removes only its own staging folder.
@@ -336,24 +336,24 @@ swaps the tag when the pull completes, and it removes unused layers itself.
 - The scheduler wakes every minute. An entry is **due** when its next check time has passed and the current time is
   inside its window (if it has one). Each check is spread by up to 10% of its interval so entries don't all fire at
   once.
-- Scheduled jobs run only while the connectivity monitor reports `online`. While offline they wait, and the stock list
+- Scheduled jobs run only while the connectivity monitor reports `online`. While offline they wait, and the store list
   shows "waiting for internet".
 - After downtime, each overdue entry runs **once** (catch-up), not once per missed interval.
-- **Restock now** queues a job at the front of the queue, ignoring the window.
+- **Resupply now** queues a job at the front of the queue, ignoring the window.
 - Concurrency: one download over 1 GB at a time, plus up to three smaller ones; one build at a time. Users can pause
   the queue. Pausing finishes the current phase of running jobs and starts nothing new.
 
-## Storage pre-flight
+## Storage stow plan
 
-Every change to the stock list (adding, removing, changing a variant or region, moving to another volume) goes through
-a **plan**. The planner computes the plan, the user reviews it, and only applying the plan changes anything.
+Every change to the store list (adding, removing, changing a variant or region, moving to another dock) goes through
+a **stow plan**. The stow planner computes the stow plan, the user reviews it, and only applying the stow plan changes anything.
 
 ```mermaid
 flowchart LR
   CH["Changes"] --> RES["Size resolvers"]
-  CAT["Catalog"] --> RES
+  CAT["Manifest"] --> RES
   RES --> SZ["Sizes per item"]
-  CUR["Current stock"] --> VOL["Per-volume totals"]
+  CUR["Current stores"] --> VOL["Per-dock totals"]
   SZ --> VOL
   FREE["Free space"] --> VOL
   VOL --> ST{"Status"}
@@ -365,64 +365,64 @@ flowchart LR
   AI --> ST
 ```
 
-For each item in the plan, the resolver (see [catalog.md](catalog.md#size-resolvers-and-pre-flight)) returns the
-download size `d`, labelled exact or estimate. The catalog's ratios turn it into:
+For each item in the stow plan, the resolver (see [manifest.md](manifest.md#size-resolvers-and-stow plan)) returns the
+download size `d`, labelled exact or estimate. The manifest's ratios turn it into:
 
 - **stored** = `d × stored_ratio + overhead_bytes`
-- **transient** = `d + d × work_ratio`, the space a restock needs next to the live copy
+- **transient** = `d + d × work_ratio`, the space a resupply needs next to the live copy
 
-For each volume, after the plan:
+For each dock, after the stow plan:
 
 | Figure | Definition |
 |---|---|
-| `steady` | Sum of `stored` for every entry on the volume |
-| `overhead` | Runtimes, generated files and indexes on the volume |
-| `peak_extra` | The largest single `transient` on the volume, because large jobs run one at a time |
+| `steady` | Sum of `stored` for every entry on the dock |
+| `overhead` | Runtimes, generated files and indexes on the dock |
+| `peak_extra` | The largest single `transient` on the dock, because large jobs run one at a time |
 | `peak` | `steady + overhead + peak_extra` |
 | `reserve` | `max(10% of capacity, 20 GB)`, configurable |
-| `available` | Free space now, plus space Snug Harbor already uses on the volume |
+| `available` | Free space now, plus space Snug Harbor already uses on the dock |
 | `headroom` | `available − (peak + reserve)` |
 
-Status per volume is **red** if `headroom < 0`, **amber** if `headroom` is under 10% of `steady`, otherwise **green**.
-The plan's status is its worst volume. The plan also reports:
+Status per dock is **red** if `headroom < 0`, **amber** if `headroom` is under 10% of `steady`, otherwise **green**.
+The stow plan's status is its worst dock. The stow plan also reports:
 
 - the totals per category and per item;
-- the total **download** for this plan (only new or changed items);
+- the total **download** for this stow plan (only new or changed items);
 - an **estimated time** from the measured download speed (a rolling average of recent downloads, or a short test
-  download when there is no history);
+  download when there is no logbook);
 - which sizes are estimates.
 
-**Blocking and suggestions.** A red plan can't be applied without an override. The planner suggests changes that would
-make it fit, each with the bytes it saves. Each suggestion is a ready-made change the app can add to the plan:
+**Blocking and suggestions.** A red stow plan can't be applied without an override. The stow planner suggests changes that would
+make it fit, each with the bytes it saves. Each suggestion is a ready-made change the app can add to the stow plan:
 
 - the next smaller variant (comprehensive → standard → essential);
 - a lower map zoom or fewer map themes (for example dropping buildings);
 - a smaller region;
 - a smaller model;
-- moving an item to a volume with room.
+- moving an item to a dock with room.
 
-**Override.** Applying a red plan, a plan with a model that may not run well on this Mac, or a plan with items whose
-licence is still under review needs `override: true` and the plan's `acknowledgement.text`, echoed back exactly. The
+**Override.** Applying a red stow plan, a stow plan with a model that may not run well on this Mac, or a stow plan with items whose
+licence is still under review needs `override: true` and the stow plan's `acknowledgement.text`, echoed back exactly. The
 server picks the text from the first reason that applies, so the app shows the right one:
 
 | Reason | Text |
 |---|---|
-| Storage (red plan) | I understand this may fill the drive |
+| Storage (red stow plan) | I understand this may fill the drive |
 | Model too large for this Mac's memory | I understand this model may not run well on this Mac |
 | Licence under review | I understand some items' licences are still under review |
 
-**Staleness.** A plan is computed against a snapshot of free space and the stock list. If either changes enough to
-change the status (or any change to the stock list happens), the plan becomes `stale` and must be recomputed before it
+**Staleness.** A stow plan is computed against a snapshot of free space and the store list. If either changes enough to
+change the status (or any change to the store list happens), the stow plan becomes `stale` and must be recomputed before it
 can be applied.
 
-**Ongoing checks.** The same calculation runs inside every restock job's `preflight` phase. If the new version
+**Ongoing checks.** The same calculation runs inside every resupply job's `stow_plan` phase. If the new version
 doesn't fit, the job is `skipped` with an alert, and the working copy stays. The dashboard shows used and planned space
-per volume, and a 90-day trend from daily snapshots.
+per dock, and a 90-day trend from daily snapshots.
 
-**Model fit.** For each model variant, the planner compares `ram_bytes` (weights × 1.2 plus the KV cache at the default
+**Model fit.** For each model variant, the stow planner compares `ram_bytes` (weights × 1.2 plus the KV cache at the default
 context length) with what the Mac can give the GPU: unified memory minus the larger of 4 GB and 25%, and no more than
 macOS's GPU working-set limit (about two thirds to three quarters of memory). Up to 80% of that is **fits**, up to
-100% is **tight**, and more is **too large**. Too-large models are blocked like a red volume, and the catalog
+100% is **tight**, and more is **too large**. Too-large models are blocked like a red dock, and the manifest
 recommends the largest model that fits.
 
 ## Maps and offline search
@@ -454,17 +454,17 @@ archives are large (for 2026-11-18.0: base 192 GB, buildings 181 GB, transportat
 - **Region** (`overture-region`): the chosen themes inside the region's box or polygon at every zoom. Massachusetts is
   1.2 GB for land, roads, borders and places, 1.6 GB with buildings and 2.0 GB with addresses.
 
-The size resolver is `go-pmtiles extract --dry-run`, so pre-flight knows the exact bytes before downloading.
+The size resolver is `go-pmtiles extract --dry-run`, so stow plan knows the exact bytes before downloading.
 
-**Style.** `harbord` generates a MapLibre style for the stocked maps: the overview at low zooms, each region at
+**Style.** `harbord` generates a MapLibre style for the stowed maps: the overview at low zooms, each region at
 higher zooms, and one source per theme file. Fonts (glyph PBFs) and sprites come from the `runtime-map-assets` item, so
-the style references nothing outside the Mac. When that item isn't stocked, the style leaves out `glyphs` and `sprite`
+the style references nothing outside the Mac. When that item isn't stowed, the style leaves out `glyphs` and `sprite`
 and the portal fills in: it renders labels with the Noto Sans fonts bundled in it, and draws the icons the style names
 (`harbor-<group>` for each emergency group, such as `harbor-hospital`, and `harbor-pin`) whenever the sprite lacks
 them. The portal fetches `/api/v1/maps/styles/{id}.json` and reads tiles with pmtiles.js directly from
-`/maps/data/{stock_id}/{theme}.pmtiles`, which the gateway serves with Range support.
+`/maps/data/{store_id}/{theme}.pmtiles`, which the gateway serves with Range support.
 
-**Search index.** The `overture-geoparquet` adapter builds an offline search database at stock time, while the Mac is
+**Search index.** The `overture-geoparquet` adapter builds an offline search database at stow time, while the Mac is
 online:
 
 1. Read the release's places, addresses and divisions GeoParquet files whose bounding boxes intersect the region,
@@ -493,13 +493,13 @@ Emergency groups are a small fixed set mapped from Overture's category taxonomy:
 and `community_centre`. The mapping ships with `harbord` and is applied at build time.
 
 **Attribution.** The map always shows "© OpenStreetMap contributors" and "© Overture Maps Foundation" (and any other
-credit a stocked map carries) in a line at its edge, as ODbL requires. Tapping it lists every stocked map's full
+credit a stowed map carries) in a line at its edge, as ODbL requires. Tapping it lists every stowed map's full
 attribution and links to the Sources page, which has each theme's licence (ODbL for most themes, CDLA Permissive 2.0
 for places, a per-source licence for addresses).
 
 ## AI and Ask
 
-Ollama runs as a supervised child of `harbord`, bound to loopback, with its model store on the stockpile and the
+Ollama runs as a supervised child of `harbord`, bound to loopback, with its model store on the stores and the
 Apple GPU (Metal) for inference. Its API is never exposed to the LAN. The portal talks only to `harbord`'s Ask API.
 
 ```mermaid
@@ -529,7 +529,7 @@ The orchestrator:
 
 | Tool | What it does |
 |---|---|
-| `search_library(query, limit)` | kiwix-serve full-text search across every stocked book. Returns titles, snippets and local URLs |
+| `search_library(query, limit)` | kiwix-serve full-text search across every stowed book. Returns titles, snippets and local URLs |
 | `read_article(url)` | Fetches a local article from kiwix-serve, strips it to text, and trims it to fit the context |
 | `search_places(query, near, group, radius_m)` | Name or nearest search on the offline places index |
 | `search_my_docs(query)` | Semantic search over uploaded documents (`nomic-embed-text` embeddings in `sqlite-vec`) |
@@ -537,7 +537,7 @@ The orchestrator:
 Every source the answer used becomes a numbered `citation` that links to the local page, map point or document, so
 people can check the answer.
 
-**Models.** The admin picks the chat model (default: the largest stocked model that has the `tools` capability and fits
+**Models.** The admin picks the chat model (default: the largest stowed model that has the `tools` capability and fits
 memory) and the embedding model. Models without tool support (for example Gemma 3) are offered only for vision. The
 admin API accepts and stores a `vision_model`, but nothing uses it yet.
 Ollama keeps a model loaded for 30 minutes after its last use. Snug Harbor requests are queued, one generation at a time per
@@ -545,7 +545,7 @@ model. When eight are waiting, new requests get `503` with `Retry-After`.
 
 **Not medical advice.** Small local models make things up, including medicine doses. The first time a browser opens
 Ask, the portal shows a notice that answers are not medical advice, can be wrong (including doses and dosages) and
-should be checked against the stocked references and, when possible, a professional. A short version stays under the
+should be checked against the stowed references and, when possible, a professional. A short version stays under the
 question box at all times.
 
 **Sessions.** LAN users don't have accounts. The gateway gives each browser a random `harbor_client` cookie, and Ask
@@ -559,9 +559,9 @@ sessions belong to that cookie. A browser lists only its own sessions. Sessions 
   default (`allow_uploads: false`). When on, they are limited to 25 MB per file and 5 files per session.
 
 `harbord` reads PDF, HTML, Markdown and plain text itself and converts DOCX and RTF with macOS `/usr/bin/textutil`
-(DOCX falls back to reading the document XML directly). An embedding model must be stocked first; without one, uploads
+(DOCX falls back to reading the document XML directly). An embedding model must be stowed first; without one, uploads
 get `409 embedding_model_missing`. The text is split into chunks of about
-800 tokens, embedded, and stored in `<primary volume>/SnugHarbor/files/documents/` with its vectors in `documents.sqlite`.
+800 tokens, embedded, and stored in `<primary dock>/SnugHarbor/files/documents/` with its vectors in `documents.sqlite`.
 The same database has an FTS5 table, so the portal's unified search can also find library documents by keyword.
 
 **Open WebUI** (Phase 2) is an optional add-on for people who want its interface. It runs behind the gateway on its own
@@ -602,10 +602,10 @@ Routes:
 | `/`, `/assets/*` | The embedded portal |
 | `/api/v1/*` | The portal API |
 | `/library/*` | `kiwix-serve` (which runs with `--urlRootLocation /library`) |
-| `/maps/data/{stock_id}/{file}.pmtiles` | Map tiles from the stockpile, with Range support |
+| `/maps/data/{store_id}/{file}.pmtiles` | Map tiles from the stores, with Range support |
 | `/maps/assets/*` | Fonts and sprites |
-| `/files/*` | Stocked files such as OpenStax PDFs, firmware and installers |
-| `/files/{stock_id}/source/*` | Source code stocked with a GPL, LGPL or AGPL item of any kind, such as `kiwix-serve` (see [Source code for copyleft items](catalog.md#source-code-for-copyleft-items)) |
+| `/files/*` | Stowed files such as OpenStax PDFs, firmware and installers |
+| `/files/{store_id}/source/*` | Source code stowed with a GPL, LGPL or AGPL item of any kind, such as `kiwix-serve` (see [Source code for copyleft items](manifest.md#source-code-for-copyleft-items)) |
 | `/media/*` | Jellyfin, an app route (Phase 2) |
 | `/learn/*`, `/tools/*` | Kolibri and static tools (Phase 2) |
 
@@ -633,7 +633,7 @@ prefix as its base URL. Jellyfin at `/media` is the first. Under an app route:
 The gateway stays the only listener on the network. Immich (Phase 3) can't run under a path prefix, so the gateway
 passes LAN port `2283` to Immich on `127.0.0.1:8706` as a *port app*: the app-route rules above apply to the whole
 port, with no upload size limit, because phone backup uploads whole videos. The map style and `.pmtiles` routes send
-CORS headers, so Immich's web app on port `2283` can load the stocked map from the portal's port.
+CORS headers, so Immich's web app on port `2283` can load the stowed map from the portal's port.
 
 **Names.** `harbord` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
 It also registers address records for `harbor.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
@@ -694,7 +694,7 @@ different network.
 ## Unattended recovery
 
 The Mac must come back on its own after a power cut, with no one there to log in. The onboarding wizard's
-**server-readiness checklist** checks and, where the user agrees, applies these settings through `harbor-helper`. The
+**server-seaworthiness checklist** checks and, where the user agrees, applies these settings through `harbor-helper`. The
 full procedure is in [server-setup.md](server-setup.md).
 
 | Setting | Why |
@@ -702,13 +702,13 @@ full procedure is in [server-setup.md](server-setup.md).
 | FileVault off | With FileVault on, the Mac waits at the unlock screen after a restart and nothing runs |
 | `pmset autorestart 1` | Power back on after a power failure |
 | `pmset sleep 0`, `disksleep 0` | Keep serving and keep schedules on time |
-| `AutomountDisksWithoutUserLogin` | External stockpile drives mount before anyone logs in |
+| `AutomountDisksWithoutUserLogin` | External stores drives mount before anyone logs in |
 | UPS for the Mac and the router | Ride through short cuts and shut down cleanly on long ones |
 | Fixed address (manual IP or a DHCP reservation) | The IP address in QR codes and bookmarks stays the same |
 | Firewall allowance for `harbord` | Lets the LAN reach the gateway with the application firewall on |
 
 `harbord` and `ollama` run before login, so a restart needs no human. On boot, `harbord` waits up to five minutes for
-the volumes in its stock list to appear, then starts whatever is available and marks the rest `offline`. Interrupted
+the docks in its store list to appear, then starts whatever is available and marks the rest `offline`. Interrupted
 jobs resume from their last completed phase.
 
 Turning FileVault off means anyone with the Mac in their hands can read the disk. That is acceptable for public
@@ -717,14 +717,14 @@ content. Personal documents belong in the Phase 2 vault, which has its own encry
 ## Security and privacy
 
 **Threat model.** People on the LAN are trusted to read, not to change anything. The Mac's admin user is trusted
-completely. The internet is untrusted: everything downloaded is verified, and the catalog is signed.
+completely. The internet is untrusted: everything downloaded is verified, and the manifest is signed.
 
-- **No telemetry**, no accounts and no remote access. Snug Harbor connects only to the catalog, the publishers in your stock
+- **No telemetry**, no accounts and no remote access. Snug Harbor connects only to the manifest, the publishers in your store
   list and the connectivity probes.
-- **Catalog signing.** `catalog.json` and `regions.json` are signed with minisign (Ed25519) in CI. `harbord` refuses
-  a catalog that doesn't verify or that is older than the one it has.
+- **Manifest signing.** `catalog.json` and `regions.json` are signed with minisign (Ed25519) in CI. `harbord` refuses
+  a manifest that doesn't verify or that is older than the one it has.
 - **Download verification.** Publisher checksums where they exist, then size and format checks for everything. Runtimes
-  are pinned to a SHA-256 in the catalog.
+  are pinned to a SHA-256 in the manifest.
 - **Least privilege.** `harbord` runs as `_harbor`, which owns only the Snug Harbor folders. `harbor-helper` runs as
   root only for the setup actions listed above, only when the app asks over XPC, and checks the app's code signature.
 - **Admin socket.** `/Library/Application Support/SnugHarbor/run/admin.sock` is owned by `_harbor` with group `admin`
@@ -745,7 +745,7 @@ completely. The internet is untrusted: everything downloaded is verified, and th
   `blob:` workers and images are what MapLibre and pmtiles.js need. Responses also carry `X-Frame-Options: DENY`,
   except `/library/content/*`, which sends neither header: the portal's reader shows kiwix-serve pages in a
   same-origin iframe. Those pages come from ZIM files, and kiwix-serve's `--blockexternal` stops them linking out.
-  Stocked HTML, SVG and XML files under `/files/*`, and its directory listings, get a `sandbox` policy instead
+  Stowed HTML, SVG and XML files under `/files/*`, and its directory listings, get a `sandbox` policy instead
   (`sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self';
   frame-ancestors 'none'`), so they can't run scripts on the portal's origin. Documents (`DocumentFile`) are served
   `inline`.
@@ -757,18 +757,18 @@ completely. The internet is untrusted: everything downloaded is verified, and th
 
 ## The offline guarantee
 
-After a successful stock, nothing Snug Harbor serves needs the internet:
+After a successful stow, nothing Snug Harbor serves needs the internet:
 
 - Every helper binary, model, font, sprite, style and script is on the Mac.
 - The portal is embedded in `harbord` and its Content Security Policy blocks remote loads.
 - Search, places and Ask run against local indexes.
-- The DuckDB build runs only at stock time; offline queries use plain SQLite.
+- The DuckDB build runs only at stow time; offline queries use plain SQLite.
 
-The **readiness check** proves it. It comes in three levels, each run from the menu bar or the admin API:
+The **seaworthiness check** proves it. It comes in three levels, each run from the menu bar or the admin API:
 
 | Level | What it checks |
 |---|---|
-| `quick` | Every service is `running` and answers its health probe; every active stock entry's files exist with the recorded sizes |
+| `quick` | Every service is `running` and answers its health probe; every active store entry's files exist with the recorded sizes |
 | `full` | Everything in `quick`, plus: every portal page and API endpoint answers through the gateway; every ZIM opens and serves its main page; every map loads a tile at three zooms; a place search and an Ask round trip work; the portal's HTML, CSS and JavaScript reference no remote URL |
 | `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that sharing is on (on a home network, unless **Share on the network** is **Off**), runs `full`, then asks you to reconnect |
 
@@ -776,16 +776,16 @@ The result is a list of checks with pass, warn or fail, and a fix for each failu
 
 ## Updates and distribution
 
-- Snug Harbor ships as a signed and notarized DMG, and as a Homebrew cask (`brew install --cask restock`).
+- Snug Harbor ships as a signed and notarized DMG, and as a Homebrew cask (`brew install --cask resupply`).
 - The daemon and helper live inside the app bundle (`Contents/MacOS/harbord`, `Contents/Library/LaunchDaemons/*.plist`)
   and are registered with `SMAppService`, so updating the app updates them. Sparkle handles updates for DMG installs.
   The cask sets `auto_updates true` so Homebrew defers to Sparkle.
 - After an update, the app asks `harbord` to restart. Jobs pause at a phase boundary and resume.
-- The catalog updates independently of the app, daily, from GitHub Pages.
+- The manifest updates independently of the app, daily, from GitHub Pages.
 
 ## Risks to validate in the MVP spike
 
-| Risk | Plan |
+| Risk | Stow plan |
 |---|---|
 | Metal access for `ollama` started by a pre-login LaunchDaemon | Test on macOS 26. Fallback: run `ollama` as a LaunchAgent for a dedicated auto-login account, which FileVault-off already allows |
 | Binding port 80 as `_harbor` | macOS lets unprivileged processes bind low ports on all interfaces; confirm for the loopback and wildcard listeners. Fallbacks: launchd socket activation, or port 8080 |
@@ -793,4 +793,4 @@ The result is a list of checks with pass, warn or fail, and a fix for each failu
 | Search index size | Estimated at 2.1 GB for Massachusetts with addresses. Measure the real database |
 | `harbor.local` with mDNSResponder | Confirm `DNSServiceRegisterRecord` from a daemon, and name conflicts |
 | Apple `container` starting before login | Proven with a role account on a Mac already booted; the cold-boot test on the server Mac is in [spikes.md](../harbord/docs/spikes.md#4-immich-on-apple-container-before-login). Fallback: Photos waits for the admin's login, and the checklist suggests automatic login |
-| Licences under review | See [catalog.md](catalog.md#licences-and-attribution) |
+| Licences under review | See [manifest.md](manifest.md#licences-and-attribution) |

@@ -7,18 +7,18 @@ import (
 	"sort"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/events"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
 )
 
-// Stock is the part of the pipeline the scheduler drives; *pipeline.Pipeline satisfies it.
-type Stock interface {
-	// EnqueueScheduled queues a restock for a due entry with trigger schedule or catch_up.
-	EnqueueScheduled(ctx context.Context, stockID, trigger string) (*model.Job, error)
+// Stow is the part of the pipeline the scheduler drives; *pipeline.Pipeline satisfies it.
+type Stores interface {
+	// EnqueueScheduled queues a resupply for a due entry with trigger schedule or catch_up.
+	EnqueueScheduled(ctx context.Context, storeID, trigger string) (*model.Job, error)
 	// UpdateEntry applies fn to the stored entry under the pipeline's entry lock and saves it.
-	UpdateEntry(ctx context.Context, stockID string, fn func(*model.StockEntry) error) (*model.StockEntry, error)
+	UpdateEntry(ctx context.Context, storeID string, fn func(*model.StoreEntry) error) (*model.StoreEntry, error)
 }
 
 // ErrUnchanged can be returned from an UpdateEntry callback to skip the write.
@@ -27,13 +27,13 @@ var ErrUnchanged = errors.New("unchanged")
 // Config wires the scheduler.
 type Config struct {
 	DB       *store.DB
-	Catalog  func() *catalog.Snapshot
+	Manifest func() *manifest.Snapshot
 	Settings func() model.Settings
-	Stock    Stock
+	Stores   Stores
 	// Online reports whether scheduled checks may run (connectivity is online).
 	Online func() bool
-	// VolumeOnline reports whether a volume is mounted and writable.
-	VolumeOnline func(id string) bool
+	// DockOnline reports whether a dock is mounted and writable.
+	DockOnline func(id string) bool
 	// QueuePaused reports whether the job queue is paused (for the schedule overview).
 	QueuePaused func() bool
 	Bus         *events.Bus
@@ -68,8 +68,8 @@ func New(cfg Config) *Scheduler {
 	if cfg.Online == nil {
 		cfg.Online = func() bool { return true }
 	}
-	if cfg.VolumeOnline == nil {
-		cfg.VolumeOnline = func(string) bool { return true }
+	if cfg.DockOnline == nil {
+		cfg.DockOnline = func(string) bool { return true }
 	}
 	if cfg.QueuePaused == nil {
 		cfg.QueuePaused = func() bool { return false }
@@ -80,7 +80,7 @@ func New(cfg Config) *Scheduler {
 	return &Scheduler{cfg: cfg, nudge: make(chan struct{}, 1)}
 }
 
-// Nudge makes the loop run a pass now (after connectivity, a volume or the settings change).
+// Nudge makes the loop run a pass now (after connectivity, a dock or the settings change).
 func (s *Scheduler) Nudge() {
 	select {
 	case s.nudge <- struct{}{}:
@@ -88,23 +88,23 @@ func (s *Scheduler) Nudge() {
 	}
 }
 
-func (s *Scheduler) item(id string) *catalog.Item {
-	if s.cfg.Catalog == nil {
+func (s *Scheduler) item(id string) *manifest.Supply {
+	if s.cfg.Manifest == nil {
 		return nil
 	}
-	snap := s.cfg.Catalog()
+	snap := s.cfg.Manifest()
 	if snap == nil {
 		return nil
 	}
-	it, _ := snap.Item(id)
+	it, _ := snap.Supply(id)
 	return it
 }
 
-// Refresh recomputes an entry's effective schedule, next check and freshness for the current catalog and settings,
+// Refresh recomputes an entry's effective schedule, next check and freshness for the current manifest and settings,
 // keeping a pending retry. Use it after the user changes the schedule override or pauses the entry.
-func (s *Scheduler) Refresh(e *model.StockEntry) {
+func (s *Scheduler) Refresh(e *model.StoreEntry) {
 	now := s.cfg.Now()
-	it := s.item(e.ItemID)
+	it := s.item(e.SupplyID)
 	pending := e.NextCheckAt
 	was := e.Schedule
 	Reschedule(e, it, s.cfg.Settings(), now, s.cfg.Location, false)
@@ -118,18 +118,18 @@ func (s *Scheduler) Refresh(e *model.StockEntry) {
 }
 
 // AfterJob reschedules an entry once its job finished; failed asks for a retry after min(interval, MaxRetry).
-func (s *Scheduler) AfterJob(e *model.StockEntry, failed bool) {
-	Reschedule(e, s.item(e.ItemID), s.cfg.Settings(), s.cfg.Now(), s.cfg.Location, failed)
+func (s *Scheduler) AfterJob(e *model.StoreEntry, failed bool) {
+	Reschedule(e, s.item(e.SupplyID), s.cfg.Settings(), s.cfg.Now(), s.cfg.Location, failed)
 	e.WaitingReason = nil
 }
 
 // idle reports whether the scheduler should look at the entry at all.
-func idle(e *model.StockEntry) bool {
+func idle(e *model.StoreEntry) bool {
 	if e.Retired || e.CurrentJobID != nil {
 		return false
 	}
 	switch e.State {
-	case model.StockPending, model.StockStocking, model.StockRemoving, model.StockUpdating:
+	case model.StorePending, model.StoreStowing, model.StoreRemoving, model.StoreUpdating:
 		return false
 	}
 	return true
@@ -151,9 +151,9 @@ func sameTime(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-// Tick runs one pass over the stock list and returns the ids it queued.
+// Tick runs one pass over the store list and returns the ids it queued.
 func (s *Scheduler) Tick(ctx context.Context) ([]string, error) {
-	entries, err := store.List[model.StockEntry](ctx, s.cfg.DB, store.KindStock, store.Query{})
+	entries, err := store.List[model.StoreEntry](ctx, s.cfg.DB, store.KindStore, store.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -168,12 +168,12 @@ func (s *Scheduler) Tick(ctx context.Context) ([]string, error) {
 		}
 		var due bool
 		var trigger string
-		_, err := s.cfg.Stock.UpdateEntry(ctx, e.ID, func(e *model.StockEntry) error {
+		_, err := s.cfg.Stores.UpdateEntry(ctx, e.ID, func(e *model.StoreEntry) error {
 			if !idle(e) {
 				return ErrUnchanged
 			}
 			was := *e
-			it := s.item(e.ItemID)
+			it := s.item(e.SupplyID)
 			eff := Effective(e, it, settings)
 			iv, ok := Interval(eff)
 			if !SameSchedule(eff, e.Schedule) || (ok && e.NextCheckAt == nil) {
@@ -185,8 +185,8 @@ func (s *Scheduler) Tick(ctx context.Context) ([]string, error) {
 			var waiting *string
 			switch {
 			case !ok || e.Schedule.Paused || e.NextCheckAt == nil || now.Before(*e.NextCheckAt):
-			case !s.cfg.VolumeOnline(e.VolumeID):
-				waiting = strPtr(WaitVolumeOffline)
+			case !s.cfg.DockOnline(e.DockID):
+				waiting = strPtr(WaitDockOffline)
 			case !online:
 				waiting = strPtr(WaitOffline)
 			case !InWindow(now.In(s.cfg.Location), e.Schedule.Window):
@@ -209,14 +209,14 @@ func (s *Scheduler) Tick(ctx context.Context) ([]string, error) {
 			if errors.Is(err, store.ErrNotFound) {
 				continue
 			}
-			s.cfg.Log.Warn("scheduler: update entry", "stock", e.ID, "err", err)
+			s.cfg.Log.Warn("scheduler: update entry", "stores", e.ID, "err", err)
 			continue
 		}
 		if !due {
 			continue
 		}
-		if _, err := s.cfg.Stock.EnqueueScheduled(ctx, e.ID, trigger); err != nil {
-			s.cfg.Log.Info("scheduler: not queued", "stock", e.ID, "err", err)
+		if _, err := s.cfg.Stores.EnqueueScheduled(ctx, e.ID, trigger); err != nil {
+			s.cfg.Log.Info("scheduler: not queued", "stores", e.ID, "err", err)
 			continue
 		}
 		queued = append(queued, e.ID)
@@ -224,11 +224,11 @@ func (s *Scheduler) Tick(ctx context.Context) ([]string, error) {
 	return queued, nil
 }
 
-// Run wakes every minute, on Nudge, and when connectivity, a volume, the catalog or the settings change.
+// Run wakes every minute, on Nudge, and when connectivity, a dock, the manifest or the settings change.
 func (s *Scheduler) Run(ctx context.Context) {
 	var ch <-chan events.Event
 	if s.cfg.Bus != nil {
-		c, _, _, cancel := s.cfg.Bus.Subscribe([]string{events.Connectivity, events.VolumeChanged, events.CatalogUpdated}, 0)
+		c, _, _, cancel := s.cfg.Bus.Subscribe([]string{events.Connectivity, events.DockChanged, events.ManifestUpdated}, 0)
 		defer cancel()
 		ch = c
 	}
@@ -257,8 +257,8 @@ type ScheduleOverview struct {
 
 // UpcomingCheck is one entry of ScheduleOverview.upcoming.
 type UpcomingCheck struct {
-	StockID     string            `json:"stock_id"`
-	ItemID      string            `json:"item_id"`
+	StoreID     string            `json:"store_id"`
+	SupplyID    string            `json:"supply_id"`
 	Title       string            `json:"title"`
 	NextCheckAt time.Time         `json:"next_check_at"`
 	Kind        string            `json:"kind"`
@@ -273,7 +273,7 @@ func (s *Scheduler) Upcoming(ctx context.Context, days int) (*ScheduleOverview, 
 	if days > 90 {
 		days = 90
 	}
-	entries, err := store.List[model.StockEntry](ctx, s.cfg.DB, store.KindStock, store.Query{})
+	entries, err := store.List[model.StoreEntry](ctx, s.cfg.DB, store.KindStore, store.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +284,7 @@ func (s *Scheduler) Upcoming(ctx context.Context, days int) (*ScheduleOverview, 
 			(e.Schedule.Kind != KindOnRelease && e.Schedule.Kind != KindInterval) {
 			continue
 		}
-		out.Upcoming = append(out.Upcoming, UpcomingCheck{StockID: e.ID, ItemID: e.ItemID, Title: e.Title,
+		out.Upcoming = append(out.Upcoming, UpcomingCheck{StoreID: e.ID, SupplyID: e.SupplyID, Title: e.Title,
 			NextCheckAt: e.NextCheckAt.UTC(), Kind: e.Schedule.Kind, Window: e.Schedule.Window})
 	}
 	sort.SliceStable(out.Upcoming, func(i, j int) bool {
@@ -292,7 +292,7 @@ func (s *Scheduler) Upcoming(ctx context.Context, days int) (*ScheduleOverview, 
 		if !a.NextCheckAt.Equal(b.NextCheckAt) {
 			return a.NextCheckAt.Before(b.NextCheckAt)
 		}
-		return a.StockID < b.StockID
+		return a.StoreID < b.StoreID
 	})
 	return out, nil
 }

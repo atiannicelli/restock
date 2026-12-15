@@ -1,4 +1,4 @@
-// Package jellyfin runs the stocked Jellyfin media server under the supervisor, completes its first-run setup
+// Package jellyfin runs the stowed Jellyfin media server under the supervisor, completes its first-run setup
 // through Jellyfin's API, keeps its libraries pointed at the Snug Harbor media folders, manages the accounts of the
 // people in Settings › Media, and backs up Jellyfin's data before every version switch.
 package jellyfin
@@ -24,11 +24,11 @@ import (
 )
 
 const (
-	// ServiceID is the catalog serve.service and admin ServiceId of Jellyfin.
+	// ServiceID is the manifest serve.service and admin ServiceId of Jellyfin.
 	ServiceID = "jellyfin"
-	// ServerItem is the catalog item of the Jellyfin server.
+	// ServerItem is the supply of the Jellyfin server.
 	ServerItem = "jellyfin"
-	// FFmpegItem is the catalog item of Jellyfin's FFmpeg build, which the server requires.
+	// FFmpegItem is the supply of Jellyfin's FFmpeg build, which the server requires.
 	FFmpegItem = "runtime-jellyfin-ffmpeg"
 
 	// basePath is Jellyfin's base URL, and the gateway path it is served under.
@@ -37,7 +37,7 @@ const (
 	stateKey  = "jellyfin"
 	peopleKey = "media/people"
 
-	reasonNoServer     = "Jellyfin is not stocked"
+	reasonNoServer     = "Jellyfin is not stowed"
 	reasonNoFFmpeg     = "Waiting for jellyfin-ffmpeg"
 	reasonDriveOffline = "The media drive is offline"
 	reasonSwitching    = "Backing up before switching versions"
@@ -61,13 +61,13 @@ type Options struct {
 	Config     *config.Config
 	Supervisor *supervisor.Supervisor
 	KV         KV
-	// VolumeRoot returns the Snug Harbor folder of an online volume.
-	VolumeRoot func(id string) (string, bool)
-	// Volume returns a known volume.
-	Volume func(id string) (model.Volume, bool)
+	// DockRoot returns the Snug Harbor folder of an online dock.
+	DockRoot func(id string) (string, bool)
+	// Dock returns a known dock.
+	Dock   func(id string) (model.Dock, bool)
 	Alerts alerts.Raiser
-	// Snug Harbor restocks one entry (an approved upgrade). Optional.
-	Restock func(ctx context.Context, stockID string) error
+	// Snug Harbor resupplies one entry (an approved upgrade). Optional.
+	Resupply func(ctx context.Context, storeID string) error
 	// Run runs a system command (tmutil, chmod, cp). By default, os/exec.
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
 	// LanURLs returns the gateway's home-network addresses, such as http://harbor.local/. Optional.
@@ -80,20 +80,20 @@ type Options struct {
 
 // Service is the jellyfin core.Service (the server and its FFmpeg) and harbord's client of Jellyfin's API.
 type Service struct {
-	cfg     *config.Config
-	proc    *supervisor.Process
-	kv      KV
-	root    func(string) (string, bool)
-	volume  func(string) (model.Volume, bool)
-	alerts  alerts.Raiser
-	restock func(context.Context, string) error
-	lanURLs func() []string
-	run     func(context.Context, string, ...string) ([]byte, error)
-	base    string
-	client  *http.Client
-	log     *slog.Logger
-	now     func() time.Time
-	kick    chan struct{}
+	cfg      *config.Config
+	proc     *supervisor.Process
+	kv       KV
+	root     func(string) (string, bool)
+	dock     func(string) (model.Dock, bool)
+	alerts   alerts.Raiser
+	resupply func(context.Context, string) error
+	lanURLs  func() []string
+	run      func(context.Context, string, ...string) ([]byte, error)
+	base     string
+	client   *http.Client
+	log      *slog.Logger
+	now      func() time.Time
+	kick     chan struct{}
 
 	// filesSeen and filesAsked are scanNewFiles' memory of the empty libraries' folders.
 	filesSeen, filesAsked map[string]folderFiles
@@ -118,11 +118,11 @@ type Service struct {
 }
 
 type serverEntry struct {
-	stockID, dir, binary, web, version, volumeID string
+	storeID, dir, binary, web, version, dockID string
 }
 
 type ffmpegEntry struct {
-	stockID, dir, binary, version string
+	storeID, dir, binary, version string
 }
 
 var (
@@ -147,26 +147,26 @@ func New(o Options) *Service {
 			return exec.CommandContext(ctx, name, args...).CombinedOutput()
 		}
 	}
-	if o.VolumeRoot == nil {
-		o.VolumeRoot = func(string) (string, bool) { return "", false }
+	if o.DockRoot == nil {
+		o.DockRoot = func(string) (string, bool) { return "", false }
 	}
-	if o.Volume == nil {
-		o.Volume = func(string) (model.Volume, bool) { return model.Volume{}, false }
+	if o.Dock == nil {
+		o.Dock = func(string) (model.Dock, bool) { return model.Dock{}, false }
 	}
 	s := &Service{
-		cfg:     o.Config,
-		kv:      o.KV,
-		root:    o.VolumeRoot,
-		volume:  o.Volume,
-		alerts:  o.Alerts,
-		restock: o.Restock,
-		lanURLs: o.LanURLs,
-		run:     o.Run,
-		base:    strings.TrimRight(o.BaseURL, "/"),
-		client:  &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 4, IdleConnTimeout: 30 * time.Second}},
-		log:     o.Log.With("service", ServiceID),
-		now:     o.Now,
-		kick:    make(chan struct{}, 1),
+		cfg:      o.Config,
+		kv:       o.KV,
+		root:     o.DockRoot,
+		dock:     o.Dock,
+		alerts:   o.Alerts,
+		resupply: o.Resupply,
+		lanURLs:  o.LanURLs,
+		run:      o.Run,
+		base:     strings.TrimRight(o.BaseURL, "/"),
+		client:   &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 4, IdleConnTimeout: 30 * time.Second}},
+		log:      o.Log.With("service", ServiceID),
+		now:      o.Now,
+		kick:     make(chan struct{}, 1),
 
 		filesSeen:  map[string]folderFiles{},
 		filesAsked: map[string]folderFiles{},
@@ -184,17 +184,17 @@ func (s *Service) Process() *supervisor.Process { return s.proc }
 // HealthTimeout implements core.SlowHealth: a new major version can spend minutes migrating its database.
 func (s *Service) HealthTimeout() time.Duration { return 15 * time.Minute }
 
-func itemID(sv core.Served) string {
+func supplyID(sv core.Served) string {
 	if sv.Item != nil {
 		return sv.Item.ID
 	}
 	if sv.Entry != nil {
-		return sv.Entry.ItemID
+		return sv.Entry.SupplyID
 	}
 	return ""
 }
 
-func entryVersion(e *model.StockEntry) string {
+func entryVersion(e *model.StoreEntry) string {
 	if e == nil || e.Version == nil {
 		return ""
 	}
@@ -207,20 +207,20 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
 		return fmt.Errorf("jellyfin: activate without an entry: %w", core.ErrFormat)
 	}
-	switch itemID(sv) {
+	switch supplyID(sv) {
 	case FFmpegItem:
 		bin, err := findBinary(sv.Dir, "ffmpeg")
 		if err != nil {
 			return err
 		}
 		s.mu.Lock()
-		s.ffmpeg = &ffmpegEntry{stockID: sv.Entry.ID, dir: sv.Dir, binary: bin, version: entryVersion(sv.Entry)}
+		s.ffmpeg = &ffmpegEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: bin, version: entryVersion(sv.Entry)}
 		s.mu.Unlock()
 		s.Refresh(ctx)
 		return nil
 	case ServerItem:
 	default:
-		return fmt.Errorf("jellyfin: unknown item %s: %w", itemID(sv), core.ErrFormat)
+		return fmt.Errorf("jellyfin: unknown item %s: %w", supplyID(sv), core.ErrFormat)
 	}
 	bin, err := findBinary(sv.Dir, "jellyfin")
 	if err != nil {
@@ -230,8 +230,8 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	if st, err := os.Stat(web); err != nil || !st.IsDir() {
 		return fmt.Errorf("jellyfin: no jellyfin-web next to %s: %w", bin, core.ErrFormat)
 	}
-	next := &serverEntry{stockID: sv.Entry.ID, dir: sv.Dir, binary: bin, web: web,
-		version: entryVersion(sv.Entry), volumeID: sv.Entry.VolumeID}
+	next := &serverEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: bin, web: web,
+		version: entryVersion(sv.Entry), dockID: sv.Entry.DockID}
 	s.switchMu.Lock()
 	defer s.switchMu.Unlock()
 	s.mu.Lock()
@@ -248,19 +248,19 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	return nil
 }
 
-// Deactivate implements core.Service. Jellyfin's data stays, so stocking it again picks up where it left off.
+// Deactivate implements core.Service. Jellyfin's data stays, so stowing it again picks up where it left off.
 func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
 		return nil
 	}
 	s.mu.Lock()
-	switch itemID(sv) {
+	switch supplyID(sv) {
 	case FFmpegItem:
-		if s.ffmpeg != nil && s.ffmpeg.stockID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.ffmpeg.dir) {
+		if s.ffmpeg != nil && s.ffmpeg.storeID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.ffmpeg.dir) {
 			s.ffmpeg = nil
 		}
 	case ServerItem:
-		if s.server != nil && s.server.stockID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.server.dir) {
+		if s.server != nil && s.server.storeID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.server.dir) {
 			s.server = nil
 		}
 	}
@@ -272,7 +272,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 // Health implements core.Service. FFmpeg must be in place; the server must answer with the version just activated
 // (it may first spend minutes migrating its database).
 func (s *Service) Health(ctx context.Context, sv core.Served) error {
-	if itemID(sv) == FFmpegItem {
+	if supplyID(sv) == FFmpegItem {
 		s.mu.Lock()
 		ff := s.ffmpeg
 		s.mu.Unlock()
@@ -292,7 +292,7 @@ func (s *Service) Health(ctx context.Context, sv core.Served) error {
 		return fmt.Errorf("jellyfin: %w", err)
 	}
 	if ff == nil || !s.driveOnline(srv) {
-		// Not running yet: there's nothing more to check until FFmpeg is stocked and the drive is back.
+		// Not running yet: there's nothing more to check until FFmpeg is stowed and the drive is back.
 		return nil
 	}
 	if err := s.proc.WaitRunning(ctx); err != nil {
@@ -314,12 +314,12 @@ func (s *Service) Health(ctx context.Context, sv core.Served) error {
 }
 
 func (s *Service) driveOnline(srv *serverEntry) bool {
-	_, ok := s.root(srv.volumeID)
+	_, ok := s.root(srv.dockID)
 	return ok
 }
 
 // MediaDir returns the media folder root on the media drive, or false while the drive is offline or Jellyfin isn't
-// stocked.
+// stowed.
 func (s *Service) MediaDir() (string, bool) {
 	s.mu.Lock()
 	srv := s.server
@@ -327,14 +327,14 @@ func (s *Service) MediaDir() (string, bool) {
 	if srv == nil {
 		return "", false
 	}
-	root, ok := s.root(srv.volumeID)
+	root, ok := s.root(srv.dockID)
 	if !ok {
 		return "", false
 	}
 	return filepath.Join(root, "Media"), true
 }
 
-// Refresh re-applies the binaries, media drive and wanted state, for example after a volume comes back.
+// Refresh re-applies the binaries, media drive and wanted state, for example after a dock comes back.
 func (s *Service) Refresh(ctx context.Context) {
 	s.mu.Lock()
 	srv, ff, switching := s.server, s.ffmpeg, s.switching
@@ -348,7 +348,7 @@ func (s *Service) Refresh(ctx context.Context) {
 		return
 	}
 	s.proc.SetServing(1)
-	root, online := s.root(srv.volumeID)
+	root, online := s.root(srv.dockID)
 	if !online {
 		s.proc.Want(false, reasonDriveOffline)
 		return

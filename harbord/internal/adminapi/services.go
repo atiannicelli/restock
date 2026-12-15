@@ -137,8 +137,8 @@ func (s *Server) ai() (AI, error) {
 }
 
 type aiModel struct {
-	StockID       string   `json:"stock_id"`
-	ItemID        string   `json:"item_id"`
+	StoreID       string   `json:"store_id"`
+	SupplyID      string   `json:"supply_id"`
 	Variant       string   `json:"variant"`
 	OllamaName    string   `json:"ollama_name"`
 	Family        string   `json:"family"`
@@ -203,23 +203,23 @@ func (s *Server) aiState(w http.ResponseWriter, r *http.Request) error {
 			loaded[ollamaKey(n)] = true
 		}
 	}
-	stocked, err := aimodel.List(ctx, s.d.DB, s.d.Catalog.Store.Snapshot())
+	stowed, err := aimodel.List(ctx, s.d.DB, s.d.Manifest.Store.Snapshot())
 	if err != nil {
 		return err
 	}
-	for _, m := range stocked {
+	for _, m := range stowed {
 		st.Models = append(st.Models, aiModel{
-			StockID: m.Entry.ID, ItemID: m.Entry.ItemID, Variant: m.Entry.Variant, OllamaName: m.Name,
+			StoreID: m.Entry.ID, SupplyID: m.Entry.SupplyID, Variant: m.Entry.Variant, OllamaName: m.Name,
 			Family: m.Item.Model.Family, Capabilities: nonNil(m.Item.Model.Capabilities), Roles: nonNil(m.Item.Model.Roles),
 			ContextLength: m.Item.Model.ContextLength, RAMBytes: m.RAMBytes, Fit: sysinfo.Fit(m.RAMBytes, st.GPUBudgetBytes),
 			Loaded: loaded[ollamaKey(m.Name)],
 		})
 	}
-	if c := a.ChatModel(ctx); c != nil && c.StockID != "" {
-		st.ChatModel = &c.StockID
+	if c := a.ChatModel(ctx); c != nil && c.StoreID != "" {
+		st.ChatModel = &c.StoreID
 	}
-	if e := a.EmbeddingChoice(ctx); e != nil && e.StockID != "" {
-		st.EmbeddingModel = &e.StockID
+	if e := a.EmbeddingChoice(ctx); e != nil && e.StoreID != "" {
+		st.EmbeddingModel = &e.StoreID
 	}
 	if set, err := a.AISettings(ctx); err == nil {
 		st.VisionModel = visionModel(set.VisionModel, st.Models)
@@ -229,7 +229,7 @@ func (s *Server) aiState(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// visionModel is the configured vision model when it is stocked, otherwise the largest stocked vision model that
+// visionModel is the configured vision model when it is stowed, otherwise the largest stowed vision model that
 // fits.
 func visionModel(configured *string, models []aiModel) *string {
 	var best *string
@@ -238,11 +238,11 @@ func visionModel(configured *string, models []aiModel) *string {
 		if !slices.Contains(m.Roles, "vision") {
 			continue
 		}
-		if configured != nil && *configured == m.StockID {
-			return &m.StockID
+		if configured != nil && *configured == m.StoreID {
+			return &m.StoreID
 		}
 		if best == nil && m.Fit != sysinfo.TooLarge {
-			best = &m.StockID
+			best = &m.StoreID
 		}
 	}
 	return best
@@ -279,7 +279,7 @@ func (s *Server) patchAISettings(w http.ResponseWriter, r *http.Request) error {
 }
 
 type aiRecommendation struct {
-	ItemID      string  `json:"item_id"`
+	SupplyID    string  `json:"supply_id"`
 	Variant     string  `json:"variant"`
 	Title       string  `json:"title"`
 	Role        string  `json:"role"`
@@ -287,7 +287,7 @@ type aiRecommendation struct {
 	ApproxBytes int64   `json:"approx_bytes"`
 	Fit         string  `json:"fit"`
 	Recommended bool    `json:"recommended"`
-	Stocked     bool    `json:"stocked"`
+	Stowed      bool    `json:"stowed"`
 	Reason      *string `json:"reason"`
 }
 
@@ -295,25 +295,25 @@ var roleOrder = map[string]int{"ask": 0, "embedding": 1, "vision": 2}
 
 func (s *Server) aiRecommendations(w http.ResponseWriter, r *http.Request) error {
 	mem, budget := s.memory()
-	entries, err := store.List[model.StockEntry](r.Context(), s.d.DB, store.KindStock, store.Query{})
+	entries, err := store.List[model.StoreEntry](r.Context(), s.d.DB, store.KindStore, store.Query{})
 	if err != nil {
 		return err
 	}
-	stocked := map[string]bool{}
+	stowed := map[string]bool{}
 	for _, e := range entries {
-		stocked[e.ItemID+"/"+e.Variant] = true
+		stowed[e.SupplyID+"/"+e.Variant] = true
 	}
 	recs := []aiRecommendation{}
-	for _, it := range s.d.Catalog.Store.Snapshot().Items() {
+	for _, it := range s.d.Manifest.Store.Snapshot().Supplies() {
 		if it.Model == nil || it.Hidden {
 			continue
 		}
 		available := available(&it)
 		for _, role := range it.Model.Roles {
 			for _, v := range it.Variants {
-				rec := aiRecommendation{ItemID: it.ID, Variant: v.ID, Title: it.Title + " " + v.Title, Role: role,
+				rec := aiRecommendation{SupplyID: it.ID, Variant: v.ID, Title: it.Title + " " + v.Title, Role: role,
 					RAMBytes: v.RAMBytes, ApproxBytes: v.ApproxBytes, Fit: sysinfo.Fit(v.RAMBytes, budget),
-					Stocked: stocked[it.ID+"/"+v.ID]}
+					Stowed: stowed[it.ID+"/"+v.ID]}
 				switch {
 				case !available:
 					rec.Reason = reason("Not available until a later phase.")
@@ -333,7 +333,7 @@ func (s *Server) aiRecommendations(w http.ResponseWriter, r *http.Request) error
 		if recs[i].RAMBytes != recs[j].RAMBytes {
 			return recs[i].RAMBytes > recs[j].RAMBytes
 		}
-		return recs[i].ItemID+"/"+recs[i].Variant < recs[j].ItemID+"/"+recs[j].Variant
+		return recs[i].SupplyID+"/"+recs[i].Variant < recs[j].SupplyID+"/"+recs[j].Variant
 	})
 	seen := map[string]bool{}
 	for i := range recs {

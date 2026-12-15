@@ -1,15 +1,15 @@
 # Setting up a Snug Harbor server
 
-Snug Harbor works best on a dedicated Mac that stays on, restarts on its own after a power cut and serves the stockpile
+Snug Harbor works best on a dedicated Mac that stays on, restarts on its own after a power cut and serves the stores
 before anyone logs in. This guide covers the hardware, the macOS settings and the drills that make that work.
-Snug Harbor's onboarding wizard runs a **server-readiness checklist** that checks each of these settings and can apply most
+Snug Harbor's onboarding wizard runs a **server-seaworthiness checklist** that checks each of these settings and can apply most
 of them for you. The commands below are what it runs, for anyone who wants to do it by hand or check its work.
 
 - [Hardware](#hardware)
 - [Before installing](#before-installing)
 - [Install Snug Harbor](#install-snug-harbor)
 - [Unattended recovery checklist](#unattended-recovery-checklist)
-- [Stockpile drives](#stockpile-drives)
+- [Stores drives](#stores-drives)
 - [Media](#media)
 - [Network](#network)
 - [The offline drill](#the-offline-drill)
@@ -21,13 +21,13 @@ of them for you. The commands below are what it runs, for anyone who wants to do
 | Part | Recommendation |
 |---|---|
 | **Mac** | Any Apple-silicon Mac running macOS 26 or later. A Mac mini is ideal: small, quiet, about 5–10 W at idle, and it can restart on its own after a power cut. A laptop works but can't restart on its own after a power failure. |
-| **Memory** | 16 GB runs the library, maps and a small AI model (Qwen3 4B). 24 GB runs Qwen3 8B or gpt-oss 20B comfortably. 48 GB or more runs Qwen3 30B. Pre-flight checks each model against your Mac's memory. |
+| **Memory** | 16 GB runs the library, maps and a small AI model (Qwen3 4B). 24 GB runs Qwen3 8B or gpt-oss 20B comfortably. 48 GB or more runs Qwen3 30B. Stow plan checks each model against your Mac's memory. |
 | **Storage** | The internal SSD for models (they load faster from it), plus one or more external drives for the rest. SSDs over USB-C or Thunderbolt are best. Hard drives are fine for large archives such as Survivor Library or Project Gutenberg, and for films and music. |
 | **UPS** | A UPS that reports to macOS over USB, sized to run the Mac, the drives **and the router** for at least 15 minutes. Without the router, nobody can reach the Mac. |
 | **Network** | Ethernet from the Mac to the router. Wi-Fi works, but Ethernet is faster and doesn't depend on Wi-Fi settings after a restart. |
 
-Starter kits give a sense of the space you'll need: 128 GB for the Pocket kit, 512 GB for Household, 2 TB for Community
-and 8 TB for Archive. Pre-flight shows exactly what your selection needs before anything downloads.
+Loadouts give a sense of the space you'll need: 128 GB for the Pocket loadout, 512 GB for Household, 2 TB for Community
+and 8 TB for Archive. Stow plan shows exactly what your selection needs before anything downloads.
 
 ## Before installing
 
@@ -43,20 +43,20 @@ and 8 TB for Archive. Pre-flight shows exactly what your selection needs before 
 1. Install Snug Harbor from the DMG (drag it to Applications), or with Homebrew:
 
    ```sh
-   brew install --cask restock
+   brew install --cask resupply
    ```
 
 2. Open Snug Harbor. It appears in the menu bar.
 3. When macOS asks, allow Snug Harbor's background item in **System Settings > General > Login Items & Extensions >
    Allow in the Background**. This lets `harbord` run as a system daemon that starts before login. Snug Harbor also needs
    your administrator password once to install its helper.
-4. Follow the onboarding wizard: choose drives, run the readiness checklist, choose a starter kit and review the
-   storage plan.
+4. Follow the onboarding wizard: choose drives, run the seaworthiness checklist, choose a loadout and review the
+   stow plan.
 
 ## Unattended recovery checklist
 
 After a power cut, the Mac must start, mount its drives and start Snug Harbor with no one there to log in. Each item below
-is checked by the readiness checklist. Items marked **auto** can be applied from the wizard. The others need you.
+is checked by the seaworthiness checklist. Items marked **auto** can be applied from the wizard. The others need you.
 
 ### 1. Turn FileVault off (you)
 
@@ -140,7 +140,7 @@ sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /Applications/
 
 Stealth mode can stay on. Snug Harbor only answers HTTP on its gateway port.
 
-### What the readiness checklist checks
+### What the seaworthiness checklist checks
 
 | Check | How Snug Harbor checks it | Pass |
 |---|---|---|
@@ -152,9 +152,9 @@ Stealth mode can stay on. Snug Harbor only answers HTTP on its gateway port.
 | Background item | `SMAppService` status | Enabled |
 | Firewall | `socketfilterfw --getappblocked` | `harbord` not blocked |
 | Fixed address | `ipconfig getsummary` on the default-route interface; the router's lease isn't visible, so you confirm a reservation | A manual address, or a confirmed reservation that still matches |
-| Stockpile drives | Each volume in the stock list is mounted with ownership on | All mounted |
+| Stores drives | Each dock in the store list is mounted with ownership on | All mounted |
 
-## Stockpile drives
+## Stores drives
 
 - **Format** external drives as APFS. Disk Utility is easiest. From the command line, check the disk number first with
   `diskutil list`, because this erases the whole drive:
@@ -164,7 +164,7 @@ Stealth mode can stay on. Snug Harbor only answers HTTP on its gateway port.
   ```
 
 - **Add the drive** in Snug Harbor (onboarding, or **Storage > Add drive**). Snug Harbor creates a `SnugHarbor/` folder owned by
-  its service account and turns on ownership for the volume (`diskutil enableOwnership`). It also excludes its staging
+  its service account and turns on ownership for the dock (`diskutil enableOwnership`). It also excludes its staging
   folder from Spotlight and Time Machine.
 - **Full Disk Access** is needed. macOS blocks Snug Harbor's background service from writing to removable drives until
   Snug Harbor has it, and **Use for Snug Harbor** then fails with `Operation not permitted`. Add Snug Harbor in
@@ -173,9 +173,9 @@ Stealth mode can stay on. Snug Harbor only answers HTTP on its gateway port.
   again after each update.
 - **Models** go on the internal SSD by default. All models must be on one drive.
 - **Moving a drive** to another Snug Harbor Mac: plug it in and choose **Adopt** in the Storage view. Its contents join the
-  stock list without downloading again.
+  store list without downloading again.
 - **Unplugging a drive** takes its items offline. Nothing is deleted, and they come back when the drive does. Eject
-  drives from Snug Harbor's Storage view first so no restock is writing to them.
+  drives from Snug Harbor's Storage view first so no resupply is writing to them.
 
 ## Media
 
@@ -183,7 +183,7 @@ Snug Harbor runs [Jellyfin](https://jellyfin.org) for the household's films, TV,
 › Media**. Snug Harbor installs it, sets it up and keeps it updated; you add the files.
 
 - **Put media on an external drive.** Films and TV fill a 256 GB internal disk within a few dozen titles, and the
-  stockpile needs that room too. Snug Harbor suggests an external drive when you add Jellyfin. If Jellyfin is on the
+  stores needs that room too. Snug Harbor suggests an external drive when you add Jellyfin. If Jellyfin is on the
   internal disk and you add an external drive later, Settings › Media offers to move it there. Moving Jellyfin doesn't
   move your files; move them across in Finder.
 - **The media folders** are `SnugHarbor/Media/` on the drive you chose, or `/Users/Shared/SnugHarbor/Media/` on the internal
@@ -199,7 +199,7 @@ Snug Harbor runs [Jellyfin](https://jellyfin.org) for the household's films, TV,
 - **The Jellyfin apps** for iPhone, Android, Apple TV and other TVs find the server at `http://harbor.local/media`,
   or at the IP address shown in Settings › Media and on the portal's Media page.
 - **Upgrades.** Snug Harbor keeps Jellyfin up to date with the other runtimes. Before it switches to another version, it
-  backs up Jellyfin's accounts, libraries and watch history, and keeps the previous version. A new major version waits
+  backs up Jellyfin's accounts, libraries and watch logbook, and keeps the previous version. A new major version waits
   for you to approve it in Settings › Media. If something's wrong after an upgrade, **Roll Back** goes back to the
   previous version and its data.
 
@@ -222,7 +222,7 @@ Immich, the photo library, runs on Apple's `container` runtime (Phase 3).
 
 - **Install.** Click **Add Immich…** in Settings › Photos, then **Install Container Runtime** in Settings › Photos. Snug Harbor checks that
   the package is the exact release it expects, signed by Apple, before installing it; macOS asks for your password.
-  Snug Harbor stocks Immich's container images, the runtime's guest kernel and the machine-learning models, so Photos can
+  Snug Harbor stows Immich's container images, the runtime's guest kernel and the machine-learning models, so Photos can
   be rebuilt with no internet.
 - **Memory.** Immich's containers use up to about 6.3 GB together. Snug Harbor keeps that free when it checks whether a chat
   model fits, so on a 16 GB Mac it offers smaller models while Photos is on.
@@ -243,7 +243,7 @@ Immich, the photo library, runs on Apple's `container` runtime (Phase 3).
 ### Automatic login for Photos
 
 Snug Harbor starts Immich at boot, before anyone logs in. If the container runtime can't start yet (for example because
-macOS hasn't set up the session it needs), Photos waits and starts when you log in. The readiness checklist then
+macOS hasn't set up the session it needs), Photos waits and starts when you log in. The seaworthiness checklist then
 suggests turning on automatic login (**System Settings > Users & Groups > Automatically log in as**) so Photos comes
 back on its own after a power cut, and the portal's Photos page says Photos starts when the admin logs in. Automatic
 login needs FileVault off, which step 1 already requires.
@@ -261,7 +261,7 @@ Jellyfin included, starts at boot without it.
 - To make the Mac's own name match, set its local hostname:
 
   ```sh
-  sudo scutil --set LocalHostName restock
+  sudo scutil --set LocalHostName resupply
   ```
 
 - **Share on the network** in **Sharing** decides when sharing is on. **Always on home networks**, the default, shares
@@ -276,17 +276,17 @@ Jellyfin included, starts at boot without it.
 
 ## The offline drill
 
-Run the drill after stocking, and again every few months. It proves that everything works with no internet.
+Run the drill after stowing, and again every few months. It proves that everything works with no internet.
 
-1. In the menu bar, open **Readiness > Offline drill** and click **Start**.
+1. In the menu bar, open **Seaworthiness > Offline drill** and click **Start**.
 2. When asked, unplug the cable between your router and your modem, or turn the modem off. Leave the router on.
 3. Snug Harbor waits for its connectivity check to report *offline*. On your home network, sharing is already on with
    **Always on home networks**, and turns on after the delay you set with **Only during an outage**.
-4. Snug Harbor runs the full readiness check: every service, every portal page, every book, every map, a place search and
+4. Snug Harbor runs the full seaworthiness check: every service, every portal page, every book, every map, a place search and
    an Ask question, all through the gateway.
 5. Check from a phone on your Wi-Fi: open `http://harbor.local`, search the library, open the map, find the nearest
    pharmacy and ask a question.
-6. Reconnect the modem. Snug Harbor records the result in **Readiness > History**.
+6. Reconnect the modem. Snug Harbor records the result in **Seaworthiness > Logbook**.
 
 For a full test, also cut the power to the Mac and router at the wall (with the UPS unplugged from mains), let the UPS
 shut the Mac down, restore power, and check that the portal comes back on its own.
@@ -295,11 +295,11 @@ shut the Mac down, restore power, and check that the portal comes back on its ow
 
 | How often | What |
 |---|---|
-| Weekly | Glance at the menu bar for alerts: failed restocks, drives filling up, services restarting, media not backed up |
-| Monthly | Run the quick readiness check. Look at **Storage > Trend** to see how fast the stockpile is growing |
+| Weekly | Glance at the menu bar for alerts: failed resupplies, drives filling up, services restarting, media not backed up |
+| Monthly | Run the quick seaworthiness check. Look at **Storage > Trend** to see how fast the stores is growing |
 | Every few months | Run the offline drill and the power-cut test |
 | Every 3–5 years | Replace the UPS battery. Most UPS units warn when the battery fails its self-test |
-| When a drive fills | Pre-flight skips restocks that no longer fit and tells you. Choose smaller variants, move items to another drive or add a drive |
+| When a drive fills | Stow plan skips resupplies that no longer fit and tells you. Choose smaller variants, move items to another drive or add a drive |
 
 ## Troubleshooting
 
@@ -315,6 +315,6 @@ shut the Mac down, restore power, and check that the portal comes back on its ow
 | A Jellyfin app can't find the server | The app doesn't resolve `.local` names, or the address is missing `/media` | Enter the IP address with `/media`, for example `http://192.168.1.20/media`, as shown on the portal's Media page |
 | New files don't appear in Jellyfin | They're outside the media folders, or Jellyfin doesn't recognise their names | Check they're under `SnugHarbor/Media/`, follow Jellyfin's naming guide, and run **Scan All Libraries** in Jellyfin's dashboard |
 | Snug Harbor uses port 8080 | Another app on the Mac uses port 80 | Quit that app, or keep using `:8080` |
-| Ask is very slow | The model is too big for memory, or is running on the CPU | Pick a smaller model (pre-flight shows which fit). Check the Ask status in the menu bar |
-| Restocks show *waiting for internet* | The connectivity check sees no internet | Expected during an outage. They run when it returns |
-| Restocks are *skipped* for space | A new version is bigger than the space left | Follow the alert's suggestions: a smaller variant, another drive, or remove something |
+| Ask is very slow | The model is too big for memory, or is running on the CPU | Pick a smaller model (stow plan shows which fit). Check the Ask status in the menu bar |
+| Resupplies show *waiting for internet* | The connectivity check sees no internet | Expected during an outage. They run when it returns |
+| Resupplies are *skipped* for space | A new version is bigger than the space left | Follow the alert's suggestions: a smaller variant, another drive, or remove something |

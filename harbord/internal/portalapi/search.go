@@ -108,7 +108,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) runGroup(ctx context.Context, id string, q Query) map[string]any {
-	out := map[string]any{"group": id, "available": false, "reason": "not_stocked", "total": 0, "more_url": nil,
+	out := map[string]any{"group": id, "available": false, "reason": "not_stowed", "total": 0, "more_url": nil,
 		"results": []any{}}
 	fn := s.d.Searchers[id]
 	if fn == nil {

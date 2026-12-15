@@ -5,7 +5,7 @@ import { Empty } from '../components/States';
 import { useDocumentTitle } from '../lib/hooks';
 import { href, isLibraryContent, navigate } from '../router';
 
-/** Only pages from the stocked library open in the reader. */
+/** Only pages from the stowed library open in the reader. */
 export function safeLibraryUrl(raw: string | null): string | null {
   if (!raw) return null;
   try {

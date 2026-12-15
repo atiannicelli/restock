@@ -2,11 +2,11 @@
 # requires-python = ">=3.11"
 # dependencies = ["jsonschema>=4.23", "pyyaml>=6", "rfc3986-validator>=0.1"]
 # ///
-"""Validate the Snug Harbor catalog: items, kits and the cross-references between them.
+"""Validate the Snug Harbor manifest: items, loadouts and the cross-references between them.
 
 Run from the repository root:
 
-    uv run scripts/validate_catalog.py
+    uv run scripts/validate_manifest.py
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ import yaml
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG = ROOT / "catalog"
+MANIFEST = ROOT / "manifest"
 PHASE_ORDER = {"mvp": 0, "2": 1, "3": 2}
 RESERVE_FLOOR = 20_000_000_000
-MAX_STOCKED_SOURCE_BYTES = 50_000_000
+MAX_STOWED_SOURCE_BYTES = 50_000_000
 MAX_FORCED_SOURCE_BYTES = 250_000_000
 COPYLEFT = re.compile(r"\b(A|L)?GPL-")
 
@@ -90,11 +90,11 @@ def load_yaml_dir(path: Path) -> dict[str, tuple[Path, dict]]:
     return docs
 
 
-def stocked_source_bytes(item: dict) -> int:
-    """Bytes of the source archive stocked with the item, as the pre-flight counts them."""
+def stowed_source_bytes(item: dict) -> int:
+    """Bytes of the source archive stowed with the item, as the pre-flight counts them."""
     sc = item.get("source_code", {})
     size = sc.get("approx_bytes", 0)
-    limit = MAX_FORCED_SOURCE_BYTES if sc.get("stock") else MAX_STOCKED_SOURCE_BYTES
+    limit = MAX_FORCED_SOURCE_BYTES if sc.get("stores") else MAX_STOWED_SOURCE_BYTES
     return size if size <= limit else 0
 
 
@@ -104,18 +104,18 @@ def main() -> int:
     def err(where: Path, msg: str) -> None:
         errors.append(f"{where.relative_to(ROOT)}: {msg}")
 
-    item_schema = with_rules(json.loads((CATALOG / "schema.json").read_text()))
-    kit_schema = json.loads((CATALOG / "kit.schema.json").read_text())
-    for schema in (item_schema, kit_schema):
+    item_schema = with_rules(json.loads((MANIFEST / "schema.json").read_text()))
+    loadout_schema = json.loads((MANIFEST / "loadout.schema.json").read_text())
+    for schema in (item_schema, loadout_schema):
         Draft202012Validator.check_schema(schema)
     fmt = Draft202012Validator.FORMAT_CHECKER
     item_validator = Draft202012Validator(item_schema, format_checker=fmt)
-    kit_validator = Draft202012Validator(kit_schema, format_checker=fmt)
+    loadout_validator = Draft202012Validator(loadout_schema, format_checker=fmt)
 
-    items = load_yaml_dir(CATALOG / "items")
-    kits = load_yaml_dir(CATALOG / "kits")
+    items = load_yaml_dir(MANIFEST / "items")
+    loadouts = load_yaml_dir(MANIFEST / "loadouts")
     if not items:
-        err(CATALOG / "items", "no items found")
+        err(MANIFEST / "items", "no items found")
     valid: dict[str, dict] = {}
 
     for stem, (path, item) in items.items():
@@ -164,48 +164,48 @@ def main() -> int:
     for stem in valid:
         visit(stem, [])
 
-    for stem, (path, kit) in kits.items():
-        schema_errors = list(kit_validator.iter_errors(kit))
+    for stem, (path, loadout) in loadouts.items():
+        schema_errors = list(loadout_validator.iter_errors(loadout))
         for e in schema_errors:
             err(path, f"{'/'.join(map(str, e.path)) or '<root>'}: {e.message}")
         if schema_errors:
             continue
-        if kit["id"] != stem:
-            err(path, f"id '{kit['id']}' does not match the file name")
+        if loadout["id"] != stem:
+            err(path, f"id '{loadout['id']}' does not match the file name")
         total = 0
         largest = 0
-        for entry in kit["items"]:
+        for entry in loadout["items"]:
             ref = entry["item"]
             if ref not in valid:
                 err(path, f"unknown or invalid item '{ref}'")
                 continue
             item = valid[ref]
             if item.get("hidden"):
-                err(path, f"kits must not list hidden item '{ref}'")
+                err(path, f"loadouts must not list hidden item '{ref}'")
             variant_id = entry.get("variant", item["default_variant"])
             variant = next((v for v in item["variants"] if v["id"] == variant_id), None)
             if variant is None:
                 err(path, f"item '{ref}' has no variant '{variant_id}'")
                 continue
-            size = variant["approx_bytes"] + stocked_source_bytes(item)
+            size = variant["approx_bytes"] + stowed_source_bytes(item)
             total += size
             largest = max(largest, size)
             needed = {p["name"] for p in item.get("params", []) if p["required"]}
             missing = needed - set(entry.get("params", {}))
             if missing:
                 err(path, f"item '{ref}' needs params {sorted(missing)}")
-            if PHASE_ORDER[item["phase"]] > PHASE_ORDER[kit["phase"]]:
-                err(path, f"phase {kit['phase']} kit lists later-phase item '{ref}'")
-        if total > kit["target_bytes"]:
-            err(path, f"approximate total {total / 1e9:.1f} GB exceeds target_bytes {kit['target_bytes'] / 1e9:.1f} GB")
+            if PHASE_ORDER[item["phase"]] > PHASE_ORDER[loadout["phase"]]:
+                err(path, f"phase {loadout['phase']} loadout lists later-phase item '{ref}'")
+        if total > loadout["target_bytes"]:
+            err(path, f"approximate total {total / 1e9:.1f} GB exceeds target_bytes {loadout['target_bytes'] / 1e9:.1f} GB")
         # Same rule as the pre-flight: stored size, plus the largest replacement in flight, plus the reserve.
-        reserve = max(kit["drive_bytes"] // 10, RESERVE_FLOOR)
-        if total + largest + reserve > kit["drive_bytes"]:
+        reserve = max(loadout["drive_bytes"] // 10, RESERVE_FLOOR)
+        if total + largest + reserve > loadout["drive_bytes"]:
             err(path, f"needs {(total + largest + reserve) / 1e9:.1f} GB at peak, more than drive_bytes")
 
     for line in errors:
         print(line, file=sys.stderr)
-    print(f"{len(items)} items and {len(kits)} kits checked, {len(errors)} problems")
+    print(f"{len(items)} items and {len(loadouts)} loadouts checked, {len(errors)} problems")
     return 1 if errors else 0
 
 

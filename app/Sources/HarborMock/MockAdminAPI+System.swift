@@ -3,7 +3,7 @@ import HTTPTypes
 import OpenAPIRuntime
 import HarborAPI
 
-// MARK: System, settings and volumes
+// MARK: System, settings and docks
 
 extension MockAdminAPI {
     public func getHealth(_ input: Operations.GetHealth.Input) async throws -> Operations.GetHealth.Output {
@@ -71,14 +71,14 @@ extension MockAdminAPI {
                 settings.storage.reserveMinBytes = minimum
             }
         }
-        if let catalogPatch = patch.catalog {
-            if let url = catalogPatch.url {
+        if let manifestPatch = patch.manifest {
+            if let url = manifestPatch.url {
                 guard let parsed = URL(string: url), parsed.scheme == "https" else {
                     return .unprocessableContent(Self.invalid("/catalog/url", "Use an https URL."))
                 }
-                settings.catalog.url = url
+                settings.manifest.url = url
             }
-            if let autoSync = catalogPatch.autoSync { settings.catalog.autoSync = autoSync }
+            if let autoSync = manifestPatch.autoSync { settings.manifest.autoSync = autoSync }
         }
         switch patch.setupCompletedAt {
         case .NullableTimestamp(let date): settings.setupCompletedAt = date
@@ -90,40 +90,40 @@ extension MockAdminAPI {
         state.settings = settings
         state.system.setupCompletedAt = settings.setupCompletedAt
         if reserveChanged {
-            refreshVolumes()
-            markPlansStale(.freeSpaceChanged)
+            refreshDocks()
+            markStowPlansStale(.freeSpaceChanged)
         }
         startQueuedJobs()
         return .ok(.init(body: .json(settings)))
     }
 
-    func volumeIndex(_ id: String) -> Int? { state.volumes.firstIndex { $0.id == id } }
+    func dockIndex(_ id: String) -> Int? { state.docks.firstIndex { $0.id == id } }
 
-    public func listVolumes(_ input: Operations.ListVolumes.Input) async throws -> Operations.ListVolumes.Output {
-        .ok(.init(body: .json(.init(volumes: state.volumes))))
+    public func listDocks(_ input: Operations.ListDocks.Input) async throws -> Operations.ListDocks.Output {
+        .ok(.init(body: .json(.init(docks: state.docks))))
     }
 
-    public func getVolume(_ input: Operations.GetVolume.Input) async throws -> Operations.GetVolume.Output {
-        guard let index = volumeIndex(input.path.volumeId) else { return .notFound(Self.notFound("volume")) }
-        return .ok(.init(body: .json(state.volumes[index])))
+    public func getDock(_ input: Operations.GetDock.Input) async throws -> Operations.GetDock.Output {
+        guard let index = dockIndex(input.path.dockId) else { return .notFound(Self.notFound("dock")) }
+        return .ok(.init(body: .json(state.docks[index])))
     }
 
     func makePrimary(_ index: Int) {
-        for other in state.volumes.indices where state.volumes[other].primary && other != index {
-            state.volumes[other].primary = false
-            publish(.volume_changed, state.volumes[other])
+        for other in state.docks.indices where state.docks[other].primary && other != index {
+            state.docks[other].primary = false
+            publish(.dock_changed, state.docks[other])
         }
-        state.volumes[index].primary = true
+        state.docks[index].primary = true
     }
 
-    public func updateVolume(_ input: Operations.UpdateVolume.Input) async throws -> Operations.UpdateVolume.Output {
-        guard let index = volumeIndex(input.path.volumeId) else { return .notFound(Self.notFound("volume")) }
+    public func updateDock(_ input: Operations.UpdateDock.Input) async throws -> Operations.UpdateDock.Output {
+        guard let index = dockIndex(input.path.dockId) else { return .notFound(Self.notFound("dock")) }
         guard case .json(let patch) = input.body else { return .unprocessableContent(Self.invalid("", "Expected JSON.")) }
         if patch.primary == true {
-            guard state.volumes[index].adopted else {
+            guard state.docks[index].adopted else {
                 return .conflict(Self.conflict(Self.problem(
-                    "volume_not_prepared", 409, "Drive not in use",
-                    detail: "Use \(state.volumes[index].name) for Snug Harbor before making it the primary drive.")))
+                    "dock_not_prepared", 409, "Drive not in use",
+                    detail: "Use \(state.docks[index].name) for Snug Harbor before making it the primary drive.")))
             }
             makePrimary(index)
         }
@@ -132,65 +132,65 @@ extension MockAdminAPI {
             guard bytes >= 0 else {
                 return .unprocessableContent(Self.invalid("/reserve_override_bytes", "Can't be negative."))
             }
-            state.volumes[index].reserveOverrideBytes = bytes
-        case .ExplicitNull: state.volumes[index].reserveOverrideBytes = nil
+            state.docks[index].reserveOverrideBytes = bytes
+        case .ExplicitNull: state.docks[index].reserveOverrideBytes = nil
         case nil: break
         }
-        refreshVolumes()
-        markPlansStale(.volumeChanged)
-        publish(.volume_changed, state.volumes[index])
-        return .ok(.init(body: .json(state.volumes[index])))
+        refreshDocks()
+        markStowPlansStale(.dockChanged)
+        publish(.dock_changed, state.docks[index])
+        return .ok(.init(body: .json(state.docks[index])))
     }
 
-    public func adoptVolume(_ input: Operations.AdoptVolume.Input) async throws -> Operations.AdoptVolume.Output {
-        guard let index = volumeIndex(input.path.volumeId) else { return .notFound(Self.notFound("volume")) }
-        let volume = state.volumes[index]
-        if volume.state == .offline {
+    public func adoptDock(_ input: Operations.AdoptDock.Input) async throws -> Operations.AdoptDock.Output {
+        guard let index = dockIndex(input.path.dockId) else { return .notFound(Self.notFound("dock")) }
+        let dock = state.docks[index]
+        if dock.state == .offline {
             return .conflict(Self.conflict(Self.problem(
-                "volume_offline", 409, "Drive not connected", detail: "Connect \(volume.name) and try again.")))
+                "dock_offline", 409, "Drive not connected", detail: "Connect \(dock.name) and try again.")))
         }
-        if volume.issues.contains(.unsupportedFilesystem) || volume.issues.contains(.notPrepared) || volume.prepared == false {
+        if dock.issues.contains(.unsupportedFilesystem) || dock.issues.contains(.notPrepared) || dock.prepared == false {
             return .conflict(Self.conflict(Self.problem(
-                "volume_not_prepared", 409, "Drive needs preparing",
-                detail: "Erase \(volume.name) as APFS and turn on ownership before using it for Snug Harbor.")))
+                "dock_not_prepared", 409, "Drive needs preparing",
+                detail: "Erase \(dock.name) as APFS and turn on ownership before using it for Snug Harbor.")))
         }
         var primary = false
         if case .json(let body)? = input.body { primary = body.primary ?? false }
-        state.volumes[index].adopted = true
-        if primary || !state.volumes.contains(where: { $0.primary && $0.adopted && $0.id != volume.id }) {
+        state.docks[index].adopted = true
+        if primary || !state.docks.contains(where: { $0.primary && $0.adopted && $0.id != dock.id }) {
             makePrimary(index)
         }
-        refreshVolumes()
-        markPlansStale(.volumeChanged)
-        publish(.volume_changed, state.volumes[index])
-        return .ok(.init(body: .json(.init(volume: state.volumes[index], imported: [], verifyJobs: []))))
+        refreshDocks()
+        markStowPlansStale(.dockChanged)
+        publish(.dock_changed, state.docks[index])
+        return .ok(.init(body: .json(.init(dock: state.docks[index], imported: [], verifyJobs: []))))
     }
 
-    public func releaseVolume(_ input: Operations.ReleaseVolume.Input) async throws -> Operations.ReleaseVolume.Output {
-        guard let index = volumeIndex(input.path.volumeId) else { return .notFound(Self.notFound("volume")) }
-        let entries = state.stock.filter { $0.volumeId == input.path.volumeId }
+    public func releaseDock(_ input: Operations.ReleaseDock.Input) async throws -> Operations.ReleaseDock.Output {
+        guard let index = dockIndex(input.path.dockId) else { return .notFound(Self.notFound("dock")) }
+        let entries = state.stores.filter { $0.dockId == input.path.dockId }
         guard entries.isEmpty else {
             return .conflict(Self.conflict(Self.problem(
-                "volume_in_use", 409, "Drive still holds stock",
-                detail: "Move or remove the \(entries.count) items on \(state.volumes[index].name) first.")))
+                "dock_in_use", 409, "Drive still holds stow",
+                detail: "Move or remove the \(entries.count) items on \(state.docks[index].name) first.")))
         }
-        state.volumes[index].adopted = false
-        state.volumes[index].primary = false
-        if let next = state.volumes.indices.first(where: { state.volumes[$0].adopted }),
-           !state.volumes.contains(where: { $0.primary }) {
+        state.docks[index].adopted = false
+        state.docks[index].primary = false
+        if let next = state.docks.indices.first(where: { state.docks[$0].adopted }),
+           !state.docks.contains(where: { $0.primary }) {
             makePrimary(next)
         }
-        refreshVolumes()
-        markPlansStale(.volumeChanged)
-        publish(.volume_changed, state.volumes[index])
-        return .ok(.init(body: .json(state.volumes[index])))
+        refreshDocks()
+        markStowPlansStale(.dockChanged)
+        publish(.dock_changed, state.docks[index])
+        return .ok(.init(body: .json(state.docks[index])))
     }
 
     public func getLogs(_ input: Operations.GetLogs.Input) async throws -> Operations.GetLogs.Output {
         let stamp = ISO8601DateFormatter()
         var lines = ["\(stamp.string(from: state.system.startedAt)) info harbord \(state.system.version) started"]
         for job in state.jobs.reversed() {
-            lines.append("\(stamp.string(from: job.createdAt)) info job \(job.id) \(job.kind.rawValue) \(job.itemId) \(job.state.rawValue)")
+            lines.append("\(stamp.string(from: job.createdAt)) info job \(job.id) \(job.kind.rawValue) \(job.supplyId) \(job.state.rawValue)")
         }
         for alert in state.alerts.reversed() {
             lines.append("\(stamp.string(from: alert.createdAt)) \(alert.severity == .info ? "info" : "warn") alert \(alert.code.rawValue): \(alert.title)")
@@ -227,7 +227,7 @@ extension MockAdminAPI {
         if service.state == .unavailable {
             return Self.problem(
                 "service_not_controllable", 409, "Not available",
-                detail: service.stateReason ?? "\(service.title) isn't stocked.")
+                detail: service.stateReason ?? "\(service.title) isn't stowed.")
         }
         return nil
     }
@@ -372,7 +372,7 @@ extension MockAdminAPI {
         if let name = patch.bonjourName {
             guard name.wholeMatch(of: /[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/) != nil else {
                 return .unprocessableContent(Self.invalid(
-                    "/bonjour_name", "Use lowercase letters, digits and hyphens, like \"restock\"."))
+                    "/bonjour_name", "Use lowercase letters, digits and hyphens, like \"resupply\"."))
             }
             settings.bonjourName = name
         }
@@ -418,10 +418,10 @@ extension MockAdminAPI {
         updateAutoShareAt()
         publish(.connectivity, state.connectivity)
         if online {
-            raise(.internetRestored, .info, "Internet is back", "Restocking resumes on schedule.")
+            raise(.internetRestored, .info, "Internet is back", "Resupplying resumes on schedule.")
             startQueuedJobs()
         } else {
-            raise(.internetLost, .warning, "Internet connection lost", "Snug Harbor keeps serving what's stocked.")
+            raise(.internetLost, .warning, "Internet connection lost", "Snug Harbor keeps serving what's stowed.")
         }
     }
 

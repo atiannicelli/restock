@@ -56,45 +56,45 @@ import Testing
 }
 
 @MainActor
-@Suite struct CatalogModelTests {
-    @Test func picksBuildAPlanRequest() async throws {
+@Suite struct ManifestModelTests {
+    @Test func picksBuildAStowPlanRequest() async throws {
         let store = try await connectedStore()
-        let catalog = await loadedCatalog(store)
-        #expect(!catalog.categories.isEmpty)
-        let maps = try #require(catalog.items.first { catalog.needsRegion($0) })
-        let book = try #require(catalog.items.first { !catalog.needsRegion($0) && !catalog.isStocked($0) && $0.status.available })
-        catalog.pick(maps, region: usRegion)
-        catalog.pick(book)
-        catalog.targetVolumeId = stockpileVolume
-        #expect(catalog.isPicked(book.id))
-        #expect(catalog.approxPickedBytes > 0)
-        let request = catalog.planRequest()
+        let manifest = await loadedManifest(store)
+        #expect(!manifest.categories.isEmpty)
+        let maps = try #require(manifest.supplies.first { manifest.needsRegion($0) })
+        let book = try #require(manifest.supplies.first { !manifest.needsRegion($0) && !manifest.isStowed($0) && $0.status.available })
+        manifest.pick(maps, region: usRegion)
+        manifest.pick(book)
+        manifest.targetDockId = storesDock
+        #expect(manifest.isPicked(book.id))
+        #expect(manifest.approxPickedBytes > 0)
+        let request = manifest.stowPlanRequest()
         let adds = (request.changes ?? []).compactMap { change -> Schemas.AddChange? in
             if case .add(let add) = change { add } else { nil }
         }
         #expect(adds.count == 2)
-        #expect(adds.allSatisfy { $0.volumeId == stockpileVolume })
-        #expect(adds.first { $0.itemId == maps.id }?.params?.region?.id == "us")
-        catalog.unpick(book.id)
-        #expect(catalog.picks.map(\.itemId) == [maps.id])
+        #expect(adds.allSatisfy { $0.dockId == storesDock })
+        #expect(adds.first { $0.supplyId == maps.id }?.params?.region?.id == "us")
+        manifest.unpick(book.id)
+        #expect(manifest.picks.map(\.supplyId) == [maps.id])
     }
 
     @Test func searchAndCategoryFilter() async throws {
         let store = try await connectedStore()
-        let catalog = await loadedCatalog(store)
-        catalog.category = .medical
-        #expect(!catalog.filteredItems.isEmpty)
-        #expect(catalog.filteredItems.allSatisfy { $0.category == .medical })
-        catalog.category = nil
-        catalog.search = "wikipedia"
-        #expect(!catalog.filteredItems.isEmpty)
-        #expect(catalog.filteredItems.allSatisfy { $0.title.lowercased().contains("wikipedia") || $0.summary.lowercased().contains("wikipedia") || ($0.tags ?? []).contains { $0.contains("wikipedia") } })
+        let manifest = await loadedManifest(store)
+        manifest.category = .medical
+        #expect(!manifest.filteredSupplies.isEmpty)
+        #expect(manifest.filteredSupplies.allSatisfy { $0.category == .medical })
+        manifest.category = nil
+        manifest.search = "wikipedia"
+        #expect(!manifest.filteredSupplies.isEmpty)
+        #expect(manifest.filteredSupplies.allSatisfy { $0.title.lowercased().contains("wikipedia") || $0.summary.lowercased().contains("wikipedia") || ($0.tags ?? []).contains { $0.contains("wikipedia") } })
     }
 
     @Test func regionSearch() async throws {
         let store = try await connectedStore()
-        let catalog = await loadedCatalog(store)
-        let results = await catalog.searchRegions("united")
+        let manifest = await loadedManifest(store)
+        let results = await manifest.searchRegions("united")
         #expect(!results.isEmpty)
     }
 }

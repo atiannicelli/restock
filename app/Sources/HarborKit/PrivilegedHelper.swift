@@ -6,11 +6,11 @@ import HarborHelperShared
 public protocol PrivilegedHelper: Sendable {
     /// Creates the `_harbor` account and harbord's state and log folders.
     func prepareService() async throws
-    /// Creates `SnugHarbor/` on the volume harbord reports at `mountPoint`, owned by `_harbor`.
-    func prepareVolume(mountPoint: String) async throws
-    /// Applies a readiness checklist fix.
-    func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws
-    /// Installs Apple's `container` runtime from the installer package harbord stocked at `path`, after the helper
+    /// Creates `SnugHarbor/` on the dock harbord reports at `mountPoint`, owned by `_harbor`.
+    func prepareDock(mountPoint: String) async throws
+    /// Applies a seaworthiness checklist fix.
+    func apply(_ action: Schemas.SeaworthyCheck.FixActionPayload) async throws
+    /// Installs Apple's `container` runtime from the installer package harbord stowed at `path`, after the helper
     /// checks its hash and Apple's signature.
     func installContainerRuntime(package path: String) async throws
 }
@@ -75,12 +75,12 @@ public final class XPCPrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
         try await call { helper, done in helper.prepareService { done(Self.result($0)) } }
     }
 
-    public func prepareVolume(mountPoint: String) async throws {
-        try await call { helper, done in helper.prepareVolume(atPath: mountPoint) { done(Self.result($0)) } }
+    public func prepareDock(mountPoint: String) async throws {
+        try await call { helper, done in helper.prepareDock(atPath: mountPoint) { done(Self.result($0)) } }
     }
 
-    public func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {
-        guard let setting = ReadinessSetting(rawValue: action.rawValue) else {
+    public func apply(_ action: Schemas.SeaworthyCheck.FixActionPayload) async throws {
+        guard let setting = SeaworthySetting(rawValue: action.rawValue) else {
             throw PrivilegedHelperError.failed("Snug Harbor's setup helper can't apply \(action.rawValue).")
         }
         try await call { helper, done in helper.applySetting(setting.rawValue) { done(Self.result($0)) } }
@@ -168,7 +168,7 @@ private final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
 public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
     public enum Call: Equatable, Sendable {
         case prepareService
-        case prepareVolume(String)
+        case prepareDock(String)
         case apply(String)
         case installContainerRuntime(String)
     }
@@ -200,11 +200,11 @@ public final class FakePrivilegedHelper: PrivilegedHelper, @unchecked Sendable {
         try record(.prepareService)
     }
 
-    public func prepareVolume(mountPoint: String) async throws {
-        try record(.prepareVolume(mountPoint))
+    public func prepareDock(mountPoint: String) async throws {
+        try record(.prepareDock(mountPoint))
     }
 
-    public func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {
+    public func apply(_ action: Schemas.SeaworthyCheck.FixActionPayload) async throws {
         try record(.apply(action.rawValue))
     }
 

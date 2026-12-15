@@ -88,7 +88,7 @@ public struct MenuBarContent: View {
     }
 }
 
-/// First run: background service, drives, the server-readiness checklist, a starter kit, and its storage plan.
+/// First run: background service, drives, the server-seaworthiness checklist, a loadout, and its stow plan.
 public struct OnboardingView: View {
     @Bindable var model: OnboardingModel
     var onFinish: () -> Void
@@ -138,8 +138,8 @@ public struct OnboardingView: View {
         case .daemon: daemon
         case .drives: drives
         case .checklist: checklist
-        case .kit: kit
-        case .plan: plan
+        case .loadout: loadout
+        case .stowPlan: stowPlan
         case .done: done
         }
     }
@@ -154,7 +154,7 @@ public struct OnboardingView: View {
                 .accessibilityHidden(true)
             Text("Welcome to Snug Harbor").font(.largeTitle.bold())
             Text("Snug Harbor keeps local copies of open resources (encyclopedias, medical references, maps, books, courses and an AI model) and refreshes them on a schedule, so they keep working when the internet doesn't.")
-            Text("This Mac becomes a small server. Over the next few steps you'll let Snug Harbor run in the background, choose a drive, get the Mac ready to run unattended, and pick what to stock. You'll see exactly how much space it needs before anything downloads.")
+            Text("This Mac becomes a small server. Over the next few steps you'll let Snug Harbor run in the background, choose a drive, get the Mac ready to run unattended, and pick what to stow. You'll see exactly how much space it needs before anything downloads.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -162,7 +162,7 @@ public struct OnboardingView: View {
     private var daemon: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Background service").font(.title.bold())
-            Text("harbord does the downloading and serving. It runs at boot, before anyone logs in, so your stock stays available after a power cut.")
+            Text("harbord does the downloading and serving. It runs at boot, before anyone logs in, so your stow stays available after a power cut.")
             GroupBox {
                 HStack {
                     Image(systemName: daemonHealthy ? "checkmark.circle.fill" : "exclamationmark.circle")
@@ -222,9 +222,9 @@ public struct OnboardingView: View {
     private var drives: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Choose a drive").font(.title.bold())
-            Text("Snug Harbor needs a lot of space. An external APFS drive of 4 TB or more is best; the internal drive works for smaller kits. AI models stay on the internal drive because it's fastest.")
-            ForEach(model.store.volumes) { volume in
-                VolumeCard(volume: volume, usage: model.store.storage?.volumes.first { $0.volumeId == volume.id }, store: model.store)
+            Text("Snug Harbor needs a lot of space. An external APFS drive of 4 TB or more is best; the internal drive works for smaller loadouts. AI models stay on the internal drive because it's fastest.")
+            ForEach(model.store.docks) { dock in
+                DockCard(dock: dock, usage: model.store.storage?.docks.first { $0.dockId == dock.id }, store: model.store)
             }
         }
     }
@@ -236,7 +236,7 @@ public struct OnboardingView: View {
                 Spacer()
                 Button("Check again") { Task { await model.runChecks() } }.disabled(model.checking)
             }
-            Text("A server should come back on its own after a power cut and keep running with no one logged in. Fix what you can now; you can come back to the rest later in Offline readiness.")
+            Text("A server should come back on its own after a power cut and keep running with no one logged in. Fix what you can now; you can come back to the rest later in Seaworthy check.")
                 .foregroundStyle(.secondary)
             if model.checking { ProgressView("Checking…") }
             ForEach(model.checklist) { item in
@@ -285,29 +285,29 @@ public struct OnboardingView: View {
         }
     }
 
-    private var kit: some View {
+    private var loadout: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Pick a starter kit").font(.title.bold())
-            Text("Each kit is a set of items sized for a drive. You can add or remove items later from the catalog.")
+            Text("Pick a loadout").font(.title.bold())
+            Text("Each loadout is a set of items sized for a drive. You can add or remove items later from the manifest.")
                 .foregroundStyle(.secondary)
-            Picker("Drive", selection: $model.kitVolumeId) {
-                ForEach(model.store.volumes.filter(\.adopted)) { volume in
-                    Text("\(volume.name) · \(Format.bytes(volume.freeBytes)) free").tag(Optional(volume.id))
+            Picker("Drive", selection: $model.loadoutDockId) {
+                ForEach(model.store.docks.filter(\.adopted)) { dock in
+                    Text("\(dock.name) · \(Format.bytes(dock.freeBytes)) free").tag(Optional(dock.id))
                 }
             }
             .fixedSize()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
-                ForEach(model.catalog.kits) { kit in
-                    KitCard(
-                        kit: kit,
-                        recommended: kit.id == model.recommendedKitId,
-                        selected: kit.id == model.selectedKitId,
-                        action: { model.selectedKitId = kit.id },
-                        actionTitle: kit.id == model.selectedKitId ? "Selected" : "Choose"
+                ForEach(model.manifest.loadouts) { loadout in
+                    LoadoutCard(
+                        loadout: loadout,
+                        recommended: loadout.id == model.recommendedLoadoutId,
+                        selected: loadout.id == model.selectedLoadoutId,
+                        action: { model.selectedLoadoutId = loadout.id },
+                        actionTitle: loadout.id == model.selectedLoadoutId ? "Selected" : "Choose"
                     )
                 }
             }
-            if model.kitNeedsRegion {
+            if model.loadoutNeedsRegion {
                 VStack(alignment: .leading) {
                     Text("Maps region").font(.headline)
                     if let region = model.region {
@@ -316,7 +316,7 @@ public struct OnboardingView: View {
                             Button("Change") { model.region = nil }
                         }
                     } else {
-                        RegionPicker(catalog: model.catalog) { model.region = $0 }
+                        RegionPicker(manifest: model.manifest) { model.region = $0 }
                     }
                 }
             }
@@ -324,19 +324,19 @@ public struct OnboardingView: View {
     }
 
     @ViewBuilder
-    private var plan: some View {
-        if let plan = model.plan {
-            PlanSheet(model: plan) { model.back() }
+    private var stowPlan: some View {
+        if let stowPlan = model.stowPlan {
+            StowPlanSheet(model: stowPlan) { model.back() }
                 .frame(minHeight: 520)
         } else {
-            ProgressView("Working out the storage plan…")
+            ProgressView("Working out the stow plan…")
         }
     }
 
     private var done: some View {
         VStack(alignment: .leading, spacing: 14) {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(.green)
-            Text("Snug Harbor is stocking up").font(.largeTitle.bold())
+            Text("Snug Harbor is stowing up").font(.largeTitle.bold())
             Text("Downloads run in the background and keep going after you close this window. Snug Harbor lives in the menu bar.")
             Text("When the internet goes down, turn on sharing from the menu bar (or, on your home network, let Snug Harbor do it for you) and open harbor.local on any device on your network.")
                 .foregroundStyle(.secondary)
@@ -350,11 +350,11 @@ public struct OnboardingView: View {
             }
             Spacer()
             switch model.step {
-            case .kit:
-                Button("Skip for now") { Task { await model.skipKit() } }
-                Button("Review storage plan") { Task { await model.next() } }
+            case .loadout:
+                Button("Skip for now") { Task { await model.skipLoadout() } }
+                Button("Review stow plan") { Task { await model.next() } }
                     .buttonStyle(.borderedProminent).disabled(!model.canContinue)
-            case .plan:
+            case .stowPlan:
                 EmptyView()
             case .done:
                 Button("Finish", action: onFinish).buttonStyle(.borderedProminent)
@@ -364,13 +364,13 @@ public struct OnboardingView: View {
             }
         }
         .padding(16)
-        .onChange(of: model.plan?.phase) { _, phase in
+        .onChange(of: model.stowPlan?.phase) { _, phase in
             if phase == .applied { Task { await model.next() } }
         }
     }
 }
 
-/// Settings: the background service, the catalog, media, photos, updates and this Mac.
+/// Settings: the background service, the manifest, media, photos, updates and this Mac.
 public struct SettingsView: View {
     var env: AppEnvironment
 
@@ -381,7 +381,7 @@ public struct SettingsView: View {
     public var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { general }
-            Tab("Catalog", systemImage: "books.vertical") { catalog }
+            Tab("Manifest", systemImage: "books.vertical") { manifest }
             Tab("Media", systemImage: "play.rectangle.on.rectangle") { MediaSettings(env: env) }
             Tab("Photos", systemImage: "photo.on.rectangle") { PhotosSettings(env: env) }
             Tab("Updates", systemImage: "arrow.down.app") { updates }
@@ -395,7 +395,7 @@ public struct SettingsView: View {
             LabeledContent("Snug Harbor", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development build")
             LabeledContent("Licence", value: "Apache License 2.0")
             Section("Acknowledgements") {
-                Text("Snug Harbor is built on open source software. The content it stocks comes from open publishers under their own licences, listed in the catalog and on the portal's Sources page.")
+                Text("Snug Harbor is built on open source software. The content it stows comes from open publishers under their own licences, listed in the manifest and on the portal's Sources page.")
                     .font(.callout).foregroundStyle(.secondary)
                 Button("Third-Party Notices…") { ThirdPartyNotices.show() }
             }
@@ -467,16 +467,16 @@ public struct SettingsView: View {
         }
     }
 
-    private var catalog: some View {
+    private var manifest: some View {
         Form {
-            if let info = env.store.catalogInfo {
+            if let info = env.store.manifestInfo {
                 LabeledContent("Version", value: info.version == "00000000T000000Z" ? "None loaded yet" : info.version)
-                LabeledContent("Items", value: "\(info.itemCount) items, \(info.kitCount) kits")
+                LabeledContent("Items", value: "\(info.itemCount) items, \(info.loadoutCount) loadouts")
                 if let last = info.lastSyncAt { LabeledContent("Last checked", value: Format.relative(last)) }
                 if let next = info.nextSyncAt { LabeledContent("Next check", value: Format.relative(next)) }
                 if let error = info.lastSyncError { Text(error.detail ?? error.title).foregroundStyle(.orange) }
             }
-            Button("Check for catalog updates") { Task { await env.store.syncCatalog() } }
+            Button("Check for manifest updates") { Task { await env.store.syncManifest() } }
         }
         .formStyle(.grouped)
     }

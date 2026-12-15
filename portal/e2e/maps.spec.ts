@@ -14,7 +14,7 @@ async function mapIsDrawn(page: Page) {
   await page.waitForFunction(() => document.querySelector('.maps')?.getAttribute('data-ready') === 'true');
 }
 
-test('draws the stocked map from local tiles', async ({ page }) => {
+test('draws the stowed map from local tiles', async ({ page }) => {
   const tiles: string[] = [];
   page.on('request', (req) => {
     if (req.url().includes('/maps/data/')) tiles.push(req.url());

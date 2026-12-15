@@ -138,7 +138,7 @@ func TestHandlersUnavailable(t *testing.T) {
 	get := serve(t, &search.Handlers{Index: search.NewIndex(quiet), Reason: func() string { return reason }})
 	paths := []string{"/places/search?q=x", "/places/nearest?lat=42&lon=-71&group=hospital", "/places/categories",
 		"/places/" + fx.PlaceMGH, "/places/short", "/addresses/search?q=x", "/reverse?lat=42&lon=-71", "/divisions/search?q=x"}
-	for _, r := range []string{"", "volume_offline"} {
+	for _, r := range []string{"", "dock_offline"} {
 		reason = r
 		want := r
 		if want == "" {

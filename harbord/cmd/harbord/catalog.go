@@ -13,7 +13,7 @@ import (
 
 	"aead.dev/minisign"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/regions"
 )
 
@@ -37,13 +37,13 @@ func catalogCmd(args []string) int {
 		if fs.Parse(args[1:]) != nil {
 			return 2
 		}
-		f, err := catalog.LoadDir(*src)
+		f, err := manifest.LoadDir(*src)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		f.BuiltAt = time.Now().UTC().Truncate(time.Second)
-		f.Version = f.BuiltAt.Format(catalog.VersionLayout)
+		f.Version = f.BuiltAt.Format(manifest.VersionLayout)
 		f.Commit = *commit
 		b, err := json.Marshal(f)
 		if err != nil {
@@ -58,8 +58,8 @@ func catalogCmd(args []string) int {
 		if *regionsPath != "" {
 			rb, err := os.ReadFile(*regionsPath)
 			if err == nil {
-				var rf catalog.RegionsFile
-				if rf, err = catalog.ParseRegions(rb); err == nil {
+				var rf manifest.RegionsFile
+				if rf, err = manifest.ParseRegions(rb); err == nil {
 					err = regions.Validate(&rf)
 				}
 			}
@@ -91,7 +91,7 @@ func catalogCmd(args []string) int {
 				}
 			}
 		}
-		fmt.Printf("catalog %s: %d items, %d kits -> %s\n", f.Version, len(f.Items), len(f.Kits), *out)
+		fmt.Printf("catalog %s: %d items, %d kits -> %s\n", f.Version, len(f.Supplies), len(f.Loadouts), *out)
 		return 0
 	case "keygen":
 		fs := flag.NewFlagSet("catalog keygen", flag.ContinueOnError)
@@ -140,7 +140,7 @@ func catalogCmd(args []string) int {
 			if err == nil {
 				var sig []byte
 				if sig, err = os.ReadFile(filepath.Join(*dir, name+".minisig")); err == nil {
-					err = catalog.Verify(*pub, data, sig)
+					err = manifest.Verify(*pub, data, sig)
 				}
 			}
 			if err != nil {

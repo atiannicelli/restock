@@ -8,32 +8,32 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
 type source struct {
-	StockID         string          `json:"stock_id"`
-	ItemID          string          `json:"item_id"`
-	Title           string          `json:"title"`
-	Summary         *string         `json:"summary"`
-	Category        string          `json:"category"`
-	Section         *string         `json:"section"`
-	Publisher       *string         `json:"publisher"`
-	Homepage        *string         `json:"homepage"`
-	Variant         string          `json:"variant"`
-	VariantTitle    *string         `json:"variant_title"`
-	Region          *string         `json:"region"`
-	Version         *string         `json:"version"`
-	Bytes           int64           `json:"bytes"`
-	State           string          `json:"state"`
-	Freshness       string          `json:"freshness"`
-	LastCheckedAt   *time.Time      `json:"last_checked_at"`
-	LastRestockedAt *time.Time      `json:"last_restocked_at"`
-	Licence         catalog.Licence `json:"licence"`
-	Attribution     string          `json:"attribution"`
-	URL             *string         `json:"url"`
-	SourceCode      *sourceCode     `json:"source_code,omitempty"`
+	StoreID          string           `json:"store_id"`
+	SupplyID         string           `json:"supply_id"`
+	Title            string           `json:"title"`
+	Summary          *string          `json:"summary"`
+	Category         string           `json:"category"`
+	Section          *string          `json:"section"`
+	Publisher        *string          `json:"publisher"`
+	Homepage         *string          `json:"homepage"`
+	Variant          string           `json:"variant"`
+	VariantTitle     *string          `json:"variant_title"`
+	Region           *string          `json:"region"`
+	Version          *string          `json:"version"`
+	Bytes            int64            `json:"bytes"`
+	State            string           `json:"state"`
+	Freshness        string           `json:"freshness"`
+	LastCheckedAt    *time.Time       `json:"last_checked_at"`
+	LastResuppliedAt *time.Time       `json:"last_resupplied_at"`
+	Licence          manifest.Licence `json:"licence"`
+	Attribution      string           `json:"attribution"`
+	URL              *string          `json:"url"`
+	SourceCode       *sourceCode      `json:"source_code,omitempty"`
 }
 
 type sourceCode struct {
@@ -42,18 +42,18 @@ type sourceCode struct {
 	ArchiveBytes *int64  `json:"archive_bytes"`
 }
 
-func isSourceFile(it *catalog.Item, name string) bool {
-	return it.SourceCode != nil && strings.HasPrefix(name, catalog.SourceDir+"/")
+func isSourceFile(it *manifest.Supply, name string) bool {
+	return it.SourceCode != nil && strings.HasPrefix(name, manifest.SourceDir+"/")
 }
 
-// sourceCodeOf links a copyleft item's source code for the stocked version, and the local copy when one was stocked.
-func (s *Server) sourceCodeOf(e *model.StockEntry, it *catalog.Item) *sourceCode {
+// sourceCodeOf links a copyleft item's source code for the stowed version, and the local copy when one was stowed.
+func (s *Server) sourceCodeOf(e *model.StoreEntry, it *manifest.Supply) *sourceCode {
 	if it.SourceCode == nil || e.Version == nil {
 		return nil
 	}
 	out := &sourceCode{URL: it.SourceCode.URLFor(*e.Version)}
 	dir, ok := s.entryDir(e)
-	if !ok || e.State == model.StockOffline {
+	if !ok || e.State == model.StoreOffline {
 		return out
 	}
 	for _, name := range e.Internal.Files {
@@ -80,12 +80,12 @@ func nonEmpty(s string) *string {
 }
 
 func categoryRank(id string) int {
-	for i, c := range catalog.Categories {
+	for i, c := range manifest.Categories {
 		if c.ID == id {
 			return i
 		}
 	}
-	return len(catalog.Categories)
+	return len(manifest.Categories)
 }
 
 func (s *Server) sources(w http.ResponseWriter, r *http.Request) error {
@@ -97,23 +97,23 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) error {
 	for _, sv := range all {
 		e, it := sv.entry, sv.item
 		src := source{
-			StockID:         e.ID,
-			ItemID:          e.ItemID,
-			Title:           e.Title,
-			Summary:         nonEmpty(it.Summary),
-			Category:        it.Category,
-			Publisher:       nonEmpty(it.Publisher),
-			Homepage:        nonEmpty(it.Homepage),
-			Variant:         e.Variant,
-			Version:         e.Version,
-			State:           servingState(e),
-			Freshness:       e.Freshness,
-			LastCheckedAt:   utcPtr(e.LastCheckedAt),
-			LastRestockedAt: utcPtr(e.LastRestockedAt),
-			Licence:         it.Licence,
-			Attribution:     it.Attribution,
-			URL:             e.PortalPath,
-			SourceCode:      s.sourceCodeOf(e, it),
+			StoreID:          e.ID,
+			SupplyID:         e.SupplyID,
+			Title:            e.Title,
+			Summary:          nonEmpty(it.Summary),
+			Category:         it.Category,
+			Publisher:        nonEmpty(it.Publisher),
+			Homepage:         nonEmpty(it.Homepage),
+			Variant:          e.Variant,
+			Version:          e.Version,
+			State:            servingState(e),
+			Freshness:        e.Freshness,
+			LastCheckedAt:    utcPtr(e.LastCheckedAt),
+			LastResuppliedAt: utcPtr(e.LastResuppliedAt),
+			Licence:          it.Licence,
+			Attribution:      it.Attribution,
+			URL:              e.PortalPath,
+			SourceCode:       s.sourceCodeOf(e, it),
 		}
 		if src.Freshness == "" {
 			src.Freshness = "unknown"

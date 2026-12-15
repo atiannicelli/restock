@@ -111,16 +111,16 @@ func (s *Service) checkTimeMachine(ctx context.Context, paths []string) TimeMach
 	return tm
 }
 
-// checkBackups raises media_not_backed_up while Jellyfin is stocked and Time Machine isn't backing it up.
+// checkBackups raises media_not_backed_up while Jellyfin is stowed and Time Machine isn't backing it up.
 func (s *Service) checkBackups(ctx context.Context) {
 	if s.alerts == nil {
 		return
 	}
 	subj := model.Subject{ServiceID: ServiceID}
 	s.mu.Lock()
-	stocked := s.server != nil
+	stowed := s.server != nil
 	s.mu.Unlock()
-	if !stocked {
+	if !stowed {
 		s.alerts.Resolve(ctx, AlertNotBackedUp, subj)
 		return
 	}

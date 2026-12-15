@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
@@ -62,35 +62,35 @@ type harness struct {
 	s     *Service
 	mux   *http.ServeMux
 	cfg   *config.Config
-	items map[string]*catalog.Item
+	items map[string]*manifest.Supply
 
 	mu     sync.Mutex
 	states map[string]string
 }
 
 func newHarness(t *testing.T) *harness {
-	cat, err := catalog.LoadDir(filepath.Join(apitest.RepoRoot(t), "catalog"))
+	cat, err := manifest.LoadDir(filepath.Join(apitest.RepoRoot(t), "catalog"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, items: map[string]*catalog.Item{}, states: map[string]string{}}
-	for i := range cat.Items {
-		h.items[cat.Items[i].ID] = &cat.Items[i]
+	h := &harness{t: t, items: map[string]*manifest.Supply{}, states: map[string]string{}}
+	for i := range cat.Supplies {
+		h.items[cat.Supplies[i].ID] = &cat.Supplies[i]
 	}
 	dir := t.TempDir()
 	h.cfg = &config.Config{StateDir: filepath.Join(dir, "state"), LogDir: filepath.Join(dir, "logs")}
-	h.s = New(Options{Config: h.cfg, Stock: h.stock})
+	h.s = New(Options{Config: h.cfg, Stores: h.stores})
 	h.mux = http.NewServeMux()
 	NewHandlers(h.s).Mount(h.mux, "/api/v1")
 	return h
 }
 
-func (h *harness) stock(context.Context) ([]model.StockEntry, error) {
+func (h *harness) stores(context.Context) ([]model.StoreEntry, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var out []model.StockEntry
+	var out []model.StoreEntry
 	for id, st := range h.states {
-		out = append(out, model.StockEntry{ID: id, State: st})
+		out = append(out, model.StoreEntry{ID: id, State: st})
 	}
 	return out, nil
 }
@@ -101,16 +101,16 @@ func (h *harness) setState(id, st string) {
 	h.mu.Unlock()
 }
 
-func (h *harness) served(stockID, itemID, variant string, params model.Params, dir string) core.Served {
-	it := h.items[itemID]
+func (h *harness) served(storeID, supplyID, variant string, params model.Params, dir string) core.Served {
+	it := h.items[supplyID]
 	if it == nil {
-		h.t.Fatalf("no catalog item %s", itemID)
+		h.t.Fatalf("no supply %s", supplyID)
 	}
 	v := "2026-11-18.0"
 	at := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
-	e := &model.StockEntry{
-		ID: stockID, ItemID: itemID, Title: it.Title, Variant: variant, Params: params, State: model.StockReady,
-		Version: &v, LastRestockedAt: &at, AddedAt: at,
+	e := &model.StoreEntry{
+		ID: storeID, SupplyID: supplyID, Title: it.Title, Variant: variant, Params: params, State: model.StoreReady,
+		Version: &v, LastResuppliedAt: &at, AddedAt: at,
 	}
 	return core.Served{Entry: e, Item: it, Dir: dir}
 }
@@ -212,13 +212,13 @@ func TestServeMaps(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 
-	// Nothing stocked.
-	if info := h.info(); info.Available || info.Reason == nil || *info.Reason != "not_stocked" || len(info.Styles) != 0 ||
-		info.DefaultStyle != nil || info.Search.Available || *info.Search.Reason != "not_stocked" {
+	// Nothing stowed.
+	if info := h.info(); info.Available || info.Reason == nil || *info.Reason != "not_stowed" || len(info.Styles) != 0 ||
+		info.DefaultStyle != nil || info.Search.Available || *info.Search.Reason != "not_stowed" {
 		t.Fatalf("empty info %+v", info)
 	}
 	_, body := h.get("/api/v1/maps/styles/light.json", "harbor.local", nil, http.StatusServiceUnavailable)
-	if r := problemReason(t, body); r != "not_stocked" {
+	if r := problemReason(t, body); r != "not_stowed" {
 		t.Fatalf("reason %q", r)
 	}
 
@@ -299,7 +299,7 @@ func TestServeMaps(t *testing.T) {
 		t.Fatalf("layer order %v", ids)
 	}
 	if slices.Contains(ids, "overview-0-transportation-rail") || slices.ContainsFunc(ids, func(s string) bool { return strings.Contains(s, "address") }) {
-		t.Fatalf("layers for themes that aren't stocked: %v", ids)
+		t.Fatalf("layers for themes that aren't stowed: %v", ids)
 	}
 	em := st.layer("region-1-places-place-emergency")
 	b, _ := json.Marshal(em)
@@ -335,7 +335,7 @@ func TestServeMaps(t *testing.T) {
 		t.Fatal("MapFile found a theme the overview doesn't have")
 	}
 	if d := h.s.AssetsDir(); d != "" {
-		t.Fatalf("AssetsDir %q before assets are stocked", d)
+		t.Fatalf("AssetsDir %q before assets are stowed", d)
 	}
 
 	// Styles on disk use root-relative URLs.
@@ -375,14 +375,14 @@ func TestServeMaps(t *testing.T) {
 	if !strings.Contains(string(b), `"Noto Sans Medium"`) || strings.Contains(string(b), `"Noto Sans Bold"`) {
 		t.Fatalf("bold text should use the Medium glyphs: %s", b)
 	}
-	h.setState(stkAssets, model.StockOffline)
+	h.setState(stkAssets, model.StoreOffline)
 	if st := h.style("light"); st.Glyphs != nil || st.Sprite != nil {
 		t.Fatal("glyphs from offline assets")
 	}
 
 	// An offline region drops out of the style; the overview keeps the section up.
-	h.setState(stkRegion, model.StockOffline)
-	h.setState(stkOverview, model.StockUpdating)
+	h.setState(stkRegion, model.StoreOffline)
+	h.setState(stkOverview, model.StoreUpdating)
 	info = h.info()
 	if !info.Available || info.Regions[0].State != "offline" || info.Overview.State != "updating" {
 		t.Fatalf("info %+v", info)
@@ -390,19 +390,19 @@ func TestServeMaps(t *testing.T) {
 	if st := h.style("light"); len(st.Sources) != 3 || st.layer("region-1-base-water") != nil || st.layer("overview-0-base-water") == nil {
 		t.Fatalf("sources with an offline region: %v", st.Sources)
 	}
-	h.setState(stkOverview, model.StockOffline)
-	if info := h.info(); info.Available || *info.Reason != "volume_offline" || len(info.Styles) != 0 {
+	h.setState(stkOverview, model.StoreOffline)
+	if info := h.info(); info.Available || *info.Reason != "dock_offline" || len(info.Styles) != 0 {
 		t.Fatalf("info with every map offline %+v", info)
 	}
 	_, body = h.get("/api/v1/maps/styles/light.json", "harbor.local", nil, http.StatusServiceUnavailable)
-	if r := problemReason(t, body); r != "volume_offline" {
+	if r := problemReason(t, body); r != "dock_offline" {
 		t.Fatalf("reason %q", r)
 	}
-	if ok, r := h.s.SectionState(ctx, nil); ok || r != "volume_offline" {
+	if ok, r := h.s.SectionState(ctx, nil); ok || r != "dock_offline" {
 		t.Fatalf("SectionState %v %q", ok, r)
 	}
-	h.setState(stkOverview, model.StockReady)
-	h.setState(stkRegion, model.StockReady)
+	h.setState(stkOverview, model.StoreReady)
+	h.setState(stkRegion, model.StoreReady)
 
 	// A broken archive fails its health check.
 	writeFile(t, filepath.Join(rgDir, "places.pmtiles"), "<html>not tiles</html>")
@@ -434,7 +434,7 @@ func TestServeMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(h.cfg.MapStylesDir(), "light.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("style file left with nothing stocked: %v", err)
+		t.Fatalf("style file left with nothing stowed: %v", err)
 	}
 }
 

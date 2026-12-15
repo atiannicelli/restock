@@ -165,7 +165,7 @@ export function Library({ route }: PageProps) {
       ) : !list.data ? (
         <Loading />
       ) : list.data.books.length === 0 ? (
-        <Empty>No books are stocked{lang ? ` in ${languageName(lang)}` : ''} yet.</Empty>
+        <Empty>No books are stowed{lang ? ` in ${languageName(lang)}` : ''} yet.</Empty>
       ) : (
         <section aria-labelledby="books-title">
           <h2 id="books-title">{pluralize(list.data.books.length, 'book')}</h2>

@@ -1,4 +1,4 @@
-// Package kiwix serves stocked ZIM files with kiwix-serve: it keeps library.xml in step with the stock, supervises
+// Package kiwix serves stowed ZIM files with kiwix-serve: it keeps library.xml in step with the stow, supervises
 // the kiwix-serve process and answers the portal's /library operations.
 package kiwix
 
@@ -24,7 +24,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/supervisor"
 )
 
-// ServiceID is the catalog serve.service and admin ServiceId of the library.
+// ServiceID is the manifest serve.service and admin ServiceId of the library.
 const ServiceID = "kiwix"
 
 // RootPath is the URL root kiwix-serve answers under, on its own port and through the gateway.
@@ -36,9 +36,9 @@ type Options struct {
 	Supervisor *supervisor.Supervisor
 	// BaseURL is kiwix-serve's origin. By default, http://Config.KiwixAddr().
 	BaseURL string
-	// Stock returns current stock entries, so books show updating and offline states. Optional.
-	Stock func(ctx context.Context) ([]model.StockEntry, error)
-	Log   *slog.Logger
+	// Stow returns current store entries, so books show updating and offline states. Optional.
+	Stores func(ctx context.Context) ([]model.StoreEntry, error)
+	Log    *slog.Logger
 }
 
 // Service is the kiwix core.Service: the kiwix-tools runtime entry and every book entry.
@@ -48,7 +48,7 @@ type Service struct {
 	base    string
 	client  *http.Client
 	noRedir *http.Client
-	stock   func(ctx context.Context) ([]model.StockEntry, error)
+	stores  func(ctx context.Context) ([]model.StoreEntry, error)
 	log     *slog.Logger
 
 	mu      sync.Mutex
@@ -62,11 +62,11 @@ type Service struct {
 }
 
 type runtimeEntry struct {
-	stockID, dir, binary, version string
+	storeID, dir, binary, version string
 }
 
 type bookEntry struct {
-	stockID, dir string
+	storeID, dir string
 	books        []*book
 }
 
@@ -92,7 +92,7 @@ func New(o Options) *Service {
 		base:    strings.TrimRight(o.BaseURL, "/"),
 		client:  &http.Client{Transport: tr, Timeout: 30 * time.Second},
 		noRedir: &http.Client{Transport: tr, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		stock:   o.Stock,
+		stores:  o.Stores,
 		log:     o.Log.With("service", ServiceID),
 		entries: map[string]*bookEntry{},
 		byID:    map[string]*book{},
@@ -101,7 +101,7 @@ func New(o Options) *Service {
 	s.proc = o.Supervisor.Register(supervisor.Info{
 		ID: ServiceID, Title: "Library (kiwix-serve)", Phase: "mvp", Path: RootPath, Port: o.Config.KiwixPort,
 	})
-	s.proc.Want(false, "No books stocked")
+	s.proc.Want(false, "No books stowed")
 	return s
 }
 
@@ -119,14 +119,14 @@ func isRuntime(sv core.Served) bool {
 // book entry it reads its ZIM files and rewrites library.xml, which kiwix-serve reloads without a restart.
 func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
-		return errors.New("kiwix: activate without a stock entry")
+		return errors.New("kiwix: activate without a store entry")
 	}
 	if isRuntime(sv) {
 		bin, err := findBinary(sv.Dir, "kiwix-serve")
 		if err != nil {
 			return err
 		}
-		rt := &runtimeEntry{stockID: sv.Entry.ID, dir: sv.Dir, binary: bin, version: deref(sv.Entry.Version)}
+		rt := &runtimeEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: bin, version: deref(sv.Entry.Version)}
 		s.mu.Lock()
 		s.runtime = rt
 		s.mu.Unlock()
@@ -140,13 +140,13 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	if len(paths) == 0 {
 		return fmt.Errorf("kiwix: no ZIM files in %s: %w", sv.Dir, core.ErrFormat)
 	}
-	be := &bookEntry{stockID: sv.Entry.ID, dir: sv.Dir}
+	be := &bookEntry{storeID: sv.Entry.ID, dir: sv.Dir}
 	for _, p := range paths {
 		info, mtime, err := s.zimInfo(p)
 		if err != nil {
 			return fmt.Errorf("kiwix: %s: %w: %v", filepath.Base(p), core.ErrFormat, err)
 		}
-		be.books = append(be.books, &book{file: p, stockID: sv.Entry.ID, itemID: sv.Entry.ItemID, item: sv.Item, info: info, mtime: mtime})
+		be.books = append(be.books, &book{file: p, storeID: sv.Entry.ID, supplyID: sv.Entry.SupplyID, item: sv.Item, info: info, mtime: mtime})
 	}
 	s.mu.Lock()
 	s.entries[sv.Entry.ID] = be
@@ -187,7 +187,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 // kiwix-serve once it has reloaded library.xml. Books are only checked while kiwix-serve is meant to run.
 func (s *Service) Health(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
-		return errors.New("kiwix: health without a stock entry")
+		return errors.New("kiwix: health without a store entry")
 	}
 	if isRuntime(sv) {
 		bin, err := findBinary(sv.Dir, "kiwix-serve")
@@ -208,7 +208,7 @@ func (s *Service) Health(ctx context.Context, sv core.Served) error {
 	be := s.entries[sv.Entry.ID]
 	var ids []string
 	for _, b := range s.books {
-		if b.stockID == sv.Entry.ID {
+		if b.storeID == sv.Entry.ID {
 			ids = append(ids, b.id)
 		}
 	}
@@ -352,15 +352,15 @@ func (s *Service) rebuild() error {
 	if len(books) > 0 {
 		s.proc.Want(true, "")
 	} else if entries > 0 {
-		s.proc.Want(false, "Books are on an offline volume")
+		s.proc.Want(false, "Books are on an offline dock")
 	} else {
-		s.proc.Want(false, "No books stocked")
+		s.proc.Want(false, "No books stowed")
 	}
 	s.log.Info("library updated", "books", len(books), "entries", entries)
 	return nil
 }
 
-// Refresh rechecks every book's file, for example after a volume is mounted or ejected, and rewrites library.xml.
+// Refresh rechecks every book's file, for example after a dock is mounted or ejected, and rewrites library.xml.
 func (s *Service) Refresh(ctx context.Context) error {
 	return s.rebuild()
 }

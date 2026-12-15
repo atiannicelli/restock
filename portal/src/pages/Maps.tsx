@@ -92,7 +92,7 @@ function pinsFeatureCollection(pins: Pin[]): FeatureCollection<Point> {
 
 function isDarkStyle(style: StyleSpecification, id: string): boolean {
   const meta = style.metadata as Record<string, unknown> | undefined;
-  return meta?.['restock:theme'] === 'dark' || /dark/i.test(id);
+  return meta?.['resupply:theme'] === 'dark' || /dark/i.test(id);
 }
 
 function addOverlay(map: MapLibreMap, pins: Pin[], dark: boolean): void {
@@ -255,7 +255,7 @@ export default function Maps({ route }: PageProps) {
     navigate('/maps', next);
   }
 
-  // Choose the style once the stockpile's maps are known.
+  // Choose the style once the stores's maps are known.
   useEffect(() => {
     if (!data?.available) return;
     setStyleId((current) => current || initialStyleId(data, params.style, prefersDark));
@@ -316,7 +316,7 @@ export default function Maps({ route }: PageProps) {
     });
     map.on('moveend', () => updateCoverage(map));
     map.on('error', (e) => {
-      if ('sourceId' in e && e.sourceId) flash("Some map data couldn't be read from the stockpile.");
+      if ('sourceId' in e && e.sourceId) flash("Some map data couldn't be read from the stores.");
     });
 
     const clickable = () =>
@@ -390,8 +390,8 @@ export default function Maps({ route }: PageProps) {
     if (!covered && zoom > overviewMax + 1) {
       setCoverageNote(
         regions.length
-          ? "There's no detailed map stocked for this area, only the world overview."
-          : 'Only the world overview is stocked. Add a region in the Snug Harbor app for street detail.',
+          ? "There's no detailed map stowed for this area, only the world overview."
+          : 'Only the world overview is stowed. Add a region in the Snug Harbor app for street detail.',
       );
     } else {
       setCoverageNote(null);
@@ -544,7 +544,7 @@ export default function Maps({ route }: PageProps) {
         <h1>Maps</h1>
         <Unavailable reason={data.reason} title="Maps aren't available">
           <p>
-            Choose a region and the world overview in the Snug Harbor app on the Mac, then restock to bring the maps
+            Choose a region and the world overview in the Snug Harbor app on the Mac, then resupply to bring the maps
             here.
           </p>
         </Unavailable>
@@ -583,7 +583,7 @@ export default function Maps({ route }: PageProps) {
               <input
                 type="search"
                 value={q}
-                placeholder={searchDisabled ? 'Map search is not stocked' : 'Search places and addresses'}
+                placeholder={searchDisabled ? 'Map search is not stowed' : 'Search places and addresses'}
                 disabled={searchDisabled}
                 enterKeyHint="search"
                 autocomplete="off"
@@ -756,7 +756,7 @@ function PanelBody({ panel, back, onPlace, onAddress, onDivision }: PanelBodyPro
           </h2>
           {!result.in_coverage && (
             <p class="section-note">
-              This spot is outside the stocked map regions, so nearby places may be missing.
+              This spot is outside the stowed map regions, so nearby places may be missing.
             </p>
           )}
           {result.results.length ? (
@@ -908,7 +908,7 @@ function PlaceDetail({ place, back }: { place: Place; back: Params | null }) {
           {datasets.length > 0 && ` · from ${datasets.join(', ')}`}
         </dd>
       </dl>
-      <p class="muted small">Opening hours and details may have changed since the last restock.</p>
+      <p class="muted small">Opening hours and details may have changed since the last resupply.</p>
     </article>
   );
 }
@@ -951,7 +951,7 @@ function PointDetail({ panel, back }: { panel: Extract<Panel, { kind: 'point' }>
         <dd>{formatCoords(panel.lat, panel.lon)}</dd>
       </dl>
       {reverse && !reverse.in_coverage && (
-        <p class="section-note">This spot is outside the stocked map regions, so addresses here aren't searchable.</p>
+        <p class="section-note">This spot is outside the stowed map regions, so addresses here aren't searchable.</p>
       )}
       <p class="muted small">Pick a category above to find the nearest from here.</p>
     </article>

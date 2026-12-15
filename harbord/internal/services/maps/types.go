@@ -43,20 +43,20 @@ type Location struct {
 	Lon float64 `json:"lon"`
 }
 
-// MapSource is the portal's MapSource schema: a stocked world overview or regional map.
+// MapSource is the portal's MapSource schema: a stowed world overview or regional map.
 type MapSource struct {
-	StockID         string       `json:"stock_id"`
-	ItemID          string       `json:"item_id"`
-	Kind            string       `json:"kind"`
-	Name            string       `json:"name"`
-	BBox            [4]float64   `json:"bbox"`
-	MinZoom         int          `json:"min_zoom"`
-	MaxZoom         int          `json:"max_zoom"`
-	Release         string       `json:"release"`
-	Themes          []string     `json:"themes"`
-	Files           []SourceFile `json:"files"`
-	State           string       `json:"state"`
-	LastRestockedAt *time.Time   `json:"last_restocked_at"`
+	StoreID          string       `json:"store_id"`
+	SupplyID         string       `json:"supply_id"`
+	Kind             string       `json:"kind"`
+	Name             string       `json:"name"`
+	BBox             [4]float64   `json:"bbox"`
+	MinZoom          int          `json:"min_zoom"`
+	MaxZoom          int          `json:"max_zoom"`
+	Release          string       `json:"release"`
+	Themes           []string     `json:"themes"`
+	Files            []SourceFile `json:"files"`
+	State            string       `json:"state"`
+	LastResuppliedAt *time.Time   `json:"last_resupplied_at"`
 }
 
 // SourceFile is one theme archive of a MapSource.
@@ -77,9 +77,9 @@ type SearchInfo struct {
 }
 
 func unavailable(reason string) *problem.Error {
-	detail := "No maps are stocked"
-	if reason == "volume_offline" {
-		detail = "The volumes holding the maps are offline"
+	detail := "No maps are stowed"
+	if reason == "dock_offline" {
+		detail = "The docks holding the maps are offline"
 	}
 	return problem.New(http.StatusServiceUnavailable, "section_unavailable", detail).
 		With("section", "maps").With("reason", reason)

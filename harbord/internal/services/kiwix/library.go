@@ -13,18 +13,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 )
 
 // book is one ZIM file the library serves.
 type book struct {
-	id      string
-	file    string
-	stockID string
-	itemID  string
-	item    *catalog.Item
-	info    *zimInfo
-	mtime   time.Time
+	id       string
+	file     string
+	storeID  string
+	supplyID string
+	item     *manifest.Supply
+	info     *zimInfo
+	mtime    time.Time
 }
 
 type xmlLibrary struct {
@@ -216,7 +216,7 @@ var iso6393 = map[string]string{
 
 var langTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 
-// bookLanguage returns a BCP 47 tag for a book: its first ZIM language, else the catalog item's first language.
+// bookLanguage returns a BCP 47 tag for a book: its first ZIM language, else the supply's first language.
 func bookLanguage(b *book) string {
 	first, _, _ := strings.Cut(b.info.Language, ",")
 	first = strings.ToLower(strings.TrimSpace(first))

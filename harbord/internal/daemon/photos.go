@@ -33,13 +33,13 @@ func (d *Daemon) newPhotos() *immich.Service {
 		UID:   os.Getuid(),
 	}
 	photos := immich.New(immich.Options{
-		Config:     d.cfg,
-		KV:         d.db,
-		VolumeRoot: d.vols.Root,
-		Volume:     d.vols.Get,
-		Alerts:     d.al,
-		Restock: func(ctx context.Context, stockID string) error {
-			_, err := d.pipe.Restock(ctx, stockID, false)
+		Config:   d.cfg,
+		KV:       d.db,
+		DockRoot: d.vols.Root,
+		Dock:     d.vols.Get,
+		Alerts:   d.al,
+		Resupply: func(ctx context.Context, storeID string) error {
+			_, err := d.pipe.Resupply(ctx, storeID, false)
 			return err
 		},
 		LanURLs:     d.lanURLs,
@@ -58,7 +58,7 @@ func (d *Daemon) newPhotos() *immich.Service {
 		},
 		Version: photos.Version,
 		Serving: func() int {
-			if photos.Stocked() {
+			if photos.Stowed() {
 				return 1
 			}
 			return 0
@@ -76,7 +76,7 @@ func (d *Daemon) lanURLs() []string {
 }
 
 // photosMapStyle points Immich's map at Snug Harbor's styles, on the gateway's first home-network address (the Bonjour
-// name), while a map is stocked. Phones and browsers load the style themselves, so it needs an address they reach.
+// name), while a map is stowed. Phones and browsers load the style themselves, so it needs an address they reach.
 func (d *Daemon) photosMapStyle() (light, dark string, ok bool) {
 	if ok, _ := d.maps.SectionState(context.Background(), nil); !ok {
 		return "", "", false

@@ -132,38 +132,38 @@ private let stateDirCommands = [
     }
 }
 
-@Suite struct PrepareVolumeTests {
-    private let stockpile = "/Volumes/Stockpile"
-    private let apfs = MountInfo(mountedOn: "/Volumes/Stockpile", fileSystem: "apfs")
+@Suite struct PrepareDockTests {
+    private let stores = "/Volumes/Stores"
+    private let apfs = MountInfo(mountedOn: "/Volumes/Stores", fileSystem: "apfs")
 
     private func actions(_ runner: RecordingRunner, mounts: [String: MountInfo]? = nil, items: [String: ItemInfo] = [:]) -> HelperActions {
-        HelperActions(runner: runner, probe: FakeProbe(mounts: mounts ?? [stockpile: apfs], items: items), paths: paths)
+        HelperActions(runner: runner, probe: FakeProbe(mounts: mounts ?? [stores: apfs], items: items), paths: paths)
     }
 
     @Test func preparesANewExternalDrive() throws {
         var mount = apfs
         mount.ignoresOwnership = true
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
-        try actions(runner, mounts: [stockpile: mount]).prepareVolume(mountPoint: stockpile)
+        try actions(runner, mounts: [stores: mount]).prepareDock(mountPoint: stores)
         #expect(runner.changes == [
-            "/usr/sbin/diskutil enableOwnership /Volumes/Stockpile",
-            "/bin/mkdir -p /Volumes/Stockpile/SnugHarbor/staging",
-            "/usr/sbin/chown -R _harbor:_harbor /Volumes/Stockpile/SnugHarbor",
-            "/bin/chmod -h 0755 /Volumes/Stockpile/SnugHarbor /Volumes/Stockpile/SnugHarbor/staging",
-            "/usr/bin/touch /Volumes/Stockpile/SnugHarbor/staging/.metadata_never_index",
-            "/usr/sbin/chown -h _harbor:_harbor /Volumes/Stockpile/SnugHarbor/staging/.metadata_never_index",
-            "/usr/bin/tmutil addexclusion /Volumes/Stockpile/SnugHarbor/staging",
+            "/usr/sbin/diskutil enableOwnership /Volumes/Stores",
+            "/bin/mkdir -p /Volumes/Stores/SnugHarbor/staging",
+            "/usr/sbin/chown -R _harbor:_harbor /Volumes/Stores/SnugHarbor",
+            "/bin/chmod -h 0755 /Volumes/Stores/SnugHarbor /Volumes/Stores/SnugHarbor/staging",
+            "/usr/bin/touch /Volumes/Stores/SnugHarbor/staging/.metadata_never_index",
+            "/usr/sbin/chown -h _harbor:_harbor /Volumes/Stores/SnugHarbor/staging/.metadata_never_index",
+            "/usr/bin/tmutil addexclusion /Volumes/Stores/SnugHarbor/staging",
         ])
     }
 
     @Test func explainsWhenMacOSBlocksTheDriveUntilFullDiskAccessIsOn() {
         let runner = RecordingRunner { command in
             command.path == "/bin/mkdir"
-                ? CommandOutput(status: 1, stderr: "mkdir: /Volumes/Stockpile/SnugHarbor: Operation not permitted\n")
+                ? CommandOutput(status: 1, stderr: "mkdir: /Volumes/Stores/SnugHarbor: Operation not permitted\n")
                 : directory(uid: 401, gid: 401)(command)
         }
-        #expect(throws: HelperError.fullDiskAccessRequired(stockpile)) {
-            try actions(runner).prepareVolume(mountPoint: stockpile)
+        #expect(throws: HelperError.fullDiskAccessRequired(stores)) {
+            try actions(runner).prepareDock(mountPoint: stores)
         }
         #expect(runner.commands.last?.path == "/bin/mkdir")
     }
@@ -171,68 +171,68 @@ private let stateDirCommands = [
     @Test func doesNotWalkAFolderItAlreadyOwns() throws {
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
         let items = [
-            "/Volumes/Stockpile/SnugHarbor": ItemInfo(kind: .directory, owner: 401),
-            "/Volumes/Stockpile/SnugHarbor/staging": ItemInfo(kind: .directory, owner: 401),
-            "/Volumes/Stockpile/SnugHarbor/staging/.metadata_never_index": ItemInfo(kind: .file, owner: 401),
+            "/Volumes/Stores/SnugHarbor": ItemInfo(kind: .directory, owner: 401),
+            "/Volumes/Stores/SnugHarbor/staging": ItemInfo(kind: .directory, owner: 401),
+            "/Volumes/Stores/SnugHarbor/staging/.metadata_never_index": ItemInfo(kind: .file, owner: 401),
         ]
-        try actions(runner, items: items).prepareVolume(mountPoint: stockpile + "/")
+        try actions(runner, items: items).prepareDock(mountPoint: stores + "/")
         #expect(runner.changes == [
-            "/bin/mkdir -p /Volumes/Stockpile/SnugHarbor/staging",
-            "/usr/sbin/chown -h _harbor:_harbor /Volumes/Stockpile/SnugHarbor /Volumes/Stockpile/SnugHarbor/staging",
-            "/bin/chmod -h 0755 /Volumes/Stockpile/SnugHarbor /Volumes/Stockpile/SnugHarbor/staging",
-            "/usr/sbin/chown -h _harbor:_harbor /Volumes/Stockpile/SnugHarbor/staging/.metadata_never_index",
-            "/usr/bin/tmutil addexclusion /Volumes/Stockpile/SnugHarbor/staging",
+            "/bin/mkdir -p /Volumes/Stores/SnugHarbor/staging",
+            "/usr/sbin/chown -h _harbor:_harbor /Volumes/Stores/SnugHarbor /Volumes/Stores/SnugHarbor/staging",
+            "/bin/chmod -h 0755 /Volumes/Stores/SnugHarbor /Volumes/Stores/SnugHarbor/staging",
+            "/usr/sbin/chown -h _harbor:_harbor /Volumes/Stores/SnugHarbor/staging/.metadata_never_index",
+            "/usr/bin/tmutil addexclusion /Volumes/Stores/SnugHarbor/staging",
         ])
     }
 
     @Test func takesOverADriveFromAnotherMac() throws {
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
-        let items = ["/Volumes/Stockpile/SnugHarbor": ItemInfo(kind: .directory, owner: 455)]
-        try actions(runner, items: items).prepareVolume(mountPoint: stockpile)
-        #expect(runner.changes.contains("/usr/sbin/chown -R _harbor:_harbor /Volumes/Stockpile/SnugHarbor"))
+        let items = ["/Volumes/Stores/SnugHarbor": ItemInfo(kind: .directory, owner: 455)]
+        try actions(runner, items: items).prepareDock(mountPoint: stores)
+        #expect(runner.changes.contains("/usr/sbin/chown -R _harbor:_harbor /Volumes/Stores/SnugHarbor"))
     }
 
-    @Test func usesUsersSharedOnTheStartupVolume() throws {
+    @Test func usesUsersSharedOnTheStartupDock() throws {
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
         let data = MountInfo(mountedOn: "/System/Volumes/Data", fileSystem: "apfs")
-        try actions(runner, mounts: ["/System/Volumes/Data": data]).prepareVolume(mountPoint: "/")
+        try actions(runner, mounts: ["/System/Volumes/Data": data]).prepareDock(mountPoint: "/")
         #expect(runner.changes.first == "/bin/mkdir -p /Users/Shared/SnugHarbor/staging")
         #expect(!runner.changes.contains { $0.contains("diskutil") })
     }
 
-    @Test(arguments: ["/tmp", "Volumes/Stockpile", "/Volumes", "/Volumes/", "/Volumes/a/b", "/Volumes/..", "/Volumes/.", "/Users/Shared"])
-    func rejectsPathsThatAreNotVolumes(_ path: String) {
+    @Test(arguments: ["/tmp", "Volumes/Stores", "/Volumes", "/Volumes/", "/Volumes/a/b", "/Volumes/..", "/Volumes/.", "/Users/Shared"])
+    func rejectsPathsThatAreNotDocks(_ path: String) {
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
         #expect(throws: HelperError.invalidMountPoint(path)) {
-            try actions(runner).prepareVolume(mountPoint: path)
+            try actions(runner).prepareDock(mountPoint: path)
         }
         #expect(runner.commands.isEmpty)
     }
 
     @Test func rejectsDrivesItCannotOwn() {
         let cases: [(MountInfo, HelperError)] = [
-            (MountInfo(mountedOn: "/", fileSystem: "apfs"), .notMounted(stockpile)),
-            (MountInfo(mountedOn: stockpile, fileSystem: "smbfs", isLocal: false), .notLocal(stockpile)),
-            (MountInfo(mountedOn: stockpile, fileSystem: "apfs", isReadOnly: true), .readOnly(stockpile)),
-            (MountInfo(mountedOn: stockpile, fileSystem: "exfat", ignoresOwnership: true), .unsupportedFileSystem(stockpile, "exfat")),
+            (MountInfo(mountedOn: "/", fileSystem: "apfs"), .notMounted(stores)),
+            (MountInfo(mountedOn: stores, fileSystem: "smbfs", isLocal: false), .notLocal(stores)),
+            (MountInfo(mountedOn: stores, fileSystem: "apfs", isReadOnly: true), .readOnly(stores)),
+            (MountInfo(mountedOn: stores, fileSystem: "exfat", ignoresOwnership: true), .unsupportedFileSystem(stores, "exfat")),
         ]
         for (mount, expected) in cases {
             let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
             #expect(throws: expected) {
-                try actions(runner, mounts: [stockpile: mount]).prepareVolume(mountPoint: stockpile)
+                try actions(runner, mounts: [stores: mount]).prepareDock(mountPoint: stores)
             }
             #expect(runner.changes.isEmpty)
         }
         #expect(throws: HelperError.notMounted("/Volumes/Gone")) {
-            try actions(RecordingRunner()).prepareVolume(mountPoint: "/Volumes/Gone")
+            try actions(RecordingRunner()).prepareDock(mountPoint: "/Volumes/Gone")
         }
     }
 
     @Test func refusesToFollowASymlink() {
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
-        let items = ["/Volumes/Stockpile/SnugHarbor": ItemInfo(kind: .symlink, owner: 501)]
-        #expect(throws: HelperError.symlink("/Volumes/Stockpile/SnugHarbor")) {
-            try actions(runner, items: items).prepareVolume(mountPoint: stockpile)
+        let items = ["/Volumes/Stores/SnugHarbor": ItemInfo(kind: .symlink, owner: 501)]
+        #expect(throws: HelperError.symlink("/Volumes/Stores/SnugHarbor")) {
+            try actions(runner, items: items).prepareDock(mountPoint: stores)
         }
         #expect(runner.changes.isEmpty)
     }
@@ -240,7 +240,7 @@ private let stateDirCommands = [
     @Test func needsTheServiceAccount() {
         let runner = RecordingRunner(respond: directory(uid: nil, gid: nil))
         #expect(throws: HelperError.serviceUserMissing) {
-            try actions(runner).prepareVolume(mountPoint: stockpile)
+            try actions(runner).prepareDock(mountPoint: stores)
         }
         #expect(runner.changes.isEmpty)
     }
@@ -248,23 +248,23 @@ private let stateDirCommands = [
     @Test func dryRunPreviewsWithoutTheServiceAccount() throws {
         let printed = LogLines()
         let runner = DryRunRunner(inner: RecordingRunner(respond: directory(uid: nil, gid: nil)), print: printed.append)
-        try HelperActions(runner: runner, probe: FakeProbe(mounts: [stockpile: apfs]), paths: paths).prepareVolume(mountPoint: stockpile)
-        #expect(printed.lines.contains("/usr/sbin/chown -R _harbor:_harbor /Volumes/Stockpile/SnugHarbor"))
+        try HelperActions(runner: runner, probe: FakeProbe(mounts: [stores: apfs]), paths: paths).prepareDock(mountPoint: stores)
+        #expect(printed.lines.contains("/usr/sbin/chown -R _harbor:_harbor /Volumes/Stores/SnugHarbor"))
     }
 
     @Test func aTimeMachineFailureDoesNotBlockAdoption() throws {
         let runner = RecordingRunner { command in
             command.path == "/usr/bin/tmutil" ? CommandOutput(status: 1, stderr: "not supported") : directory(uid: 401, gid: 401)(command)
         }
-        try actions(runner).prepareVolume(mountPoint: stockpile)
-        #expect(runner.changes.last == "/usr/bin/tmutil addexclusion /Volumes/Stockpile/SnugHarbor/staging")
+        try actions(runner).prepareDock(mountPoint: stores)
+        #expect(runner.changes.last == "/usr/bin/tmutil addexclusion /Volumes/Stores/SnugHarbor/staging")
     }
 }
 
 @Suite struct ApplySettingTests {
     @Test func eachSettingRunsTheDocumentedCommand() throws {
         let probe = FakeProbe(items: [paths.harbord: ItemInfo(kind: .file, owner: 0)])
-        let expected: [ReadinessSetting: [String]] = [
+        let expected: [SeaworthySetting: [String]] = [
             .autorestart: ["/usr/bin/pmset -a autorestart 1"],
             .noSleep: ["/usr/bin/pmset -a sleep 0 disksleep 0 womp 1"],
             .automount: ["/usr/bin/defaults write /Library/Preferences/SystemConfiguration/autodiskmount AutomountDisksWithoutUserLogin -bool true"],
@@ -274,7 +274,7 @@ private let stateDirCommands = [
                 "/usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /Applications/SnugHarbor.app/Contents/MacOS/harbord",
             ],
         ]
-        for setting in ReadinessSetting.allCases {
+        for setting in SeaworthySetting.allCases {
             let runner = RecordingRunner()
             try HelperActions(runner: runner, probe: probe, paths: paths).apply(setting)
             #expect(runner.changes == expected[setting], "\(setting)")
@@ -367,7 +367,7 @@ private let stateDirCommands = [
         #expect(runner.commands.isEmpty)
     }
 
-    @Test func theHelperPinsTheCatalogsPackage() throws {
+    @Test func theHelperPinsTheManifestsPackage() throws {
         let item = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../catalog/items/runtime-container.yaml").standardizedFileURL
         let yaml = try String(contentsOf: item, encoding: .utf8)

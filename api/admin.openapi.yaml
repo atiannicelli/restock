@@ -7,8 +7,8 @@ info:
     identifier: Apache-2.0
   summary: Local admin API served by harbord over a Unix socket. The Snug Harbor menu-bar app is its only client.
   description: |
-    The admin API controls everything Snug Harbor does: the catalog, the stock list and schedules, storage pre-flight
-    plans, jobs, services, LAN sharing, readiness checks, alerts, AI settings and library documents. It is the
+    The admin API controls everything Snug Harbor does: the manifest, the store list and schedules, storage stow plan
+    stow plans, jobs, services, LAN sharing, seaworthiness checks, alerts, AI settings and library documents. It is the
     contract between `harbord` (Go) and `SnugHarbor.app` (SwiftUI). See [docs/architecture.md](../docs/architecture.md)
     for how the pieces behave.
 
@@ -25,9 +25,9 @@ info:
 
     - JSON bodies use `snake_case`. Timestamps are RFC 3339 in UTC. Sizes are integer bytes. Durations are ISO 8601
       (`P1W`, `PT6H`). Rates (`*_bps`) are bytes per second.
-    - Ids carry a type prefix and a ULID: `stk_` stock entries, `job_` jobs, `pln_` plans, `alr_` alerts, `doc_`
-      documents, `rdy_` readiness runs. Volume ids are APFS volume UUIDs. Catalog item ids are the kebab-case ids
-      from the catalog; custom items start with `custom-`.
+    - Ids carry a type prefix and a ULID: `stk_` store entries, `job_` jobs, `pln_` stow plans, `alr_` alerts, `doc_`
+      documents, `rdy_` seaworthiness runs. Dock ids are APFS dock UUIDs. Supply ids are the kebab-case ids
+      from the manifest; custom cargo start with `custom-`.
     - `PATCH` bodies are partial: omitted fields stay as they are and `null` clears a nullable field.
     - List endpoints that can grow without bound use cursor pagination: pass `limit` and the previous response's
       `next_cursor` as `cursor`. A `null` `next_cursor` means there are no more results.
@@ -42,8 +42,8 @@ info:
 
     Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`).
     `type` is `urn:snug-harbor:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
-    Problems also appear inside successful bodies: a failed catalog sync (`CatalogSyncResult.error`), a plan change
-    whose size fell back to the catalog's estimate (`PlannedChange.resolution.error`) and a failed job (`Job.error`)
+    Problems also appear inside successful bodies: a failed manifest sync (`ManifestSyncResult.error`), a stow plan change
+    whose size fell back to the manifest's estimate (`PlannedChange.resolution.error`) and a failed job (`Job.error`)
     carry the problem that caused them, with its own `status`. While the Mac is offline these carry `offline` (503);
     the operations themselves still succeed.
 
@@ -54,23 +54,23 @@ info:
     | `not_found` | 404 | No such resource |
     | `invalid_params` | 422 | The request is well formed but a value is invalid; see `errors` |
     | `item_not_available` | 422 | The item is from a later phase, retired or missing credentials |
-    | `acknowledgement_required` | 422 | Applying the plan needs `acknowledgement` to match the plan's text |
-    | `plan_not_ready` | 409 | The plan is still resolving, failed, applied or discarded |
-    | `plan_blocked` | 409 | The plan doesn't fit and `override` was not set |
-    | `plan_stale` | 410 | The stock list or free space changed; create or refresh the plan |
-    | `job_already_running` | 409 | The stock entry already has a queued or running job (`job_id` is set) |
+    | `acknowledgement_required` | 422 | Applying the stow plan needs `acknowledgement` to match the stow plan's text |
+    | `stow_plan_not_ready` | 409 | The stow plan is still resolving, failed, applied or discarded |
+    | `stow_plan_blocked` | 409 | The stow plan doesn't fit and `override` was not set |
+    | `stow_plan_stale` | 410 | The store list or free space changed; create or refresh the stow plan |
+    | `job_already_running` | 409 | The store entry already has a queued or running job (`job_id` is set) |
     | `job_finished` | 409 | The job has already ended |
-    | `volume_not_prepared` | 409 | `harbor-helper` has not prepared the volume yet |
-    | `volume_in_use` | 409 | The volume still holds stock entries or running jobs |
-    | `volume_offline` | 409 | The volume is not mounted |
-    | `item_in_use` | 409 | A custom item is still stocked |
+    | `dock_not_prepared` | 409 | `harbor-helper` has not prepared the dock yet |
+    | `dock_in_use` | 409 | The dock still holds store entries or running jobs |
+    | `dock_offline` | 409 | The dock is not mounted |
+    | `cargo_in_use` | 409 | A custom cargo is still stowed |
     | `service_not_controllable` | 409 | The service can't be stopped or started this way |
-    | `readiness_running` | 409 | A readiness run is already in progress (`run_id` is set) |
-    | `readiness_not_waiting` | 409 | The offline drill isn't waiting for the user to confirm a step |
-    | `readiness_finished` | 409 | The readiness run has already ended |
-    | `embedding_model_missing` | 409 | Documents need a stocked embedding model |
+    | `seaworthy_running` | 409 | A seaworthiness run is already in progress (`run_id` is set) |
+    | `seaworthy_not_waiting` | 409 | The offline drill isn't waiting for the user to confirm a step |
+    | `seaworthy_finished` | 409 | The seaworthiness run has already ended |
+    | `embedding_model_missing` | 409 | Documents need a stowed embedding model |
     | `network_unknown` | 409 | The current network can't be identified (no default router, or its MAC address isn't known) |
-    | `media_not_stocked` | 409 | Jellyfin isn't stocked |
+    | `media_not_stowed` | 409 | Jellyfin isn't stowed |
     | `media_no_upgrade` | 409 | No Jellyfin upgrade to that version is waiting for approval |
     | `media_no_backup` | 409 | There's no backed-up earlier Jellyfin version to roll back to |
     | `media_rolled_back` | 409 | Jellyfin is already rolled back |
@@ -81,7 +81,7 @@ info:
     | `unsupported_media_type` | 415 | The upload's format can't be read |
     | `internal` | 500 | An unexpected error, or a component the operation needs isn't running; details are in the daemon log |
     | `not_implemented` | 501 | The operation belongs to a later phase |
-    | `source_unreachable` | 502 | The publisher or catalog host couldn't be reached or returned an error |
+    | `source_unreachable` | 502 | The publisher or manifest host couldn't be reached or returned an error |
     | `offline` | 503 | The work needs the internet and the Mac is offline; reported in sync, size and job errors |
     | `media_not_ready` | 503 | Jellyfin isn't running or Snug Harbor hasn't finished setting it up |
 servers:
@@ -93,18 +93,18 @@ tags:
     description: Daemon and host information
   - name: Settings
     description: Global settings
-  - name: Volumes
-    description: Drives that hold the stockpile
-  - name: Catalog
-    description: The signed content catalog, kits, regions and custom items
-  - name: Stock
-    description: Stocked entries and their schedules
-  - name: Plans
-    description: Storage pre-flight plans. Every change to the stock list goes through a plan.
+  - name: Docks
+    description: Drives that hold the stores
+  - name: Manifest
+    description: The signed content manifest, loadouts, regions and custom cargo
+  - name: Stores
+    description: Stowed entries and their schedules
+  - name: StowPlans
+    description: Storage stow plan. Every change to the store list goes through a stow plan.
   - name: Storage
-    description: Space used per volume and its trend
+    description: Space used per dock and its trend
   - name: Jobs
-    description: Stock, restock, verify, move and remove jobs, and the queue
+    description: Stow, resupply, verify, move and remove jobs, and the queue
   - name: Events
     description: Server-sent events for live updates
   - name: Services
@@ -113,8 +113,8 @@ tags:
     description: Sharing on the local network
   - name: Connectivity
     description: Internet connectivity monitor
-  - name: Readiness
-    description: Readiness checks and the offline drill
+  - name: Seaworthy
+    description: Seaworthiness checks and the offline drill
   - name: Alerts
     description: Alerts shown in the menu bar
   - name: AI
@@ -197,76 +197,76 @@ paths:
         '422':
           $ref: '#/components/responses/InvalidParams'
 
-  /volumes:
+  /docks:
     get:
-      tags: [Volumes]
-      operationId: listVolumes
-      summary: List volumes
-      description: Every mounted local volume, plus adopted volumes that are currently offline. `adopted` tells them apart.
+      tags: [Docks]
+      operationId: listDocks
+      summary: List docks
+      description: Every mounted local dock, plus adopted docks that are currently offline. `adopted` tells them apart.
       responses:
         '200':
-          description: Volumes
+          description: Docks
           content:
             application/json:
               schema:
                 type: object
-                required: [volumes]
+                required: [docks]
                 properties:
-                  volumes:
+                  docks:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Volume'
-  /volumes/{volume_id}:
+                      $ref: '#/components/schemas/Dock'
+  /docks/{dock_id}:
     parameters:
-      - $ref: '#/components/parameters/VolumeId'
+      - $ref: '#/components/parameters/DockId'
     get:
-      tags: [Volumes]
-      operationId: getVolume
-      summary: Get a volume
+      tags: [Docks]
+      operationId: getDock
+      summary: Get a dock
       responses:
         '200':
-          description: The volume
+          description: The dock
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Volume'
+                $ref: '#/components/schemas/Dock'
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
-      tags: [Volumes]
-      operationId: updateVolume
-      summary: Change a volume's settings
-      description: Moving models to another volume is a plan change (`move`), not a volume setting.
+      tags: [Docks]
+      operationId: updateDock
+      summary: Change a dock's settings
+      description: Moving models to another dock is a stow plan change (`move`), not a dock setting.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/VolumePatch'
+              $ref: '#/components/schemas/DockPatch'
       responses:
         '200':
-          description: The updated volume
+          description: The updated dock
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Volume'
+                $ref: '#/components/schemas/Dock'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/InvalidParams'
-  /volumes/{volume_id}/adopt:
+  /docks/{dock_id}/adopt:
     parameters:
-      - $ref: '#/components/parameters/VolumeId'
+      - $ref: '#/components/parameters/DockId'
     post:
-      tags: [Volumes]
-      operationId: adoptVolume
-      summary: Start using a volume for the stockpile
+      tags: [Docks]
+      operationId: adoptDock
+      summary: Start using a dock for the stores
       description: |
-        The app first asks `harbor-helper` (over XPC) to create `<volume>/SnugHarbor/` owned by `_harbor`, turn on
-        ownership and exclude `staging/` from Spotlight and Time Machine. It then calls this endpoint. If the volume
-        already has a `SnugHarbor/stockpile.json` from another Mac, its entries join the stock list without downloading
+        The app first asks `harbor-helper` (over XPC) to create `<dock>/SnugHarbor/` owned by `_harbor`, turn on
+        ownership and exclude `staging/` from Spotlight and Time Machine. It then calls this endpoint. If the dock
+        already has a `SnugHarbor/stores.json` from another Mac, its entries join the store list without downloading
         again; their files are verified by a `verify` job each.
       requestBody:
         content:
@@ -275,24 +275,24 @@ paths:
               type: object
               properties:
                 primary:
-                  description: Make this the primary volume (Ask documents and the default for new items).
+                  description: Make this the primary dock (Ask documents and the default for new items).
                   type: boolean
                   default: false
       responses:
         '200':
-          description: The adopted volume and any entries imported from it
+          description: The adopted dock and any entries imported from it
           content:
             application/json:
               schema:
                 type: object
-                required: [volume, imported]
+                required: [dock, imported]
                 properties:
-                  volume:
-                    $ref: '#/components/schemas/Volume'
+                  dock:
+                    $ref: '#/components/schemas/Dock'
                   imported:
                     type: array
                     items:
-                      $ref: '#/components/schemas/StockEntry'
+                      $ref: '#/components/schemas/StoreEntry'
                   verify_jobs:
                     type: array
                     items:
@@ -301,45 +301,45 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /volumes/{volume_id}/release:
+  /docks/{dock_id}/release:
     parameters:
-      - $ref: '#/components/parameters/VolumeId'
+      - $ref: '#/components/parameters/DockId'
     post:
-      tags: [Volumes]
-      operationId: releaseVolume
-      summary: Stop using a volume
+      tags: [Docks]
+      operationId: releaseDock
+      summary: Stop using a dock
       description: |
-        Removes the volume's entries from the stock list but leaves their files and `stockpile.json` on the drive, so
-        it can be adopted again here or on another Mac. Fails with `volume_in_use` while jobs are running on it.
+        Removes the dock's entries from the store list but leaves their files and `stores.json` on the drive, so
+        it can be adopted again here or on another Mac. Fails with `dock_in_use` while jobs are running on it.
       responses:
         '200':
-          description: The released volume
+          description: The released dock
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Volume'
+                $ref: '#/components/schemas/Dock'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /catalog:
+  /manifest:
     get:
-      tags: [Catalog]
-      operationId: getCatalog
-      summary: The active catalog's version and sync state
+      tags: [Manifest]
+      operationId: getManifest
+      summary: The active manifest's version and sync state
       responses:
         '200':
-          description: Catalog information
+          description: Manifest information
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CatalogInfo'
+                $ref: '#/components/schemas/ManifestInfo'
   /catalog/sync:
     post:
-      tags: [Catalog]
-      operationId: syncCatalog
-      summary: Check for a newer catalog now
+      tags: [Manifest]
+      operationId: syncManifest
+      summary: Check for a newer manifest now
       description: |
         Downloads `catalog.json` and `regions.json` with their minisign signatures, verifies them and keeps the
         newer one. The result is reported in the body even when the sync fails, so the app can show it: while the
@@ -350,10 +350,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CatalogSyncResult'
+                $ref: '#/components/schemas/ManifestSyncResult'
   /catalog/categories:
     get:
-      tags: [Catalog]
+      tags: [Manifest]
       operationId: listCategories
       summary: List categories
       responses:
@@ -371,9 +371,9 @@ paths:
                       $ref: '#/components/schemas/CategoryInfo'
   /catalog/items:
     get:
-      tags: [Catalog]
-      operationId: listCatalogItems
-      summary: List catalog items
+      tags: [Manifest]
+      operationId: listSupplies
+      summary: List supplies
       parameters:
         - name: category
           in: query
@@ -388,9 +388,9 @@ paths:
           description: Case-insensitive text match on id, title, summary, tags and publisher.
           schema:
             type: string
-        - name: stocked
+        - name: stowed
           in: query
-          description: Only items that are (true) or are not (false) in the stock list.
+          description: Only items that are (true) or are not (false) in the store list.
           schema:
             type: boolean
         - name: include_hidden
@@ -411,34 +411,34 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/CatalogItemSummary'
-  /catalog/items/{item_id}:
+                      $ref: '#/components/schemas/SupplySummary'
+  /catalog/items/{supply_id}:
     parameters:
-      - $ref: '#/components/parameters/ItemId'
+      - $ref: '#/components/parameters/SupplyId'
     get:
-      tags: [Catalog]
-      operationId: getCatalogItem
-      summary: Get a catalog item
-      description: Returns the full item as published in the catalog (or the custom item), plus its status on this Mac.
+      tags: [Manifest]
+      operationId: getSupply
+      summary: Get a supply
+      description: Returns the full item as published in the manifest (or the custom cargo), plus its status on this Mac.
       responses:
         '200':
           description: The item
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CatalogItemDetail'
+                $ref: '#/components/schemas/SupplyDetail'
         '404':
           $ref: '#/components/responses/NotFound'
-  /catalog/items/{item_id}/resolve:
+  /catalog/items/{supply_id}/resolve:
     parameters:
-      - $ref: '#/components/parameters/ItemId'
+      - $ref: '#/components/parameters/SupplyId'
     post:
-      tags: [Catalog]
-      operationId: resolveCatalogItem
+      tags: [Manifest]
+      operationId: resolveSupply
       summary: Measure an item's latest version
       description: |
         Runs the item's size resolver for one variant and set of parameters, without changing anything. This can
-        take up to a minute (a map extract dry run, for example). Offline, it returns the catalog's `approx_bytes`
+        take up to a minute (a map extract dry run, for example). Offline, it returns the manifest's `approx_bytes`
         with `accuracy: estimate` and `fallback: true`.
       requestBody:
         required: true
@@ -459,11 +459,11 @@ paths:
           $ref: '#/components/responses/InvalidParams'
         '502':
           $ref: '#/components/responses/SourceUnreachable'
-  /catalog/items/{item_id}/credentials:
+  /catalog/items/{supply_id}/credentials:
     parameters:
-      - $ref: '#/components/parameters/ItemId'
+      - $ref: '#/components/parameters/SupplyId'
     put:
-      tags: [Catalog]
+      tags: [Manifest]
       operationId: setItemCredentials
       summary: Store credentials for an item that needs them
       description: Stored in the System keychain, readable only by harbord. Used by items with a `credentials` block.
@@ -484,7 +484,7 @@ paths:
         '501':
           $ref: '#/components/responses/NotImplemented'
     delete:
-      tags: [Catalog]
+      tags: [Manifest]
       operationId: deleteItemCredentials
       summary: Forget an item's credentials
       x-phase: '2'
@@ -495,52 +495,52 @@ paths:
           $ref: '#/components/responses/NotFound'
         '501':
           $ref: '#/components/responses/NotImplemented'
-  /catalog/kits:
+  /catalog/loadouts:
     get:
-      tags: [Catalog]
-      operationId: listKits
-      summary: List starter kits
+      tags: [Manifest]
+      operationId: listLoadouts
+      summary: List loadouts
       responses:
         '200':
-          description: Kits, smallest first
+          description: Loadouts, smallest first
           content:
             application/json:
               schema:
                 type: object
-                required: [kits]
+                required: [loadouts]
                 properties:
-                  kits:
+                  loadouts:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Kit'
-  /catalog/kits/{kit_id}:
+                      $ref: '#/components/schemas/Loadout'
+  /catalog/loadouts/{loadout_id}:
     parameters:
-      - name: kit_id
+      - name: loadout_id
         in: path
         required: true
         schema:
-          $ref: '#/components/schemas/ItemId'
+          $ref: '#/components/schemas/SupplyId'
     get:
-      tags: [Catalog]
-      operationId: getKit
-      summary: Get a starter kit
+      tags: [Manifest]
+      operationId: getLoadout
+      summary: Get a loadout
       responses:
         '200':
-          description: The kit
+          description: The loadout
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Kit'
+                $ref: '#/components/schemas/Loadout'
         '404':
           $ref: '#/components/responses/NotFound'
   /catalog/custom-items:
     get:
-      tags: [Catalog]
-      operationId: listCustomItems
-      summary: List custom items on this Mac
+      tags: [Manifest]
+      operationId: listCustomCargo
+      summary: List custom cargo on this Mac
       responses:
         '200':
-          description: Custom items
+          description: Custom cargo
           content:
             application/json:
               schema:
@@ -550,13 +550,13 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/CatalogItemDetail'
+                      $ref: '#/components/schemas/SupplyDetail'
     post:
-      tags: [Catalog]
-      operationId: createCustomItem
-      summary: Add a custom item
+      tags: [Manifest]
+      operationId: createCustomCargo
+      summary: Add a custom cargo
       description: |
-        Creates an item from a URL the user supplies. To stock it, add it to a plan like any other item. The server
+        Creates an item from a URL the user supplies. To stow it, add it to a stow plan like any other item. The server
         derives the id (`custom-` plus a slug of the title, made unique), a single `default` variant, the size
         resolver for the adapter, and `serve` and `storage` from the adapter and category.
       requestBody:
@@ -564,46 +564,46 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CustomItemInput'
+              $ref: '#/components/schemas/CustomCargoInput'
       responses:
         '201':
           description: The new item
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CatalogItemDetail'
+                $ref: '#/components/schemas/SupplyDetail'
         '422':
           $ref: '#/components/responses/InvalidParams'
-  /catalog/custom-items/{item_id}:
+  /catalog/custom-items/{supply_id}:
     parameters:
-      - $ref: '#/components/parameters/ItemId'
+      - $ref: '#/components/parameters/SupplyId'
     put:
-      tags: [Catalog]
-      operationId: replaceCustomItem
-      summary: Replace a custom item
-      description: Changes apply to stocked copies at their next restock.
+      tags: [Manifest]
+      operationId: replaceCustomCargo
+      summary: Replace a custom cargo
+      description: Changes apply to stowed copies at their next resupply.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CustomItemInput'
+              $ref: '#/components/schemas/CustomCargoInput'
       responses:
         '200':
           description: The updated item
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CatalogItemDetail'
+                $ref: '#/components/schemas/SupplyDetail'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/InvalidParams'
     delete:
-      tags: [Catalog]
-      operationId: deleteCustomItem
-      summary: Delete a custom item
-      description: Fails with `item_in_use` while it is stocked. Remove its stock entries with a plan first.
+      tags: [Manifest]
+      operationId: deleteCustomCargo
+      summary: Delete a custom cargo
+      description: Fails with `cargo_in_use` while it is stowed. Remove its store entries with a stow plan first.
       responses:
         '204':
           description: Deleted
@@ -613,7 +613,7 @@ paths:
           $ref: '#/components/responses/Conflict'
   /regions:
     get:
-      tags: [Catalog]
+      tags: [Manifest]
       operationId: listRegions
       summary: Search the region list
       description: Countries and first-level regions from the signed `regions.json`, for the region picker. Works offline.
@@ -649,20 +649,20 @@ paths:
                     items:
                       $ref: '#/components/schemas/RegionEntry'
 
-  /stock:
+  /stores:
     get:
-      tags: [Stock]
-      operationId: listStock
-      summary: List the stock list
+      tags: [Stow]
+      operationId: listStores
+      summary: List the store list
       parameters:
-        - name: volume_id
+        - name: dock_id
           in: query
           schema:
-            $ref: '#/components/schemas/VolumeId'
-        - name: item_id
+            $ref: '#/components/schemas/DockId'
+        - name: supply_id
           in: query
           schema:
-            $ref: '#/components/schemas/ItemId'
+            $ref: '#/components/schemas/SupplyId'
         - name: category
           in: query
           schema:
@@ -670,10 +670,10 @@ paths:
         - name: state
           in: query
           schema:
-            $ref: '#/components/schemas/StockState'
+            $ref: '#/components/schemas/StoreState'
       responses:
         '200':
-          description: Stock entries, sorted by category then title
+          description: Store entries, sorted by category then title
           content:
             application/json:
               schema:
@@ -683,7 +683,7 @@ paths:
                   entries:
                     type: array
                     items:
-                      $ref: '#/components/schemas/StockEntry'
+                      $ref: '#/components/schemas/StoreEntry'
                   totals:
                     type: object
                     required: [count, bytes]
@@ -692,55 +692,55 @@ paths:
                         type: integer
                       bytes:
                         $ref: '#/components/schemas/Bytes'
-  /stock/{stock_id}:
+  /stores/{store_id}:
     parameters:
-      - $ref: '#/components/parameters/StockId'
+      - $ref: '#/components/parameters/StoreId'
     get:
-      tags: [Stock]
-      operationId: getStockEntry
-      summary: Get a stock entry
+      tags: [Stow]
+      operationId: getStoreEntry
+      summary: Get a store entry
       responses:
         '200':
           description: The entry
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StockEntry'
+                $ref: '#/components/schemas/StoreEntry'
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
-      tags: [Stock]
-      operationId: updateStockEntry
+      tags: [Stow]
+      operationId: updateStoreEntry
       summary: Change an entry's schedule or label
       description: |
-        Only settings that don't change storage can be patched directly. Changing the variant, parameters or volume,
-        or removing the entry, goes through a [plan](#tag/Plans).
+        Only settings that don't change storage can be patched directly. Changing the variant, parameters or dock,
+        or removing the entry, goes through a [stow plan](#tag/StowPlans).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StockEntryPatch'
+              $ref: '#/components/schemas/StoreEntryPatch'
       responses:
         '200':
           description: The updated entry
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StockEntry'
+                $ref: '#/components/schemas/StoreEntry'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/InvalidParams'
-  /stock/{stock_id}/restock:
+  /stores/{store_id}/resupply:
     parameters:
-      - $ref: '#/components/parameters/StockId'
+      - $ref: '#/components/parameters/StoreId'
     post:
-      tags: [Stock]
-      operationId: restockNow
-      summary: Restock now
+      tags: [Stow]
+      operationId: resupplyNow
+      summary: Resupply now
       description: |
-        Queues a restock job at the front of the queue, ignoring the schedule window. If the Mac is offline the job
+        Queues a resupply job at the front of the queue, ignoring the schedule window. If the Mac is offline the job
         waits for the internet (`waiting_reason: offline`).
       requestBody:
         content:
@@ -763,12 +763,12 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /stock/{stock_id}/verify:
+  /stores/{store_id}/verify:
     parameters:
-      - $ref: '#/components/parameters/StockId'
+      - $ref: '#/components/parameters/StoreId'
     post:
-      tags: [Stock]
-      operationId: verifyStockEntry
+      tags: [Stow]
+      operationId: verifyStoreEntry
       summary: Verify the active version
       description: Re-checks the active version's checksums, sizes and format without downloading. Works offline.
       responses:
@@ -782,13 +782,13 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /stock/{stock_id}/history:
+  /stores/{store_id}/logbook:
     parameters:
-      - $ref: '#/components/parameters/StockId'
+      - $ref: '#/components/parameters/StoreId'
     get:
-      tags: [Stock]
-      operationId: getStockHistory
-      summary: An entry's job history
+      tags: [Stow]
+      operationId: getStoreLogbook
+      summary: An entry's job logbook
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -799,19 +799,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [history, next_cursor]
+                required: [logbook, next_cursor]
                 properties:
-                  history:
+                  logbook:
                     type: array
                     items:
-                      $ref: '#/components/schemas/HistoryEvent'
+                      $ref: '#/components/schemas/LogbookEvent'
                   next_cursor:
                     $ref: '#/components/schemas/NextCursor'
         '404':
           $ref: '#/components/responses/NotFound'
   /schedule:
     get:
-      tags: [Stock]
+      tags: [Stow]
       operationId: getSchedule
       summary: Upcoming checks
       parameters:
@@ -831,41 +831,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScheduleOverview'
 
-  /plans:
+  /stow_plans:
     get:
-      tags: [Plans]
-      operationId: listPlans
-      summary: List plans
+      tags: [Stow plans]
+      operationId: listStowPlans
+      summary: List stow plans
       parameters:
         - name: status
           in: query
           schema:
-            $ref: '#/components/schemas/PlanStatus'
+            $ref: '#/components/schemas/StowPlanStatus'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Plans, newest first
+          description: Stow plans, newest first
           content:
             application/json:
               schema:
                 type: object
-                required: [plans, next_cursor]
+                required: [stow_plans, next_cursor]
                 properties:
-                  plans:
+                  stow_plans:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Plan'
+                      $ref: '#/components/schemas/StowPlan'
                   next_cursor:
                     $ref: '#/components/schemas/NextCursor'
     post:
-      tags: [Plans]
-      operationId: createPlan
-      summary: Create a storage plan
+      tags: [Stow plans]
+      operationId: createStowPlan
+      summary: Create a stow plan
       description: |
-        Creates a plan from a list of changes, a starter kit, or both. The plan starts as `resolving` while each
+        Creates a stow plan from a list of changes, a loadout, or both. The stow plan starts as `resolving` while each
         item's size resolver runs, then becomes `ready` or `failed`. Pass `wait` to block until it is no longer
-        `resolving`, or follow `plan.updated` events. Items an added item `requires` (runtimes, for example) are
+        `resolving`, or follow `stow_plan.updated` events. Items an added item `requires` (runtimes, for example) are
         added automatically with `added_by: requires`.
       parameters:
         - $ref: '#/components/parameters/Wait'
@@ -874,14 +874,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PlanRequest'
+              $ref: '#/components/schemas/StowPlanRequest'
             examples:
               addMap:
                 summary: Add a regional map and the search index
                 value:
                   changes:
                     - op: add
-                      item_id: overture-region
+                      supply_id: overture-region
                       variant: standard
                       params:
                         region:
@@ -889,55 +889,55 @@ paths:
                           name: Massachusetts
                           bbox: [-73.508, 41.187, -69.858, 42.887]
                     - op: add
-                      item_id: overture-search
+                      supply_id: overture-search
                       params:
                         region:
                           name: Massachusetts
                           bbox: [-73.508, 41.187, -69.858, 42.887]
-              kit:
-                summary: Start from a kit
+              loadout:
+                summary: Start from a loadout
                 value:
-                  kit:
+                  loadout:
                     id: household-512gb
-                    volume_id: 6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f
+                    dock_id: 6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f
                     params:
                       region:
                         name: Massachusetts
                         bbox: [-73.508, 41.187, -69.858, 42.887]
       responses:
         '201':
-          description: The new plan
+          description: The new stow plan
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Plan'
+                $ref: '#/components/schemas/StowPlan'
         '422':
           $ref: '#/components/responses/InvalidParams'
-  /plans/{plan_id}:
+  /stow_plans/{stow_plan_id}:
     parameters:
-      - $ref: '#/components/parameters/PlanId'
+      - $ref: '#/components/parameters/StowPlanId'
     get:
-      tags: [Plans]
-      operationId: getPlan
-      summary: Get a plan
+      tags: [Stow plans]
+      operationId: getStowPlan
+      summary: Get a stow plan
       parameters:
         - $ref: '#/components/parameters/Wait'
       responses:
         '200':
-          description: The plan
+          description: The stow plan
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Plan'
+                $ref: '#/components/schemas/StowPlan'
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
-      tags: [Plans]
-      operationId: updatePlan
-      summary: Replace a plan's changes
+      tags: [Stow plans]
+      operationId: updateStowPlan
+      summary: Replace a stow plan's changes
       description: |
-        Replaces the user's changes (changes with `added_by: requires` are recomputed) and resolves the plan again.
-        Also refreshes a `stale` plan: send the same changes back.
+        Replaces the user's changes (changes with `added_by: requires` are recomputed) and resolves the stow plan again.
+        Also refreshes a `stale` stow plan: send the same changes back.
       parameters:
         - $ref: '#/components/parameters/Wait'
       requestBody:
@@ -951,14 +951,14 @@ paths:
                 changes:
                   type: array
                   items:
-                    $ref: '#/components/schemas/PlanChange'
+                    $ref: '#/components/schemas/StowPlanChange'
       responses:
         '200':
-          description: The updated plan
+          description: The updated stow plan
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Plan'
+                $ref: '#/components/schemas/StowPlan'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -966,70 +966,70 @@ paths:
         '422':
           $ref: '#/components/responses/InvalidParams'
     delete:
-      tags: [Plans]
-      operationId: discardPlan
-      summary: Discard a plan
+      tags: [Stow plans]
+      operationId: discardStowPlan
+      summary: Discard a stow plan
       responses:
         '204':
           description: Discarded
         '404':
           $ref: '#/components/responses/NotFound'
-  /plans/{plan_id}/suggestions/{suggestion_id}/accept:
+  /stow_plans/{stow_plan_id}/suggestions/{suggestion_id}/accept:
     parameters:
-      - $ref: '#/components/parameters/PlanId'
+      - $ref: '#/components/parameters/StowPlanId'
       - name: suggestion_id
         in: path
         required: true
         schema:
           type: string
     post:
-      tags: [Plans]
+      tags: [Stow plans]
       operationId: acceptSuggestion
-      summary: Apply a suggestion to the plan
-      description: Adds the suggestion's change to the plan (replacing the change it targets, if any) and resolves again.
+      summary: Apply a suggestion to the stow plan
+      description: Adds the suggestion's change to the stow plan (replacing the change it targets, if any) and resolves again.
       parameters:
         - $ref: '#/components/parameters/Wait'
       responses:
         '200':
-          description: The updated plan
+          description: The updated stow plan
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Plan'
+                $ref: '#/components/schemas/StowPlan'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /plans/{plan_id}/apply:
+  /stow_plans/{stow_plan_id}/apply:
     parameters:
-      - $ref: '#/components/parameters/PlanId'
+      - $ref: '#/components/parameters/StowPlanId'
     post:
-      tags: [Plans]
-      operationId: applyPlan
-      summary: Apply a plan
+      tags: [Stow plans]
+      operationId: applyStowPlan
+      summary: Apply a stow plan
       description: |
-        Applies a `ready` plan: new entries are added to the stock list and their jobs queued, changed and moved
-        entries get jobs, and removed entries are deleted. The plan becomes `applied`.
+        Applies a `ready` stow plan: new entries are added to the store list and their jobs queued, changed and moved
+        entries get jobs, and removed entries are deleted. The stow plan becomes `applied`.
 
-        - A plan whose `fit` is `red`, or that has a `model_too_large` blocker, needs `override: true`.
+        - A stow plan whose `fit` is `red`, or that has a `model_too_large` blocker, needs `override: true`.
         - When `acknowledgement.required` is true, `acknowledgement` must equal `acknowledgement.text`.
         - Other blockers (for example `models_split` or `credentials_required`) can't be overridden.
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ApplyPlanRequest'
+              $ref: '#/components/schemas/ApplyStowPlanRequest'
       responses:
         '202':
-          description: The applied plan and the jobs it queued
+          description: The applied stow plan and the jobs it queued
           content:
             application/json:
               schema:
                 type: object
-                required: [plan, jobs]
+                required: [stow_plan, jobs]
                 properties:
-                  plan:
-                    $ref: '#/components/schemas/Plan'
+                  stow_plan:
+                    $ref: '#/components/schemas/StowPlan'
                   jobs:
                     type: array
                     items:
@@ -1047,10 +1047,10 @@ paths:
     get:
       tags: [Storage]
       operationId: getStorage
-      summary: Space used per volume
+      summary: Space used per dock
       responses:
         '200':
-          description: Usage per volume and in total
+          description: Usage per dock and in total
           content:
             application/json:
               schema:
@@ -1068,13 +1068,13 @@ paths:
             minimum: 1
             maximum: 90
             default: 90
-        - name: volume_id
+        - name: dock_id
           in: query
           schema:
-            $ref: '#/components/schemas/VolumeId'
+            $ref: '#/components/schemas/DockId'
       responses:
         '200':
-          description: One point per volume per day, oldest first
+          description: One point per dock per day, oldest first
           content:
             application/json:
               schema:
@@ -1101,15 +1101,15 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/JobState'
-        - name: stock_id
+        - name: store_id
           in: query
           schema:
-            $ref: '#/components/schemas/StockId'
-        - name: item_id
+            $ref: '#/components/schemas/StoreId'
+        - name: supply_id
           in: query
-          description: Only jobs for this catalog item, across all of its stock entries.
+          description: Only jobs for this supply, across all of its store entries.
           schema:
-            $ref: '#/components/schemas/ItemId'
+            $ref: '#/components/schemas/SupplyId'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1152,7 +1152,7 @@ paths:
       summary: Cancel a job
       description: |
         Stops the job and deletes its staging folder. The working copy stays live. A job cancelled during
-        `activate` finishes that phase first so the stockpile is never left half-switched.
+        `activate` finishes that phase first so the stores is never left half-switched.
       responses:
         '202':
           description: The job, now cancelling or cancelled
@@ -1502,24 +1502,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Connectivity'
 
-  /readiness:
+  /seaworthy:
     get:
-      tags: [Readiness]
-      operationId: getReadiness
-      summary: Latest readiness results
+      tags: [Seaworthiness]
+      operationId: getSeaworthy
+      summary: Latest seaworthiness results
       responses:
         '200':
           description: The latest run of each level, and any run in progress
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadinessOverview'
-  /readiness/run:
+                $ref: '#/components/schemas/SeaworthyOverview'
+  /seaworthy/run:
     post:
-      tags: [Readiness]
-      operationId: runReadiness
-      summary: Start a readiness run
-      description: A `409` with `readiness_running` means another run is in progress; its id is in `run_id`.
+      tags: [Seaworthiness]
+      operationId: runSeaworthy
+      summary: Start a seaworthiness run
+      description: A `409` with `seaworthy_running` means another run is in progress; its id is in `run_id`.
       requestBody:
         required: true
         content:
@@ -1529,27 +1529,27 @@ paths:
               required: [level]
               properties:
                 level:
-                  $ref: '#/components/schemas/ReadinessLevel'
+                  $ref: '#/components/schemas/SeaworthyLevel'
       responses:
         '202':
           description: The run
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadinessRun'
+                $ref: '#/components/schemas/SeaworthyRun'
         '409':
           $ref: '#/components/responses/Conflict'
-  /readiness/runs:
+  /seaworthy/runs:
     get:
-      tags: [Readiness]
-      operationId: listReadinessRuns
-      summary: Readiness history
+      tags: [Seaworthiness]
+      operationId: listSeaworthyRuns
+      summary: Seaworthiness logbook
       parameters:
         - name: level
           in: query
           description: Only runs at this level.
           schema:
-            $ref: '#/components/schemas/ReadinessLevel'
+            $ref: '#/components/schemas/SeaworthyLevel'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -1564,62 +1564,62 @@ paths:
                   runs:
                     type: array
                     items:
-                      $ref: '#/components/schemas/ReadinessRun'
+                      $ref: '#/components/schemas/SeaworthyRun'
                   next_cursor:
                     $ref: '#/components/schemas/NextCursor'
-  /readiness/runs/{run_id}:
+  /seaworthy/runs/{run_id}:
     parameters:
       - $ref: '#/components/parameters/RunId'
     get:
-      tags: [Readiness]
-      operationId: getReadinessRun
-      summary: Get a readiness run
+      tags: [Seaworthiness]
+      operationId: getSeaworthyRun
+      summary: Get a seaworthiness run
       responses:
         '200':
           description: The run
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadinessRun'
+                $ref: '#/components/schemas/SeaworthyRun'
         '404':
           $ref: '#/components/responses/NotFound'
-  /readiness/runs/{run_id}/continue:
+  /seaworthy/runs/{run_id}/continue:
     parameters:
       - $ref: '#/components/parameters/RunId'
     post:
-      tags: [Readiness]
-      operationId: continueReadinessRun
+      tags: [Seaworthiness]
+      operationId: continueSeaworthyRun
       summary: Confirm the drill's current step
       description: |
         The offline drill pauses in `waiting_for_user` with a `prompt` ("Unplug the cable between your router and
         modem", then "Reconnect the internet"). The app calls this when the user confirms. A run that isn't waiting
-        gets `409` with `readiness_not_waiting`, and one that has ended gets `409` with `readiness_finished`.
+        gets `409` with `seaworthy_not_waiting`, and one that has ended gets `409` with `seaworthy_finished`.
       responses:
         '202':
           description: The run
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadinessRun'
+                $ref: '#/components/schemas/SeaworthyRun'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /readiness/runs/{run_id}/cancel:
+  /seaworthy/runs/{run_id}/cancel:
     parameters:
       - $ref: '#/components/parameters/RunId'
     post:
-      tags: [Readiness]
-      operationId: cancelReadinessRun
-      summary: Cancel a readiness run
-      description: A run that has already ended gets `409` with `readiness_finished`.
+      tags: [Seaworthiness]
+      operationId: cancelSeaworthyRun
+      summary: Cancel a seaworthiness run
+      description: A run that has already ended gets `409` with `seaworthy_finished`.
       responses:
         '202':
           description: The run
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadinessRun'
+                $ref: '#/components/schemas/SeaworthyRun'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1722,10 +1722,10 @@ paths:
     get:
       tags: [AI]
       operationId: getAiRecommendations
-      summary: Which catalog models fit this Mac
+      summary: Which manifest models fit this Mac
       responses:
         '200':
-          description: Every model variant in the catalog with its fit
+          description: Every model variant in the manifest with its fit
           content:
             application/json:
               schema:
@@ -1756,7 +1756,7 @@ paths:
       description: |
         Library documents are searchable by everyone's Ask (`search_my_docs`) and listed in the portal. The text is
         extracted, split into chunks of about 800 tokens and embedded in the background; the document is `processing`
-        until then. The admin upload limit is 200 MB per file. Without a stocked embedding model the upload is
+        until then. The admin upload limit is 200 MB per file. Without a stowed embedding model the upload is
         refused with `409` and `embedding_model_missing`. PDF, HTML, Markdown and plain text are read by harbord;
         DOCX and RTF are converted to text with macOS `textutil`.
       requestBody:
@@ -1820,7 +1820,7 @@ paths:
       description: |
         Jellyfin's state, the media drive and its folders, how far Snug Harbor got with Jellyfin's setup, a version change
         waiting for approval, the backup taken before the last version switch, and whether Time Machine backs up the
-        media. The media drive is the volume the `jellyfin` stock entry is on; move the entry to change it. The
+        media. The media drive is the dock the `jellyfin` store entry is on; move the entry to change it. The
         libraries are repointed at the new drive's folders; media files are never moved.
       responses:
         '200':
@@ -1869,12 +1869,12 @@ paths:
       operationId: addMediaPerson
       summary: Add a person and create their media accounts
       description: |
-        Creates an account in each stocked media app with one new random password, which is returned only in this
+        Creates an account in each stowed media app with one new random password, which is returned only in this
         response: a Jellyfin account named after the person, and an Immich account whose email is the name as a
         slug at `harbor.local` (`sam-smith@harbor.local`). A Jellyfin account disabled earlier with the same name
-        is enabled again, and a removed Immich account with the same email is restored, keeping their history and
-        photos. If one app's account can't be created, the other is disabled again. `409 media_not_stocked` when
-        neither app is stocked.
+        is enabled again, and a removed Immich account with the same email is restored, keeping their logbook and
+        photos. If one app's account can't be created, the other is disabled again. `409 media_not_stowed` when
+        neither app is stowed.
       requestBody:
         required: true
         content:
@@ -1911,7 +1911,7 @@ paths:
       operationId: removeMediaPerson
       summary: Remove a person
       description: |
-        Disables the person's Jellyfin account and deletes their Immich account, keeping their watch history and
+        Disables the person's Jellyfin account and deletes their Immich account, keeping their watch logbook and
         photos (Snug Harbor sets Immich's delete delay to 100 years, so a removed account can be restored), and takes them
         off the list.
       responses:
@@ -1930,7 +1930,7 @@ paths:
       summary: Give a person a new password
       description: |
         Sets one new password on all the person's accounts, returned only in this response. It also creates their
-        account in a media app stocked since they were added.
+        account in a media app stowed since they were added.
       responses:
         '200':
           description: The person and their new password
@@ -1950,8 +1950,8 @@ paths:
       operationId: approveMediaUpgrade
       summary: Approve a Jellyfin version
       description: |
-        Approves the major upgrade in `upgrade.pending`, which restocks Jellyfin to it, or, after a rollback, the
-        stocked version in `upgrade.rolled_back.from`, which backs up the rolled-back data and runs that version again.
+        Approves the major upgrade in `upgrade.pending`, which resupplies Jellyfin to it, or, after a rollback, the
+        stowed version in `upgrade.rolled_back.from`, which backs up the rolled-back data and runs that version again.
       requestBody:
         required: true
         content:
@@ -2033,7 +2033,7 @@ paths:
       operationId: approvePhotosUpgrade
       summary: Approve an Immich version
       description: |
-        Approves the major upgrade in `upgrade.pending`, which restocks Immich to it, or, after a rollback, the stocked
+        Approves the major upgrade in `upgrade.pending`, which resupplies Immich to it, or, after a rollback, the stowed
         version in `upgrade.rolled_back.from`, which backs up the rolled-back database and runs that version again.
       requestBody:
         required: true
@@ -2064,7 +2064,7 @@ paths:
       operationId: rollBackPhotos
       summary: Go back to the previous Immich version
       description: |
-        Stops Immich, restores the database volume copied before the last version switch and runs the images it ran
+        Stops Immich, restores the database dock copied before the last version switch and runs the images it ran
         on. Photos are never touched. Later versions wait for approval until the admin approves one.
       responses:
         '200':
@@ -2107,7 +2107,7 @@ paths:
       tags: [Logs]
       operationId: getDiagnosticsBundle
       summary: Download a diagnostics bundle
-      description: A zip of every log, the settings (without credentials), the stock list and the last readiness runs.
+      description: A zip of every log, the settings (without credentials), the store list and the last seaworthiness runs.
       responses:
         '200':
           description: The bundle
@@ -2119,30 +2119,30 @@ paths:
 
 components:
   parameters:
-    VolumeId:
-      name: volume_id
+    DockId:
+      name: dock_id
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/VolumeId'
-    ItemId:
-      name: item_id
+        $ref: '#/components/schemas/DockId'
+    SupplyId:
+      name: supply_id
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/ItemId'
-    StockId:
-      name: stock_id
+        $ref: '#/components/schemas/SupplyId'
+    StoreId:
+      name: store_id
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/StockId'
-    PlanId:
-      name: plan_id
+        $ref: '#/components/schemas/StoreId'
+    StowPlanId:
+      name: stow_plan_id
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/PlanId'
+        $ref: '#/components/schemas/StowPlanId'
     JobId:
       name: job_id
       in: path
@@ -2154,7 +2154,7 @@ components:
       in: path
       required: true
       schema:
-        $ref: '#/components/schemas/ReadinessRunId'
+        $ref: '#/components/schemas/SeaworthyRunId'
     DocumentIdParam:
       name: document_id
       in: path
@@ -2199,7 +2199,7 @@ components:
     Wait:
       name: wait
       in: query
-      description: Seconds to wait for the plan to leave `resolving` before responding.
+      description: Seconds to wait for the stow plan to leave `resolving` before responding.
       schema:
         type: integer
         minimum: 0
@@ -2220,7 +2220,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Gone:
-      description: The plan is stale (`plan_stale`)
+      description: The stow plan is stale (`stow_plan_stale`)
       content:
         application/problem+json:
           schema:
@@ -2290,18 +2290,18 @@ components:
       pattern: '^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$'
     NextCursor:
       type: [string, 'null']
-    ItemId:
+    SupplyId:
       type: string
       pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
       minLength: 2
       maxLength: 64
-    StockId:
+    StoreId:
       type: string
       pattern: '^stk_[0-9A-HJKMNP-TV-Z]{26}$'
     JobId:
       type: string
       pattern: '^job_[0-9A-HJKMNP-TV-Z]{26}$'
-    PlanId:
+    StowPlanId:
       type: string
       pattern: '^pln_[0-9A-HJKMNP-TV-Z]{26}$'
     AlertId:
@@ -2310,14 +2310,14 @@ components:
     DocumentId:
       type: string
       pattern: '^doc_[0-9A-HJKMNP-TV-Z]{26}$'
-    ReadinessRunId:
+    SeaworthyRunId:
       type: string
       pattern: '^rdy_[0-9A-HJKMNP-TV-Z]{26}$'
     PersonId:
       type: string
       pattern: '^per_[0-9A-HJKMNP-TV-Z]{26}$'
-    VolumeId:
-      description: The APFS (or HFS+) volume UUID.
+    DockId:
+      description: The APFS (or HFS+) dock UUID.
       type: string
       format: uuid
     Category:
@@ -2352,7 +2352,7 @@ components:
         type:
           type: string
           format: uri
-          examples: ['urn:snug-harbor:problem:plan_stale']
+          examples: ['urn:snug-harbor:problem:stow_plan_stale']
         title:
           type: string
         status:
@@ -2364,7 +2364,7 @@ components:
         code:
           description: The problem code from the table in the API description.
           type: string
-          examples: [plan_stale]
+          examples: [stow_plan_stale]
         errors:
           description: Field errors for `invalid_params`.
           type: array
@@ -2380,7 +2380,7 @@ components:
         job_id:
           $ref: '#/components/schemas/JobId'
         run_id:
-          $ref: '#/components/schemas/ReadinessRunId'
+          $ref: '#/components/schemas/SeaworthyRunId'
 
     # ---------- System and settings ----------
     Health:
@@ -2394,7 +2394,7 @@ components:
           type: string
     System:
       type: object
-      required: [version, api_version, started_at, host, gateway, catalog_version, setup_completed_at]
+      required: [version, api_version, started_at, host, gateway, manifest_version, setup_completed_at]
       properties:
         version:
           description: Snug Harbor version, for example 0.1.0.
@@ -2442,7 +2442,7 @@ components:
               type: string
               format: uri
               examples: ['http://127.0.0.1/']
-        catalog_version:
+        manifest_version:
           type: [string, 'null']
         setup_completed_at:
           $ref: '#/components/schemas/NullableTimestamp'
@@ -2451,7 +2451,7 @@ components:
           examples: [/Library/Application Support/SnugHarbor]
     Settings:
       type: object
-      required: [downloads, storage, catalog, setup_completed_at]
+      required: [downloads, storage, manifest, setup_completed_at]
       properties:
         downloads:
           type: object
@@ -2484,7 +2484,7 @@ components:
             reserve_min_bytes:
               $ref: '#/components/schemas/Bytes'
               default: 20000000000
-        catalog:
+        manifest:
           type: object
           required: [url, auto_sync]
           properties:
@@ -2493,7 +2493,7 @@ components:
               format: uri
               default: https://atiannicelli.github.io/snug-harbor/catalog/v1/
             auto_sync:
-              description: Check for a new catalog once a day while online.
+              description: Check for a new manifest once a day while online.
               type: boolean
               default: true
         setup_completed_at:
@@ -2526,7 +2526,7 @@ components:
               maximum: 50
             reserve_min_bytes:
               $ref: '#/components/schemas/Bytes'
-        catalog:
+        manifest:
           type: object
           properties:
             url:
@@ -2548,8 +2548,8 @@ components:
           type: string
           pattern: '^([01]\d|2[0-3]):[0-5]\d$'
 
-    # ---------- Volumes and storage ----------
-    Volume:
+    # ---------- Docks and storage ----------
+    Dock:
       type: object
       required:
         - id
@@ -2564,13 +2564,13 @@ components:
         - fast
         - capacity_bytes
         - free_bytes
-        - restock_used_bytes
+        - stores_used_bytes
         - reserve_bytes
         - entry_count
         - issues
       properties:
         id:
-          $ref: '#/components/schemas/VolumeId'
+          $ref: '#/components/schemas/DockId'
         name:
           type: string
         mount_point:
@@ -2583,7 +2583,7 @@ components:
           type: string
           examples: [apfs, hfs, exfat]
         state:
-          description: '`readonly` volumes can serve but not be restocked.'
+          description: '`readonly` docks can serve but not be resupplied.'
           type: string
           enum: [online, offline, readonly]
         adopted:
@@ -2594,7 +2594,7 @@ components:
         primary:
           type: boolean
         holds_models:
-          description: The volume holding Ollama's model store. Exactly one adopted volume holds it once a model is stocked.
+          description: The dock holding Ollama's model store. Exactly one adopted dock holds it once a model is stowed.
           type: boolean
         fast:
           description: Solid-state storage.
@@ -2603,7 +2603,7 @@ components:
           $ref: '#/components/schemas/Bytes'
         free_bytes:
           $ref: '#/components/schemas/Bytes'
-        restock_used_bytes:
+        stores_used_bytes:
           $ref: '#/components/schemas/Bytes'
         reserve_bytes:
           description: The effective reserve, `max(reserve_percent of capacity, reserve_min_bytes)` unless overridden.
@@ -2614,16 +2614,16 @@ components:
         entry_count:
           type: integer
         issues:
-          description: Reasons the volume can't be adopted or is degraded.
+          description: Reasons the dock can't be adopted or is degraded.
           type: array
           items:
             type: string
             enum: [unsupported_filesystem, ownership_disabled, not_prepared, readonly, low_space, slow]
-    VolumePatch:
+    DockPatch:
       type: object
       properties:
         primary:
-          description: Only `true` is accepted; the previous primary volume stops being primary.
+          description: Only `true` is accepted; the previous primary dock stops being primary.
           type: boolean
           const: true
         reserve_override_bytes:
@@ -2631,28 +2631,28 @@ components:
           minimum: 0
     StorageOverview:
       type: object
-      required: [volumes, totals]
+      required: [docks, totals]
       properties:
-        volumes:
+        docks:
           type: array
           items:
-            $ref: '#/components/schemas/VolumeUsage'
+            $ref: '#/components/schemas/DockUsage'
         totals:
           type: object
-          required: [capacity_bytes, free_bytes, restock_used_bytes]
+          required: [capacity_bytes, free_bytes, stores_used_bytes]
           properties:
             capacity_bytes:
               $ref: '#/components/schemas/Bytes'
             free_bytes:
               $ref: '#/components/schemas/Bytes'
-            restock_used_bytes:
+            stores_used_bytes:
               $ref: '#/components/schemas/Bytes'
-    VolumeUsage:
+    DockUsage:
       type: object
-      required: [volume_id, name, state, capacity_bytes, free_bytes, restock_used_bytes, reserve_bytes, peak_bytes, headroom_bytes, fit, by_category]
+      required: [dock_id, name, state, capacity_bytes, free_bytes, stores_used_bytes, reserve_bytes, peak_bytes, headroom_bytes, fit, by_category]
       properties:
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
         name:
           type: string
         state:
@@ -2662,12 +2662,12 @@ components:
           $ref: '#/components/schemas/Bytes'
         free_bytes:
           $ref: '#/components/schemas/Bytes'
-        restock_used_bytes:
+        stores_used_bytes:
           $ref: '#/components/schemas/Bytes'
         reserve_bytes:
           $ref: '#/components/schemas/Bytes'
         peak_bytes:
-          description: The current stock list's `peak` on this volume (see Plan).
+          description: The current store list's `peak` on this dock (see Stow plan).
           $ref: '#/components/schemas/Bytes'
         headroom_bytes:
           $ref: '#/components/schemas/SignedBytes'
@@ -2689,25 +2689,25 @@ components:
           type: integer
     StorageTrendPoint:
       type: object
-      required: [date, volume_id, restock_used_bytes, free_bytes]
+      required: [date, dock_id, stores_used_bytes, free_bytes]
       properties:
         date:
           type: string
           format: date
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
-        restock_used_bytes:
+        dock_id:
+          $ref: '#/components/schemas/DockId'
+        stores_used_bytes:
           $ref: '#/components/schemas/Bytes'
         free_bytes:
           $ref: '#/components/schemas/Bytes'
 
-    # ---------- Catalog ----------
-    CatalogInfo:
+    # ---------- Manifest ----------
+    ManifestInfo:
       type: object
-      required: [version, built_at, source, last_sync_at, last_sync_result, item_count, kit_count]
+      required: [version, built_at, source, last_sync_at, last_sync_result, item_count, loadout_count]
       properties:
         version:
-          description: UTC build time, for example 20261204T101500Z. `00000000T000000Z` before any catalog has loaded.
+          description: UTC build time, for example 20261204T101500Z. `00000000T000000Z` before any manifest has loaded.
           type: string
           pattern: '^\d{8}T\d{6}Z$'
         built_at:
@@ -2731,27 +2731,27 @@ components:
           $ref: '#/components/schemas/NullableTimestamp'
         item_count:
           type: integer
-        kit_count:
+        loadout_count:
           type: integer
-    CatalogSyncResult:
+    ManifestSyncResult:
       type: object
-      required: [result, catalog]
+      required: [result, manifest]
       properties:
         result:
           type: string
           enum: [updated, not_modified, failed]
-        catalog:
-          $ref: '#/components/schemas/CatalogInfo'
+        manifest:
+          $ref: '#/components/schemas/ManifestInfo'
         error:
           description: Set when `result` is `failed` (`offline`, `source_unreachable` or `signature_invalid`).
           oneOf:
             - $ref: '#/components/schemas/Problem'
             - type: 'null'
         changed_items:
-          description: Ids of stocked items whose catalog entry changed in this update.
+          description: Ids of stowed items whose manifest entry changed in this update.
           type: array
           items:
-            $ref: '#/components/schemas/ItemId'
+            $ref: '#/components/schemas/SupplyId'
     CategoryInfo:
       type: object
       required: [id, title, item_count]
@@ -2764,15 +2764,15 @@ components:
           type: string
         item_count:
           type: integer
-    CatalogItem:
+    Supply:
       description: An item exactly as published in catalog.json (see catalog/schema.json).
       $ref: '../catalog/schema.json'
-    CatalogItemSummary:
+    SupplySummary:
       type: object
       required: [id, title, summary, category, phase, hidden, default_variant, variants, licence, has_params, custom, status]
       properties:
         id:
-          $ref: '#/components/schemas/ItemId'
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         summary:
@@ -2820,7 +2820,7 @@ components:
             name:
               type: string
             review:
-              description: The licence is still being reviewed. Plans that include the item need an acknowledgement.
+              description: The licence is still being reviewed. Stow plans that include the item need an acknowledgement.
               type: boolean
         has_params:
           description: The item needs parameters (such as a region) when it is added.
@@ -2828,38 +2828,38 @@ components:
         requires:
           type: array
           items:
-            $ref: '#/components/schemas/ItemId'
+            $ref: '#/components/schemas/SupplyId'
         custom:
           type: boolean
         status:
-          $ref: '#/components/schemas/CatalogItemStatus'
-    CatalogItemDetail:
+          $ref: '#/components/schemas/SupplyStatus'
+    SupplyDetail:
       type: object
       required: [item, custom, status]
       properties:
         item:
-          $ref: '#/components/schemas/CatalogItem'
+          $ref: '#/components/schemas/Supply'
         custom:
           type: boolean
         status:
-          $ref: '#/components/schemas/CatalogItemStatus'
-    CatalogItemStatus:
+          $ref: '#/components/schemas/SupplyStatus'
+    SupplyStatus:
       type: object
-      required: [available, unavailable_reason, stock_ids, retired]
+      required: [available, unavailable_reason, store_ids, retired]
       properties:
         available:
-          description: The item can be added to a plan on this Mac now.
+          description: The item can be added to a stow plan on this Mac now.
           type: boolean
         unavailable_reason:
           type: [string, 'null']
           enum: [later_phase, retired, credentials_required, null]
-        stock_ids:
-          description: Stock entries of this item (there may be several with different parameters).
+        store_ids:
+          description: Store entries of this item (there may be several with different parameters).
           type: array
           items:
-            $ref: '#/components/schemas/StockId'
+            $ref: '#/components/schemas/StoreId'
         retired:
-          description: The item was removed from the catalog but is still stocked here.
+          description: The item was removed from the manifest but is still stowed here.
           type: boolean
         credentials_set:
           description: For items with a `credentials` block.
@@ -2877,13 +2877,13 @@ components:
                 $ref: '#/components/schemas/Bytes'
               fit:
                 $ref: '#/components/schemas/ModelFit'
-    Kit:
-      description: A starter kit as published in catalog.json (see catalog/kit.schema.json), with its computed size.
+    Loadout:
+      description: A loadout as published in catalog.json (see catalog/loadout.schema.json), with its computed size.
       type: object
       required: [id, title, summary, phase, drive_bytes, target_bytes, approx_bytes, items]
       properties:
         id:
-          $ref: '#/components/schemas/ItemId'
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         summary:
@@ -2897,10 +2897,10 @@ components:
         target_bytes:
           $ref: '#/components/schemas/Bytes'
         approx_bytes:
-          description: Sum of the chosen variants' `approx_bytes`. Regional items use the catalog's example region.
+          description: Sum of the chosen variants' `approx_bytes`. Regional items use the manifest's example region.
           $ref: '#/components/schemas/Bytes'
         needs_params:
-          description: Parameter names the user must supply (kit entries whose value is "ask"), for example region.
+          description: Parameter names the user must supply (loadout entries whose value is "ask"), for example region.
           type: array
           items:
             type: string
@@ -2911,7 +2911,7 @@ components:
             required: [item]
             properties:
               item:
-                $ref: '#/components/schemas/ItemId'
+                $ref: '#/components/schemas/SupplyId'
               variant:
                 type: string
               params:
@@ -2948,7 +2948,7 @@ components:
         bbox:
           $ref: '#/components/schemas/BBox'
     Region:
-      description: A region parameter value. See docs/catalog.md.
+      description: A region parameter value. See docs/manifest.md.
       type: object
       required: [name, bbox]
       properties:
@@ -3006,10 +3006,10 @@ components:
           $ref: '#/components/schemas/Params'
     SizeResolution:
       type: object
-      required: [item_id, variant, version, download_bytes, stored_bytes, transient_bytes, accuracy, fallback, resolved_at]
+      required: [supply_id, variant, version, download_bytes, stored_bytes, transient_bytes, accuracy, fallback, resolved_at]
       properties:
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         variant:
           type: string
         version:
@@ -3027,7 +3027,7 @@ components:
           type: string
           enum: [exact, estimate]
         fallback:
-          description: The resolver couldn't run and the catalog's approximate size was used.
+          description: The resolver couldn't run and the manifest's approximate size was used.
           type: boolean
         ram_bytes:
           description: For AI models.
@@ -3057,7 +3057,7 @@ components:
           description: Password or token.
           type: string
           writeOnly: true
-    CustomItemInput:
+    CustomCargoInput:
       type: object
       required: [title, category, adapter, config, licence, attribution, rights_confirmed]
       properties:
@@ -3100,14 +3100,14 @@ components:
           type: boolean
           const: true
 
-    # ---------- Stock ----------
-    StockState:
+    # ---------- Stow ----------
+    StoreState:
       description: |
-        `pending`: added, first stock not started. `stocking`: first stock running. `ready`: serving.
-        `updating`: serving while a restock runs. `failed`: the first stock failed (nothing to serve).
-        `removing`: being deleted. `offline`: its volume is not mounted.
+        `pending`: added, first stow not started. `stowing`: first stow running. `ready`: serving.
+        `updating`: serving while a resupply runs. `failed`: the first stow failed (nothing to serve).
+        `removing`: being deleted. `offline`: its dock is not mounted.
       type: string
-      enum: [pending, stocking, ready, updating, failed, removing, offline]
+      enum: [pending, stowing, ready, updating, failed, removing, offline]
     Freshness:
       description: |
         `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
@@ -3116,7 +3116,7 @@ components:
       enum: [fresh, due, overdue, unknown]
     WaitingReason:
       type: [string, 'null']
-      enum: [offline, window, queue_paused, concurrency, volume_offline, null]
+      enum: [offline, window, queue_paused, concurrency, dock_offline, null]
     EffectiveSchedule:
       type: object
       required: [kind, source, paused]
@@ -3133,22 +3133,22 @@ components:
             - $ref: '#/components/schemas/TimeWindow'
             - type: 'null'
         source:
-          description: Whether this is the catalog's default or the user's override.
+          description: Whether this is the manifest's default or the user's override.
           type: string
-          enum: [catalog, user]
+          enum: [manifest, user]
         paused:
-          description: A paused entry is not restocked on schedule. Restock now still works.
+          description: A paused entry is not resupplied on schedule. Resupply now still works.
           type: boolean
-    StockEntry:
+    StoreEntry:
       type: object
       required:
         - id
-        - item_id
+        - supply_id
         - title
         - category
         - variant
         - params
-        - volume_id
+        - dock_id
         - schedule
         - state
         - version
@@ -3156,7 +3156,7 @@ components:
         - freshness
         - last_checked_at
         - next_check_at
-        - last_restocked_at
+        - last_resupplied_at
         - last_result
         - last_error
         - current_job_id
@@ -3167,9 +3167,9 @@ components:
         - added_at
       properties:
         id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           description: The item title, plus the region name for regional items.
           type: string
@@ -3182,17 +3182,17 @@ components:
           type: string
         params:
           $ref: '#/components/schemas/Params'
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
         schedule:
           $ref: '#/components/schemas/EffectiveSchedule'
         state:
-          $ref: '#/components/schemas/StockState'
+          $ref: '#/components/schemas/StoreState'
         version:
-          description: The active version. `null` until first stocked.
+          description: The active version. `null` until first stowed.
           type: [string, 'null']
         bytes:
-          description: Space the active version uses. `null` until first stocked.
+          description: Space the active version uses. `null` until first stowed.
           type: [integer, 'null']
           minimum: 0
         freshness:
@@ -3201,7 +3201,7 @@ components:
           $ref: '#/components/schemas/NullableTimestamp'
         next_check_at:
           $ref: '#/components/schemas/NullableTimestamp'
-        last_restocked_at:
+        last_resupplied_at:
           $ref: '#/components/schemas/NullableTimestamp'
         last_result:
           type: [string, 'null']
@@ -3217,7 +3217,7 @@ components:
         waiting_reason:
           $ref: '#/components/schemas/WaitingReason'
         retired:
-          description: Removed from the catalog. Still served, no longer restocked.
+          description: Removed from the manifest. Still served, no longer resupplied.
           type: boolean
         served:
           description: The active version is being served right now.
@@ -3229,11 +3229,11 @@ components:
           type: [string, 'null']
         added_at:
           $ref: '#/components/schemas/Timestamp'
-    StockEntryPatch:
+    StoreEntryPatch:
       type: object
       properties:
         schedule:
-          description: An override for the catalog's default schedule. `null` returns to the default.
+          description: An override for the manifest's default schedule. `null` returns to the default.
           oneOf:
             - $ref: '#/components/schemas/Schedule'
             - type: 'null'
@@ -3242,7 +3242,7 @@ components:
         label:
           type: [string, 'null']
           maxLength: 80
-    HistoryEvent:
+    LogbookEvent:
       type: object
       required: [job_id, kind, trigger, result, started_at, finished_at]
       properties:
@@ -3278,12 +3278,12 @@ components:
           type: array
           items:
             type: object
-            required: [stock_id, item_id, title, next_check_at, kind]
+            required: [store_id, supply_id, title, next_check_at, kind]
             properties:
-              stock_id:
-                $ref: '#/components/schemas/StockId'
-              item_id:
-                $ref: '#/components/schemas/ItemId'
+              store_id:
+                $ref: '#/components/schemas/StoreId'
+              supply_id:
+                $ref: '#/components/schemas/SupplyId'
               title:
                 type: string
               next_check_at:
@@ -3301,33 +3301,33 @@ components:
           description: Scheduled checks are held because connectivity isn't `online`.
           type: boolean
 
-    # ---------- Plans ----------
-    PlanStatus:
+    # ---------- Stow plans ----------
+    StowPlanStatus:
       type: string
       enum: [resolving, ready, failed, stale, applied, discarded]
-    PlanRequest:
-      description: Pass `changes`, `kit` or both. A request with neither gets `422` with `invalid_params`.
+    StowPlanRequest:
+      description: Pass `changes`, `loadout` or both. A request with neither gets `422` with `invalid_params`.
       type: object
       properties:
         changes:
           type: array
           items:
-            $ref: '#/components/schemas/PlanChange'
-        kit:
-          $ref: '#/components/schemas/KitSelection'
-    KitSelection:
+            $ref: '#/components/schemas/StowPlanChange'
+        loadout:
+          $ref: '#/components/schemas/LoadoutSelection'
+    LoadoutSelection:
       type: object
       required: [id]
       properties:
         id:
-          $ref: '#/components/schemas/ItemId'
-        volume_id:
-          description: Where to put the kit's items. Defaults to choosing per item.
-          $ref: '#/components/schemas/VolumeId'
+          $ref: '#/components/schemas/SupplyId'
+        dock_id:
+          description: Where to put the loadout's items. Defaults to choosing per item.
+          $ref: '#/components/schemas/DockId'
         params:
-          description: Values for the kit's "ask" parameters, applied to every kit entry that asks for them.
+          description: Values for the loadout's "ask" parameters, applied to every loadout entry that asks for them.
           $ref: '#/components/schemas/Params'
-    PlanChange:
+    StowPlanChange:
       oneOf:
         - $ref: '#/components/schemas/AddChange'
         - $ref: '#/components/schemas/RemoveChange'
@@ -3342,83 +3342,83 @@ components:
           move: '#/components/schemas/MoveChange'
     AddChange:
       type: object
-      required: [op, item_id]
+      required: [op, supply_id]
       properties:
         op:
           type: string
           const: add
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         variant:
           description: Defaults to the item's default variant.
           type: string
         params:
           $ref: '#/components/schemas/Params'
-        volume_id:
+        dock_id:
           description: |
-            Defaults to the models volume for models, otherwise the volume with the most headroom that matches the
+            Defaults to the models dock for models, otherwise the dock with the most headroom that matches the
             item's `storage.prefer`.
-          $ref: '#/components/schemas/VolumeId'
+          $ref: '#/components/schemas/DockId'
         schedule:
           $ref: '#/components/schemas/Schedule'
     RemoveChange:
       type: object
-      required: [op, stock_id]
+      required: [op, store_id]
       properties:
         op:
           type: string
           const: remove
-        stock_id:
-          $ref: '#/components/schemas/StockId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
     ModifyChange:
       description: Change an entry's variant or parameters. The new version replaces the old once it's verified.
       type: object
-      required: [op, stock_id]
+      required: [op, store_id]
       properties:
         op:
           type: string
           const: change
-        stock_id:
-          $ref: '#/components/schemas/StockId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
         variant:
           type: string
         params:
           $ref: '#/components/schemas/Params'
     MoveChange:
-      description: Move an entry to another volume. Moving one model moves the whole model store.
+      description: Move an entry to another dock. Moving one model moves the whole model store.
       type: object
-      required: [op, stock_id, volume_id]
+      required: [op, store_id, dock_id]
       properties:
         op:
           type: string
           const: move
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
     PlannedChange:
-      description: A change in a plan, with what the planner worked out for it.
+      description: A change in a stow plan, with what the stow planner worked out for it.
       type: object
-      required: [change_id, change, added_by, item_id, title, category, variant, volume_id, resolution, licence_review]
+      required: [change_id, change, added_by, supply_id, title, category, variant, dock_id, resolution, licence_review]
       properties:
         change_id:
           type: string
         change:
-          $ref: '#/components/schemas/PlanChange'
+          $ref: '#/components/schemas/StowPlanChange'
         added_by:
           type: string
-          enum: [user, kit, requires, suggestion]
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+          enum: [user, loadout, requires, suggestion]
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         category:
           $ref: '#/components/schemas/Category'
         variant:
           type: string
-        volume_id:
-          description: The target volume (for remove, the entry's volume).
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          description: The target dock (for remove, the entry's dock).
+          $ref: '#/components/schemas/DockId'
         licence_review:
           type: boolean
         resolution:
@@ -3437,7 +3437,7 @@ components:
             transient_bytes:
               $ref: '#/components/schemas/Bytes'
             delta_stored_bytes:
-              description: Change in stored bytes on the target volume (negative for removals).
+              description: Change in stored bytes on the target dock (negative for removals).
               $ref: '#/components/schemas/SignedBytes'
             accuracy:
               type: string
@@ -3451,17 +3451,17 @@ components:
               oneOf:
                 - $ref: '#/components/schemas/Problem'
                 - type: 'null'
-    VolumePlan:
+    DockPlan:
       description: |
-        The pre-flight figures for one volume after the plan. `peak = steady + overhead + peak_extra`;
-        `available = free + restock_used`; `headroom = available − (peak + reserve)`.
+        The stow plan figures for one dock after the stow plan. `peak = steady + overhead + peak_extra`;
+        `available = free + resupply_used`; `headroom = available − (peak + reserve)`.
       type: object
       required:
-        - volume_id
+        - dock_id
         - name
         - capacity_bytes
         - free_bytes
-        - restock_used_bytes
+        - stores_used_bytes
         - available_bytes
         - steady_before_bytes
         - steady_bytes
@@ -3473,15 +3473,15 @@ components:
         - fit
         - by_category
       properties:
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
         name:
           type: string
         capacity_bytes:
           $ref: '#/components/schemas/Bytes'
         free_bytes:
           $ref: '#/components/schemas/Bytes'
-        restock_used_bytes:
+        stores_used_bytes:
           $ref: '#/components/schemas/Bytes'
         available_bytes:
           $ref: '#/components/schemas/Bytes'
@@ -3499,8 +3499,8 @@ components:
           properties:
             change_id:
               type: string
-            stock_id:
-              $ref: '#/components/schemas/StockId'
+            store_id:
+              $ref: '#/components/schemas/StoreId'
         peak_bytes:
           $ref: '#/components/schemas/Bytes'
         reserve_bytes:
@@ -3513,14 +3513,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CategoryBytes'
-    PlanModel:
+    StowPlanModel:
       type: object
-      required: [item_id, variant, ram_bytes, gpu_budget_bytes, fit]
+      required: [supply_id, variant, ram_bytes, gpu_budget_bytes, fit]
       properties:
         change_id:
           type: string
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         variant:
           type: string
         ram_bytes:
@@ -3529,64 +3529,64 @@ components:
           $ref: '#/components/schemas/Bytes'
         fit:
           $ref: '#/components/schemas/ModelFit'
-    PlanIssue:
+    StowPlanIssue:
       type: object
       required: [code, message]
       properties:
         code:
           description: |
-            Blockers: `volume_full` and `model_too_large` (overridable), `models_split`, `volume_offline`,
+            Blockers: `dock_full` and `model_too_large` (overridable), `models_split`, `dock_offline`,
             `credentials_required`, `item_not_available`, `duplicate_entry`, `resolve_failed`.
-            Warnings: `volume_tight`, `size_estimate`, `licence_review`, `model_tight`, `slow_volume`.
+            Warnings: `dock_tight`, `size_estimate`, `licence_review`, `model_tight`, `slow_dock`.
           type: string
           enum:
-            - volume_full
+            - dock_full
             - model_too_large
             - models_split
-            - volume_offline
+            - dock_offline
             - credentials_required
             - item_not_available
             - duplicate_entry
             - resolve_failed
-            - volume_tight
+            - dock_tight
             - size_estimate
             - licence_review
             - model_tight
-            - slow_volume
+            - slow_dock
         message:
           type: string
         overridable:
           type: boolean
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
         change_id:
           type: string
     Suggestion:
       type: object
-      required: [id, kind, title, saves_bytes, volume_id, change]
+      required: [id, kind, title, saves_bytes, dock_id, change]
       properties:
         id:
           type: string
         kind:
           type: string
-          enum: [smaller_variant, lower_zoom, fewer_themes, smaller_region, smaller_model, move_volume, remove]
+          enum: [smaller_variant, lower_zoom, fewer_themes, smaller_region, smaller_model, move_dock, remove]
         title:
           description: Ready to show, for example "Use Wikipedia (English) nopic instead of maxi".
           type: string
         saves_bytes:
-          description: Bytes this frees on `volume_id`.
+          description: Bytes this frees on `dock_id`.
           $ref: '#/components/schemas/Bytes'
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
         change:
-          $ref: '#/components/schemas/PlanChange'
+          $ref: '#/components/schemas/StowPlanChange'
         replaces_change_id:
           description: The planned change this suggestion replaces. `null` when it adds a change for an existing entry.
           type: [string, 'null']
         resolves:
-          description: Whether accepting it alone makes the plan fit.
+          description: Whether accepting it alone makes the stow plan fit.
           type: boolean
-    Plan:
+    StowPlan:
       type: object
       required:
         - id
@@ -3595,7 +3595,7 @@ components:
         - created_at
         - updated_at
         - changes
-        - volumes
+        - docks
         - categories
         - totals
         - models
@@ -3605,11 +3605,11 @@ components:
         - acknowledgement
       properties:
         id:
-          $ref: '#/components/schemas/PlanId'
+          $ref: '#/components/schemas/StowPlanId'
         status:
-          $ref: '#/components/schemas/PlanStatus'
+          $ref: '#/components/schemas/StowPlanStatus'
         fit:
-          description: The worst volume's status. `unknown` while resolving.
+          description: The worst dock's status. `unknown` while resolving.
           type: string
           enum: [green, amber, red, unknown]
         created_at:
@@ -3617,20 +3617,20 @@ components:
         updated_at:
           $ref: '#/components/schemas/Timestamp'
         expires_at:
-          description: Unapplied plans are discarded after 24 hours.
+          description: Unapplied stow plans are discarded after 24 hours.
           $ref: '#/components/schemas/Timestamp'
-        kit_id:
+        loadout_id:
           type: [string, 'null']
         changes:
           type: array
           items:
             $ref: '#/components/schemas/PlannedChange'
-        volumes:
+        docks:
           type: array
           items:
-            $ref: '#/components/schemas/VolumePlan'
+            $ref: '#/components/schemas/DockPlan'
         categories:
-          description: Totals per category across all volumes after the plan.
+          description: Totals per category across all docks after the stow plan.
           type: array
           items:
             $ref: '#/components/schemas/CategoryBytes'
@@ -3639,7 +3639,7 @@ components:
           required: [download_bytes, stored_after_bytes, stored_delta_bytes, estimated_seconds, bandwidth_bps, bandwidth_source, has_estimates]
           properties:
             download_bytes:
-              description: Total to download for this plan (new and changed entries only).
+              description: Total to download for this stow plan (new and changed entries only).
               $ref: '#/components/schemas/Bytes'
             stored_after_bytes:
               $ref: '#/components/schemas/Bytes'
@@ -3660,15 +3660,15 @@ components:
         models:
           type: array
           items:
-            $ref: '#/components/schemas/PlanModel'
+            $ref: '#/components/schemas/StowPlanModel'
         blockers:
           type: array
           items:
-            $ref: '#/components/schemas/PlanIssue'
+            $ref: '#/components/schemas/StowPlanIssue'
         warnings:
           type: array
           items:
-            $ref: '#/components/schemas/PlanIssue'
+            $ref: '#/components/schemas/StowPlanIssue'
         suggestions:
           type: array
           items:
@@ -3692,11 +3692,11 @@ components:
                 are still under review". Empty when `required` is false. Show it as given; don't build it in the client.
               type: string
         job_ids:
-          description: Jobs queued when the plan was applied.
+          description: Jobs queued when the stow plan was applied.
           type: array
           items:
             $ref: '#/components/schemas/JobId'
-    ApplyPlanRequest:
+    ApplyStowPlanRequest:
       type: object
       properties:
         override:
@@ -3708,19 +3708,19 @@ components:
     # ---------- Jobs ----------
     JobKind:
       description: |
-        `stock`: first download. `restock`: check and update. `verify`: re-check the active version. `move`: copy to
-        another volume (its `download` phase copies). `remove`: delete the entry.
+        `stores`: first download. `resupply`: check and update. `verify`: re-check the active version. `move`: copy to
+        another dock (its `download` phase copies). `remove`: delete the entry.
       type: string
-      enum: [stock, restock, verify, move, remove]
+      enum: [stow, resupply, verify, move, remove]
     JobTrigger:
       type: string
-      enum: [plan, schedule, catch_up, manual, adopt]
+      enum: [stow_plan, schedule, catch_up, manual, adopt]
     JobState:
       type: string
       enum: [queued, running, succeeded, failed, cancelled, skipped]
     JobPhase:
       type: string
-      enum: [check, preflight, download, verify, build, activate, health, cleanup]
+      enum: [check, stow_plan, download, verify, build, activate, health, cleanup]
     JobProgress:
       type: object
       required: [fraction, bytes_done, bytes_total, rate_bps, eta_seconds]
@@ -3747,8 +3747,8 @@ components:
       type: object
       required:
         - id
-        - stock_id
-        - item_id
+        - store_id
+        - supply_id
         - title
         - kind
         - trigger
@@ -3766,10 +3766,10 @@ components:
       properties:
         id:
           $ref: '#/components/schemas/JobId'
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         kind:
@@ -3809,9 +3809,9 @@ components:
           type: [string, 'null']
         to_version:
           type: [string, 'null']
-        plan_id:
+        stow_plan_id:
           oneOf:
-            - $ref: '#/components/schemas/PlanId'
+            - $ref: '#/components/schemas/StowPlanId'
             - type: 'null'
         created_at:
           $ref: '#/components/schemas/Timestamp'
@@ -3878,7 +3878,7 @@ components:
         state:
           $ref: '#/components/schemas/ServiceState'
         state_reason:
-          description: For example "No books stocked" (stopped) or "Runtime not stocked" (unavailable).
+          description: For example "No books stowed" (stopped) or "Runtime not stowed" (unavailable).
           type: [string, 'null']
         port:
           description: Loopback port (the gateway's listening port for `gateway`).
@@ -3905,7 +3905,7 @@ components:
           description: Resident memory.
           type: [integer, 'null']
         serving:
-          description: Stock entries this service is serving.
+          description: Store entries this service is serving.
           type: integer
     LanState:
       type: object
@@ -4041,14 +4041,14 @@ components:
         bonjour_name:
           description: |
             The preferred Bonjour name, without `.local`. If it is taken on the network, harbord tries `harbor-2`
-            through `harbor-9` (with this name in place of `restock`) and reports the one it got in `LanState`.
+            through `harbor-9` (with this name in place of `resupply`) and reports the one it got in `LanState`.
           type: string
           pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
-          default: restock
+          default: resupply
         fixed_address_confirmed:
           description: |
             The user has confirmed that the router reserves this Mac's address (a DHCP reservation). harbord keeps
-            it with the address it was confirmed for; see `fixed_address_ipv4`. The readiness check
+            it with the address it was confirmed for; see `fixed_address_ipv4`. The seaworthiness check
             `server.fixed_address` passes when the Mac's address is configured manually, or when this is true and the
             address hasn't changed since.
           type: boolean
@@ -4128,8 +4128,8 @@ components:
             `home` mode. `null` when it won't, including on networks not marked as home.
           $ref: '#/components/schemas/NullableTimestamp'
 
-    # ---------- Readiness and alerts ----------
-    ReadinessLevel:
+    # ---------- Seaworthiness and alerts ----------
+    SeaworthyLevel:
       description: |
         `quick` runs the `server` checks (FileVault, power, sleep, drive mounting, UPS, background item, firewall,
         fixed address, drives), the `services` checks and the `content` checks. `full` adds the portal, maps,
@@ -4137,7 +4137,7 @@ components:
         disconnected and LAN sharing is on.
       type: string
       enum: [quick, full, offline_drill]
-    ReadinessCheck:
+    SeaworthyCheck:
       type: object
       required: [id, group, title, result]
       properties:
@@ -4166,14 +4166,14 @@ components:
           enum: [autorestart, no_sleep, automount, ups_halt, firewall_allow, background_item, confirm_fixed_address, null]
         subject:
           $ref: '#/components/schemas/Subject'
-    ReadinessRun:
+    SeaworthyRun:
       type: object
       required: [id, level, state, started_at, finished_at, checks, summary]
       properties:
         id:
-          $ref: '#/components/schemas/ReadinessRunId'
+          $ref: '#/components/schemas/SeaworthyRunId'
         level:
-          $ref: '#/components/schemas/ReadinessLevel'
+          $ref: '#/components/schemas/SeaworthyLevel'
         state:
           type: string
           enum: [running, waiting_for_user, passed, warned, failed, cancelled]
@@ -4191,7 +4191,7 @@ components:
         checks:
           type: array
           items:
-            $ref: '#/components/schemas/ReadinessCheck'
+            $ref: '#/components/schemas/SeaworthyCheck'
         summary:
           type: object
           required: [pass, warn, fail, skipped]
@@ -4204,42 +4204,42 @@ components:
               type: integer
             skipped:
               type: integer
-    ReadinessOverview:
+    SeaworthyOverview:
       type: object
       required: [quick, full, offline_drill, running]
       properties:
         quick:
           oneOf:
-            - $ref: '#/components/schemas/ReadinessRun'
+            - $ref: '#/components/schemas/SeaworthyRun'
             - type: 'null'
         full:
           oneOf:
-            - $ref: '#/components/schemas/ReadinessRun'
+            - $ref: '#/components/schemas/SeaworthyRun'
             - type: 'null'
         offline_drill:
           oneOf:
-            - $ref: '#/components/schemas/ReadinessRun'
+            - $ref: '#/components/schemas/SeaworthyRun'
             - type: 'null'
         running:
           oneOf:
-            - $ref: '#/components/schemas/ReadinessRun'
+            - $ref: '#/components/schemas/SeaworthyRun'
             - type: 'null'
     Subject:
       description: What an alert or check is about.
       type: object
       properties:
-        stock_id:
-          $ref: '#/components/schemas/StockId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
         job_id:
           $ref: '#/components/schemas/JobId'
-        plan_id:
-          $ref: '#/components/schemas/PlanId'
+        stow_plan_id:
+          $ref: '#/components/schemas/StowPlanId'
         service_id:
           $ref: '#/components/schemas/ServiceId'
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
     Alert:
       type: object
       required: [id, code, severity, title, message, state, created_at, last_seen_at, count, subject]
@@ -4249,18 +4249,18 @@ components:
         code:
           type: string
           enum:
-            - restock_failed
-            - restock_skipped_space
+            - resupply_failed
+            - resupply_skipped_space
             - service_failed
-            - volume_offline
-            - volume_low_space
+            - dock_offline
+            - dock_low_space
             - internet_lost
             - internet_restored
             - sharing_auto_enabled
-            - catalog_sync_failed
+            - manifest_sync_failed
             - item_retired
             - credentials_needed
-            - readiness_failed
+            - seaworthy_failed
             - media_upgrade_waiting
             - media_not_backed_up
             - media_setup_failed
@@ -4272,7 +4272,7 @@ components:
         message:
           type: string
         state:
-          description: '`resolved` when the condition clears on its own (a drive comes back, a later restock succeeds).'
+          description: '`resolved` when the condition clears on its own (a drive comes back, a later resupply succeeds).'
           type: string
           enum: [open, acknowledged, resolved]
         created_at:
@@ -4293,12 +4293,12 @@ components:
     # ---------- AI and documents ----------
     AiModel:
       type: object
-      required: [stock_id, item_id, variant, ollama_name, family, capabilities, roles, ram_bytes, fit, loaded]
+      required: [store_id, supply_id, variant, ollama_name, family, capabilities, roles, ram_bytes, fit, loaded]
       properties:
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         variant:
           type: string
         ollama_name:
@@ -4352,16 +4352,16 @@ components:
         chat_model:
           description: The model Ask uses (the setting, or the automatic choice).
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         embedding_model:
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         vision_model:
           description: Accepted and stored for a later phase. Nothing uses it yet.
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         ask:
           type: object
@@ -4392,18 +4392,18 @@ components:
         - session_retention_days
       properties:
         chat_model:
-          description: '`null` picks the largest stocked model with the `tools` capability that fits.'
+          description: '`null` picks the largest stowed model with the `tools` capability that fits.'
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         embedding_model:
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         vision_model:
           description: Accepted and stored for a later phase. Nothing uses it yet.
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         keep_alive:
           $ref: '#/components/schemas/Duration'
@@ -4438,7 +4438,7 @@ components:
           maximum: 365
           default: 30
         context_length:
-          description: Overrides the model's default context length. `null` uses the catalog's value.
+          description: Overrides the model's default context length. `null` uses the manifest's value.
           type: [integer, 'null']
           minimum: 2048
         extra_instructions:
@@ -4450,16 +4450,16 @@ components:
       properties:
         chat_model:
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         embedding_model:
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         vision_model:
           description: Accepted and stored for a later phase. Nothing uses it yet.
           oneOf:
-            - $ref: '#/components/schemas/StockId'
+            - $ref: '#/components/schemas/StoreId'
             - type: 'null'
         keep_alive:
           $ref: '#/components/schemas/Duration'
@@ -4503,10 +4503,10 @@ components:
           type: array
           items:
             type: object
-            required: [item_id, variant, title, role, ram_bytes, approx_bytes, fit, recommended]
+            required: [supply_id, variant, title, role, ram_bytes, approx_bytes, fit, recommended]
             properties:
-              item_id:
-                $ref: '#/components/schemas/ItemId'
+              supply_id:
+                $ref: '#/components/schemas/SupplyId'
               variant:
                 type: string
               title:
@@ -4523,7 +4523,7 @@ components:
               recommended:
                 description: The largest model that fits, for each role.
                 type: boolean
-              stocked:
+              stowed:
                 type: boolean
               reason:
                 type: [string, 'null']
@@ -4560,14 +4560,14 @@ components:
     # ---------- Events ----------
     MediaStatus:
       type: object
-      required: [state, state_reason, stock_id, version, path, server_urls, drive, folders, setup, upgrade, backup,
+      required: [state, state_reason, store_id, version, path, server_urls, drive, folders, setup, upgrade, backup,
         time_machine, libraries]
       properties:
         state:
           $ref: '#/components/schemas/ServiceState'
         state_reason:
           type: [string, 'null']
-        stock_id:
+        store_id:
           type: [string, 'null']
         version:
           description: The Jellyfin version running, or the backed-up one while rolled back.
@@ -4610,10 +4610,10 @@ components:
             $ref: '#/components/schemas/MediaLibraryCount'
     MediaDrive:
       type: object
-      required: [volume_id, name, kind, online, capacity_bytes, free_bytes, media_bytes, media_files]
+      required: [dock_id, name, kind, online, capacity_bytes, free_bytes, media_bytes, media_files]
       properties:
-        volume_id:
-          $ref: '#/components/schemas/VolumeId'
+        dock_id:
+          $ref: '#/components/schemas/DockId'
         name:
           type: string
         kind:
@@ -4701,7 +4701,7 @@ components:
           type: boolean
     TimeMachine:
       description: |
-        Whether Time Machine backs up the media and Jellyfin's data; null in MediaStatus while Jellyfin isn't stocked.
+        Whether Time Machine backs up the media and Jellyfin's data; null in MediaStatus while Jellyfin isn't stowed.
         Snug Harbor only reads Time Machine's settings.
       type: object
       required: [state, latest_backup, excluded, message, checked_at]
@@ -4769,7 +4769,7 @@ components:
                 - type: 'null'
     PhotosStatus:
       type: object
-      required: [state, state_reason, runtime, runtime_version, runtime_package, runtime_installed, stock_id, version, server_urls, library, library_bytes,
+      required: [state, state_reason, runtime, runtime_version, runtime_package, runtime_installed, store_id, version, server_urls, library, library_bytes,
         drive, setup, upgrade, backup, models, map_style, time_machine, containers, memory_bytes]
       properties:
         state:
@@ -4780,22 +4780,22 @@ components:
         runtime:
           description: |
             The containers agent's state; `not_installed` while Apple's container runtime is missing (install it from
-            the app); empty while Immich isn't stocked. `waiting_for_login`: macOS doesn't start the runtime before a
+            the app); empty while Immich isn't stowed. `waiting_for_login`: macOS doesn't start the runtime before a
             login on this Mac (FileVault); turn on automatic login or log in.
           type: string
           enum: ['', not_installed, stopped, starting, running, unhealthy, stopping, waiting_for_login, failed]
         runtime_version:
-          description: The stocked container runtime package's version.
+          description: The stowed container runtime package's version.
           type: [string, 'null']
         runtime_package:
           description: >-
-            The stocked container runtime installer package, which the app asks harbor-helper to install while the
+            The stowed container runtime installer package, which the app asks harbor-helper to install while the
             runtime is missing or runtime_installed differs.
           type: [string, 'null']
         runtime_installed:
           description: The version of Apple's container runtime installed on this Mac, or null when there's none.
           type: [string, 'null']
-        stock_id:
+        store_id:
           type: [string, 'null']
         version:
           description: The Immich version running, or the backed-up one while rolled back.
@@ -4818,13 +4818,13 @@ components:
           type: [integer, 'null']
           format: int64
         drive:
-          description: The volume the `immich` stock entry is on.
+          description: The dock the `immich` store entry is on.
           oneOf:
             - type: object
-              required: [volume_id, name, online, capacity_bytes, free_bytes]
+              required: [dock_id, name, online, capacity_bytes, free_bytes]
               properties:
-                volume_id:
-                  $ref: '#/components/schemas/VolumeId'
+                dock_id:
+                  $ref: '#/components/schemas/DockId'
                 name:
                   type: string
                 online:
@@ -4866,10 +4866,10 @@ components:
                   type: boolean
             - type: 'null'
         models:
-          description: Whether Immich's machine-learning models are stocked, so search and faces work offline.
+          description: Whether Immich's machine-learning models are stowed, so search and faces work offline.
           type: boolean
         map_style:
-          description: The map style Snug Harbor pointed Immich at, while a map is stocked.
+          description: The map style Snug Harbor pointed Immich at, while a map is stowed.
           type: [string, 'null']
         time_machine:
           oneOf:
@@ -4887,7 +4887,7 @@ components:
               state:
                 type: string
         memory_bytes:
-          description: The memory harbord keeps free for Immich's containers; 0 while it isn't stocked.
+          description: The memory harbord keeps free for Immich's containers; 0 while it isn't stowed.
           $ref: '#/components/schemas/Bytes'
     MediaAccount:
       type: object
@@ -4911,54 +4911,54 @@ components:
       enum:
         - job.progress
         - job.state
-        - stock.updated
-        - stock.removed
-        - plan.updated
-        - plan.stale
+        - stores.updated
+        - stores.removed
+        - stow_plan.updated
+        - stow_plan.stale
         - queue.state
         - service.state
         - lan.state
         - connectivity
         - alert
-        - catalog.updated
-        - volume.changed
-        - readiness.updated
+        - manifest.updated
+        - dock.changed
+        - seaworthy.updated
         - resync
     Event:
       description: The JSON in each SSE `data:` line. `type` matches the SSE `event:` field.
       oneOf:
         - $ref: '#/components/schemas/JobProgressEvent'
         - $ref: '#/components/schemas/JobStateEvent'
-        - $ref: '#/components/schemas/StockUpdatedEvent'
-        - $ref: '#/components/schemas/StockRemovedEvent'
-        - $ref: '#/components/schemas/PlanUpdatedEvent'
-        - $ref: '#/components/schemas/PlanStaleEvent'
+        - $ref: '#/components/schemas/StoreUpdatedEvent'
+        - $ref: '#/components/schemas/StoreRemovedEvent'
+        - $ref: '#/components/schemas/StowPlanUpdatedEvent'
+        - $ref: '#/components/schemas/StowPlanStaleEvent'
         - $ref: '#/components/schemas/QueueStateEvent'
         - $ref: '#/components/schemas/ServiceStateEvent'
         - $ref: '#/components/schemas/LanStateEvent'
         - $ref: '#/components/schemas/ConnectivityEvent'
         - $ref: '#/components/schemas/AlertEvent'
-        - $ref: '#/components/schemas/CatalogUpdatedEvent'
-        - $ref: '#/components/schemas/VolumeChangedEvent'
-        - $ref: '#/components/schemas/ReadinessUpdatedEvent'
+        - $ref: '#/components/schemas/ManifestUpdatedEvent'
+        - $ref: '#/components/schemas/DockChangedEvent'
+        - $ref: '#/components/schemas/SeaworthyUpdatedEvent'
         - $ref: '#/components/schemas/ResyncEvent'
       discriminator:
         propertyName: type
         mapping:
           job.progress: '#/components/schemas/JobProgressEvent'
           job.state: '#/components/schemas/JobStateEvent'
-          stock.updated: '#/components/schemas/StockUpdatedEvent'
-          stock.removed: '#/components/schemas/StockRemovedEvent'
-          plan.updated: '#/components/schemas/PlanUpdatedEvent'
-          plan.stale: '#/components/schemas/PlanStaleEvent'
+          stores.updated: '#/components/schemas/StoreUpdatedEvent'
+          stores.removed: '#/components/schemas/StoreRemovedEvent'
+          stow_plan.updated: '#/components/schemas/StowPlanUpdatedEvent'
+          stow_plan.stale: '#/components/schemas/StowPlanStaleEvent'
           queue.state: '#/components/schemas/QueueStateEvent'
           service.state: '#/components/schemas/ServiceStateEvent'
           lan.state: '#/components/schemas/LanStateEvent'
           connectivity: '#/components/schemas/ConnectivityEvent'
           alert: '#/components/schemas/AlertEvent'
-          catalog.updated: '#/components/schemas/CatalogUpdatedEvent'
-          volume.changed: '#/components/schemas/VolumeChangedEvent'
-          readiness.updated: '#/components/schemas/ReadinessUpdatedEvent'
+          manifest.updated: '#/components/schemas/ManifestUpdatedEvent'
+          dock.changed: '#/components/schemas/DockChangedEvent'
+          seaworthy.updated: '#/components/schemas/SeaworthyUpdatedEvent'
           resync: '#/components/schemas/ResyncEvent'
     EventBase:
       type: object
@@ -4980,12 +4980,12 @@ components:
               const: job.progress
             data:
               type: object
-              required: [job_id, stock_id, phase, progress]
+              required: [job_id, store_id, phase, progress]
               properties:
                 job_id:
                   $ref: '#/components/schemas/JobId'
-                stock_id:
-                  $ref: '#/components/schemas/StockId'
+                store_id:
+                  $ref: '#/components/schemas/StoreId'
                 phase:
                   $ref: '#/components/schemas/JobPhase'
                 progress:
@@ -5001,7 +5001,7 @@ components:
               const: job.state
             data:
               $ref: '#/components/schemas/Job'
-    StockUpdatedEvent:
+    StoreUpdatedEvent:
       allOf:
         - $ref: '#/components/schemas/EventBase'
         - type: object
@@ -5009,10 +5009,10 @@ components:
           properties:
             type:
               type: string
-              const: stock.updated
+              const: stores.updated
             data:
-              $ref: '#/components/schemas/StockEntry'
-    StockRemovedEvent:
+              $ref: '#/components/schemas/StoreEntry'
+    StoreRemovedEvent:
       allOf:
         - $ref: '#/components/schemas/EventBase'
         - type: object
@@ -5020,42 +5020,42 @@ components:
           properties:
             type:
               type: string
-              const: stock.removed
-            data:
-              type: object
-              required: [stock_id]
-              properties:
-                stock_id:
-                  $ref: '#/components/schemas/StockId'
-    PlanUpdatedEvent:
-      allOf:
-        - $ref: '#/components/schemas/EventBase'
-        - type: object
-          required: [type, data]
-          properties:
-            type:
-              type: string
-              const: plan.updated
-            data:
-              $ref: '#/components/schemas/Plan'
-    PlanStaleEvent:
-      allOf:
-        - $ref: '#/components/schemas/EventBase'
-        - type: object
-          required: [type, data]
-          properties:
-            type:
-              type: string
-              const: plan.stale
+              const: stores.removed
             data:
               type: object
-              required: [plan_id, reason]
+              required: [store_id]
               properties:
-                plan_id:
-                  $ref: '#/components/schemas/PlanId'
+                store_id:
+                  $ref: '#/components/schemas/StoreId'
+    StowPlanUpdatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              type: string
+              const: stow_plan.updated
+            data:
+              $ref: '#/components/schemas/StowPlan'
+    StowPlanStaleEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, data]
+          properties:
+            type:
+              type: string
+              const: stow_plan.stale
+            data:
+              type: object
+              required: [stow_plan_id, reason]
+              properties:
+                stow_plan_id:
+                  $ref: '#/components/schemas/StowPlanId'
                 reason:
                   type: string
-                  enum: [stock_changed, free_space_changed, catalog_changed, volume_changed]
+                  enum: [store_changed, free_space_changed, manifest_changed, dock_changed]
     QueueStateEvent:
       allOf:
         - $ref: '#/components/schemas/EventBase'
@@ -5112,7 +5112,7 @@ components:
               const: alert
             data:
               $ref: '#/components/schemas/Alert'
-    CatalogUpdatedEvent:
+    ManifestUpdatedEvent:
       allOf:
         - $ref: '#/components/schemas/EventBase'
         - type: object
@@ -5120,11 +5120,11 @@ components:
           properties:
             type:
               type: string
-              const: catalog.updated
+              const: manifest.updated
             data:
-              $ref: '#/components/schemas/CatalogInfo'
-    VolumeChangedEvent:
-      description: A volume was mounted, unmounted, adopted, released or changed.
+              $ref: '#/components/schemas/ManifestInfo'
+    DockChangedEvent:
+      description: A dock was mounted, unmounted, adopted, released or changed.
       allOf:
         - $ref: '#/components/schemas/EventBase'
         - type: object
@@ -5132,10 +5132,10 @@ components:
           properties:
             type:
               type: string
-              const: volume.changed
+              const: dock.changed
             data:
-              $ref: '#/components/schemas/Volume'
-    ReadinessUpdatedEvent:
+              $ref: '#/components/schemas/Dock'
+    SeaworthyUpdatedEvent:
       allOf:
         - $ref: '#/components/schemas/EventBase'
         - type: object
@@ -5143,9 +5143,9 @@ components:
           properties:
             type:
               type: string
-              const: readiness.updated
+              const: seaworthy.updated
             data:
-              $ref: '#/components/schemas/ReadinessRun'
+              $ref: '#/components/schemas/SeaworthyRun'
     ResyncEvent:
       description: Events were missed. Reload state with the regular endpoints.
       allOf:

@@ -149,7 +149,7 @@ type virtualFolder struct {
 	Name           string   `json:"Name"`
 	CollectionType string   `json:"CollectionType"`
 	Locations      []string `json:"Locations"`
-	ItemID         string   `json:"ItemId"`
+	SupplyID       string   `json:"SupplyId"`
 }
 
 func (s *Service) virtualFolders(ctx context.Context, key string) ([]virtualFolder, error) {

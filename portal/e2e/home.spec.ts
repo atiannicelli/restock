@@ -4,13 +4,13 @@ test.beforeEach(async ({ page }) => {
   await resetMock(page);
 });
 
-test('home shows what is stocked and that it is ready to go offline', async ({ page }) => {
+test('home shows what is stowed and that it is ready to go offline', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'The internet is down' })).toBeVisible();
   await expect(page.getByText(/Offline-ready/)).toBeVisible();
-  const stocked = page.getByRole('region', { name: "What's stocked" });
+  const stowed = page.getByRole('region', { name: "What's stowed" });
   for (const name of ['Library', 'Maps', 'Ask', 'Files', 'Sources']) {
-    await expect(stocked.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
+    await expect(stowed.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
   }
   await expectAccessible(page);
 });
@@ -28,7 +28,7 @@ test('search everything finds library pages and places', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('sources lists the licence of every stocked item', async ({ page }) => {
+test('sources lists the licence of every stowed item', async ({ page }) => {
   await page.goto('/#/sources');
   await expect(page.getByRole('heading', { level: 1, name: 'Sources' })).toBeVisible();
   await expect(page.getByText('Overture Maps Foundation').first()).toBeVisible();

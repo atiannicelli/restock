@@ -11,7 +11,7 @@ export type paths = {
         /**
          * Server status for the Home page
          * @description Whether the internet is up, whether sharing is on, the addresses to show and encode as a QR code, and a
-         *     summary of what is stocked and how fresh it is. The portal draws the QR code itself.
+         *     summary of what is stowed and how fresh it is. The portal draws the QR code itself.
          */
         get: operations["getStatus"];
         put?: never;
@@ -47,8 +47,8 @@ export type paths = {
             cookie?: never;
         };
         /**
-         * List stocked books
-         * @description Every ZIM file that is stocked and served, from every volume that is online.
+         * List stowed books
+         * @description Every ZIM file that is stowed and served, from every dock that is online.
          */
         get: operations["listBooks"];
         put?: never;
@@ -90,7 +90,7 @@ export type paths = {
          * @description Proxies kiwix-serve's `/search` and returns JSON. kiwix-serve can search several books at once only when they
          *     share a language, so a search covers one language. With `books` it searches those books, which must share a
          *     language. Without `books` it searches every book with a full-text index in `lang`. When `lang` is omitted it
-         *     uses the first language in `Accept-Language` that has stocked books, then English, then the language with
+         *     uses the first language in `Accept-Language` that has stowed books, then English, then the language with
          *     the most books.
          */
         get: operations["searchLibrary"];
@@ -155,7 +155,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Stocked maps, styles and the initial view */
+        /** Stowed maps, styles and the initial view */
         get: operations["getMaps"];
         put?: never;
         post?: never;
@@ -176,12 +176,12 @@ export type paths = {
         };
         /**
          * Get a generated MapLibre style
-         * @description A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stocked map: the world overview at low
+         * @description A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stowed map: the world overview at low
          *     zooms and each region at higher zooms, one source per theme file. Sources use `pmtiles://` URLs to
-         *     `/maps/data/...`. When the map fonts and icons (`runtime-map-assets`) are stocked, `glyphs` and `sprite`
+         *     `/maps/data/...`. When the map fonts and icons (`runtime-map-assets`) are stowed, `glyphs` and `sprite`
          *     point at `/maps/assets/...`; otherwise the style omits them and the portal fills in (see
          *     `MapStyleDocument`). URLs are absolute, built from the request's `Host`. The style references nothing
-         *     outside the Mac. It changes whenever a map is stocked, restocked or removed; use the `ETag`.
+         *     outside the Mac. It changes whenever a map is stowed, resupplied or removed; use the `ETag`.
          */
         get: operations["getMapStyle"];
         put?: never;
@@ -202,7 +202,7 @@ export type paths = {
         /**
          * Search places by name, category or emergency group
          * @description Needs at least one of `q`, `category` and `group`. Text matches are ranked by FTS5 relevance and, with `lat`
-         *     and `lon`, by distance too. When several regions are stocked, every index that overlaps the search area is
+         *     and `lon`, by distance too. When several regions are stowed, every index that overlaps the search area is
          *     queried and the results are merged by GERS id.
          */
         get: operations["searchPlaces"];
@@ -224,7 +224,7 @@ export type paths = {
         /**
          * Find the nearest places in an emergency group
          * @description Uses the R*Tree with an expanding box and exact great-circle distance. Results are sorted by distance and carry
-         *     `distance_m` and `bearing_deg`. A point outside every stocked region returns no results with
+         *     `distance_m` and `bearing_deg`. A point outside every stowed region returns no results with
          *     `in_coverage: false`.
          */
         get: operations["nearestPlaces"];
@@ -304,7 +304,7 @@ export type paths = {
         };
         /**
          * What is at this point
-         * @description The nearest address within `radius_m` (when addresses are stocked) and the divisions that contain the point,
+         * @description The nearest address within `radius_m` (when addresses are stowed) and the divisions that contain the point,
          *     smallest first (for example locality, county, region, country), from point-in-polygon on the simplified areas.
          */
         get: operations["reverseGeocode"];
@@ -498,7 +498,7 @@ export type paths = {
         put?: never;
         /**
          * Attach a document to a session
-         * @description Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
+         * @description Only when the admin allows LAN uploads and an embedding model is stowed (`GET /ask` reports both). The text
          *     is extracted and embedded in the background; the document is `processing` until then, and
          *     `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
          *     and 5 files per session by default. harbord reads PDF, HTML, Markdown and plain text itself and converts
@@ -618,9 +618,9 @@ export type paths = {
             cookie?: never;
         };
         /**
-         * List stocked files
+         * List stowed files
          * @description Files from items served by the `files` service (OpenStax textbooks in the MVP; datasets, firmware and
-         *     installers in Phase 2), grouped by the stock entry they came from.
+         *     installers in Phase 2), grouped by the store entry they came from.
          */
         get: operations["listFiles"];
         put?: never;
@@ -639,8 +639,8 @@ export type paths = {
             cookie?: never;
         };
         /**
-         * Publisher, licence, attribution and version of every stocked item
-         * @description Every stock entry that is serving or whose volume is offline, including runtimes such as kiwix-serve and
+         * Publisher, licence, attribution and version of every stowed item
+         * @description Every store entry that is serving or whose dock is offline, including runtimes such as kiwix-serve and
          *     Ollama, so the Sources page can credit everything Snug Harbor serves.
          */
         get: operations["listSources"];
@@ -757,14 +757,14 @@ export type components = {
         /** Format: int64 */
         Bytes: number;
         NextOffset: number | null;
-        ItemId: string;
-        StockId: string;
+        SupplyId: string;
+        StoreId: string;
         SessionId: string;
         MessageId: string;
         DocumentId: string;
         /**
          * @description The kiwix-serve name of the book without its date, for example `wikipedia_en_medicine_maxi`. It stays the same
-         *     when the book is restocked.
+         *     when the book is resupplied.
          * @example wikipedia_en_medicine_maxi
          */
         BookId: string;
@@ -790,14 +790,14 @@ export type components = {
         /** @enum {string} */
         SectionId: "library" | "maps" | "ask" | "files" | "learn" | "media" | "photos" | "apps" | "tools" | "sources";
         /**
-         * @description `not_stocked`: nothing is stocked for it. `coming_later`: a later phase. `service_down`: its service isn't
-         *     running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
-         *     index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
-         *     `no_tools_model`: no stocked chat model supports tools. `waiting_for_login`: Photos starts when the admin
+         * @description `not_stowed`: nothing is stowed for it. `coming_later`: a later phase. `service_down`: its service isn't
+         *     running. `dock_offline`: its drive isn't mounted. `no_search_index`: maps are stowed but not the search
+         *     index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stowed.
+         *     `no_tools_model`: no stowed chat model supports tools. `waiting_for_login`: Photos starts when the admin
          *     logs in to the Mac.
          * @enum {string|null}
          */
-        UnavailableReason: "not_stocked" | "coming_later" | "service_down" | "volume_offline" | "no_search_index" | "no_address_index" | "no_model" | "no_tools_model" | "waiting_for_login" | null;
+        UnavailableReason: "not_stowed" | "coming_later" | "service_down" | "dock_offline" | "no_search_index" | "no_address_index" | "no_model" | "no_tools_model" | "waiting_for_login" | null;
         /**
          * @description `fresh`: checked on schedule. `due`: the next check time has passed. `overdue`: no successful check for more
          *     than twice the check interval. `unknown`: never checked, or the schedule is manual.
@@ -805,7 +805,7 @@ export type components = {
          */
         Freshness: "fresh" | "due" | "overdue" | "unknown";
         /**
-         * @description `ready`: serving. `updating`: serving while a restock runs. `offline`: its volume is not mounted.
+         * @description `ready`: serving. `updating`: serving while a resupply runs. `offline`: its dock is not mounted.
          * @enum {string}
          */
         ServingState: "ready" | "updating" | "offline";
@@ -880,16 +880,16 @@ export type components = {
                 enabled_by: "user" | "auto" | null;
                 enabled_at: components["schemas"]["NullableTimestamp"];
             };
-            /** @description The latest `full` or `offline_drill` readiness run. */
-            readiness: {
+            /** @description The latest `full` or `offline_drill` seaworthiness run. */
+            seaworthy: {
                 /** @enum {string|null} */
                 result: "passed" | "warned" | "failed" | null;
                 /** @enum {string|null} */
                 level: "full" | "offline_drill" | null;
                 finished_at: components["schemas"]["NullableTimestamp"];
             };
-            stock: {
-                /** @description Stock entries that are serving or offline. */
+            stores: {
+                /** @description Store entries that are serving or offline. */
                 entries: number;
                 ready: number;
                 updating: number;
@@ -899,10 +899,10 @@ export type components = {
                 overdue: number;
                 bytes: components["schemas"]["Bytes"];
             };
-            last_restock_at: components["schemas"]["NullableTimestamp"];
+            last_resupply_at: components["schemas"]["NullableTimestamp"];
             /** @description The next scheduled check. */
-            next_restock_at?: components["schemas"]["NullableTimestamp"];
-            catalog_version: string | null;
+            next_resupply_at?: components["schemas"]["NullableTimestamp"];
+            manifest_version: string | null;
         };
         Section: {
             id: components["schemas"]["SectionId"];
@@ -915,7 +915,7 @@ export type components = {
              * @example /#/library
              */
             path: string;
-            /** @description Stock entries shown in the section. */
+            /** @description Store entries shown in the section. */
             item_count: number;
             /** @enum {string} */
             phase: "mvp" | "2" | "3";
@@ -927,8 +927,8 @@ export type components = {
              * @description The ZIM file's UUID. Changes with each version.
              */
             uuid: string;
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             title: string;
             description: string;
             /** @description BCP 47 tag of the book's main language. */
@@ -976,7 +976,7 @@ export type components = {
             lang: string;
             /** @description The books that were searched. */
             books: components["schemas"]["BookId"][];
-            /** @description Other languages with stocked books, so the portal can offer to search them. */
+            /** @description Other languages with stowed books, so the portal can offer to search them. */
             other_languages?: string[];
             /** @description Estimated number of matches. */
             total: number;
@@ -1082,15 +1082,15 @@ export type components = {
             styles: components["schemas"]["MapStyle"][];
             /** @example light */
             default_style: string | null;
-            /** @description The world overview, when stocked. */
+            /** @description The world overview, when stowed. */
             overview: components["schemas"]["MapSource"] | null;
             regions: components["schemas"]["MapSource"][];
-            /** @description Where the map opens. The first region, or the whole world when only the overview is stocked. */
+            /** @description Where the map opens. The first region, or the whole world when only the overview is stowed. */
             view: {
                 center: components["schemas"]["Location"];
                 zoom: number;
             };
-            /** @description The box covering every region, or `null` when only the overview is stocked. */
+            /** @description The box covering every region, or `null` when only the overview is stowed. */
             bounds: components["schemas"]["BBox"] | null;
             /** @description Attribution lines to show on the map, as plain text. */
             attribution: string[];
@@ -1122,10 +1122,10 @@ export type components = {
             url: string;
             default: boolean;
         };
-        /** @description A stocked world overview or regional map. */
+        /** @description A stowed world overview or regional map. */
         MapSource: {
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             /** @enum {string} */
             kind: "overview" | "region";
             /**
@@ -1146,7 +1146,7 @@ export type components = {
                 bytes: components["schemas"]["Bytes"];
             }[];
             state: components["schemas"]["ServingState"];
-            last_restocked_at: components["schemas"]["NullableTimestamp"];
+            last_resupplied_at: components["schemas"]["NullableTimestamp"];
         };
         /**
          * @description A MapLibre style document. Only the top-level keys are described here.
@@ -1169,12 +1169,12 @@ export type components = {
                 [key: string]: unknown;
             }[];
             /**
-             * @description Present only when the map fonts are stocked. Absent means the portal's bundled Noto Sans.
+             * @description Present only when the map fonts are stowed. Absent means the portal's bundled Noto Sans.
              * @example http://harbor.local/maps/assets/fonts/{fontstack}/{range}.pbf
              */
             glyphs?: string;
             /**
-             * @description Present only when the map icons are stocked. The portal draws any `harbor-*` icon it lacks.
+             * @description Present only when the map icons are stowed. The portal draws any `harbor-*` icon it lacks.
              * @example http://harbor.local/maps/assets/sprites/v4/light
              */
             sprite?: string;
@@ -1247,7 +1247,7 @@ export type components = {
             group: components["schemas"]["EmergencyGroup"];
             origin: components["schemas"]["Location"];
             radius_m: number;
-            /** @description Whether the point is inside a stocked region's search index. */
+            /** @description Whether the point is inside a stowed region's search index. */
             in_coverage: boolean;
             results: components["schemas"]["PlaceSummary"][];
         };
@@ -1342,14 +1342,14 @@ export type components = {
             tools: {
                 name: components["schemas"]["ToolName"];
                 /**
-                 * @description False when the content behind the tool isn't stocked (no books, no search index, no documents or no
+                 * @description False when the content behind the tool isn't stowed (no books, no search index, no documents or no
                  *     embedding model).
                  */
                 available: boolean;
                 description: string;
             }[];
             uploads: {
-                /** @description True when admin `AiSettings.allow_uploads` is on and an embedding model is stocked. */
+                /** @description True when admin `AiSettings.allow_uploads` is on and an embedding model is stowed. */
                 allowed: boolean;
                 /** @enum {string|null} */
                 reason: "disabled" | "no_embedding_model" | null;
@@ -1635,10 +1635,10 @@ export type components = {
             url: string;
         };
         FileList: {
-            /** @description The stock entries the files come from, with totals (not affected by `q`). */
+            /** @description The store entries the files come from, with totals (not affected by `q`). */
             collections: {
-                stock_id: components["schemas"]["StockId"];
-                item_id: components["schemas"]["ItemId"];
+                store_id: components["schemas"]["StoreId"];
+                supply_id: components["schemas"]["SupplyId"];
                 /** @example OpenStax textbooks */
                 title: string;
                 category: components["schemas"]["catalogCategory"];
@@ -1653,8 +1653,8 @@ export type components = {
         FileEntry: {
             /** @description Opaque id, stable while the file exists. */
             id: string;
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             /** @example Anatomy and Physiology 2e */
             title: string;
             filename: string;
@@ -1670,8 +1670,8 @@ export type components = {
             updated_at?: components["schemas"]["NullableTimestamp"];
         };
         Source: {
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             title: string;
             summary?: string | null;
             category: components["schemas"]["catalogCategory"];
@@ -1682,21 +1682,21 @@ export type components = {
             homepage: string | null;
             variant: string;
             variant_title?: string | null;
-            /** @description The region name, for items stocked for a region. */
+            /** @description The region name, for items stowed for a region. */
             region?: string | null;
             version: string | null;
             bytes: components["schemas"]["Bytes"];
             state: components["schemas"]["ServingState"];
             freshness: components["schemas"]["Freshness"];
             last_checked_at?: components["schemas"]["NullableTimestamp"];
-            last_restocked_at: components["schemas"]["NullableTimestamp"];
+            last_resupplied_at: components["schemas"]["NullableTimestamp"];
             licence: components["schemas"]["catalogLicence"];
             attribution: string;
             source_code?: components["schemas"]["SourceCode"];
             /** @description Where to see the item in the portal, if anywhere. */
             url?: string | null;
         };
-        /** @description Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the upstream archive is at most 50 MB, Snug Harbor stocks it with the item and `archive_url` serves it from this server; larger archives are linked only. */
+        /** @description Source code for the exact stowed version of a GPL, LGPL or AGPL item. Present only for those items. When the upstream archive is at most 50 MB, Snug Harbor stows it with the item and `archive_url` serves it from this server; larger archives are linked only. */
         SourceCode: {
             /**
              * Format: uri
@@ -1705,18 +1705,18 @@ export type components = {
              */
             url: string;
             /**
-             * @description The stocked copy of the archive, or `null` when it isn't stocked.
+             * @description The stowed copy of the archive, or `null` when it isn't stowed.
              * @example /files/stk_01JDX0000000000000000000000/source/runtime-kiwix-tools-3.8.2-source.tar.xz
              */
             archive_url: string | null;
-            /** @description Size of the stocked copy, or `null` when it isn't stocked. */
+            /** @description Size of the stowed copy, or `null` when it isn't stowed. */
             archive_bytes: components["schemas"]["Bytes"] | null;
         };
         LearnChannel: {
             /** @description Kolibri channel id. */
             id: string;
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             title: string;
             description: string;
             language: string | null;
@@ -1738,8 +1738,8 @@ export type components = {
             url: string;
         };
         AppDownload: {
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             /** @example Organic Maps */
             title: string;
             /** @enum {string} */
@@ -1756,8 +1756,8 @@ export type components = {
             source_code?: components["schemas"]["SourceCode"];
         };
         WebTool: {
-            stock_id: components["schemas"]["StockId"];
-            item_id: components["schemas"]["ItemId"];
+            store_id: components["schemas"]["StoreId"];
+            supply_id: components["schemas"]["SupplyId"];
             /** @example CyberChef */
             title: string;
             description: string;
@@ -1862,7 +1862,7 @@ export type components = {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Nothing is stocked for this section or its service is down (`section_unavailable`) */
+        /** @description Nothing is stowed for this section or its service is down (`section_unavailable`) */
         SectionUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -1976,7 +1976,7 @@ export interface operations {
             query?: {
                 /** @description BCP 47 language tag. */
                 lang?: components["parameters"]["Lang"];
-                /** @description Only books from catalog items in this category. */
+                /** @description Only books from supplies in this category. */
                 category?: components["schemas"]["catalogCategory"];
                 /** @description Only books whose title or description contains this text. */
                 q?: string;
@@ -1995,7 +1995,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         books: components["schemas"]["Book"][];
-                        /** @description Languages of the stocked books with a count, for the language picker. */
+                        /** @description Languages of the stowed books with a count, for the language picker. */
                         languages: {
                             lang: string;
                             count: number;
@@ -2807,7 +2807,7 @@ export interface operations {
     listFiles: {
         parameters: {
             query?: {
-                stock_id?: components["schemas"]["StockId"];
+                store_id?: components["schemas"]["StoreId"];
                 category?: components["schemas"]["catalogCategory"];
                 /** @description Only files whose title or file name contains this text. */
                 q?: string;

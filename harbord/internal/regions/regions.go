@@ -1,4 +1,4 @@
-// Package regions builds regions.json, the countries and first-level regions the region picker and pre-flight use,
+// Package regions builds regions.json, the countries and first-level regions the region picker and stow plan use,
 // from Overture divisions GeoParquet with DuckDB.
 package regions
 
@@ -25,8 +25,8 @@ import (
 	"github.com/paulmach/orb"
 	"github.com/paulmach/orb/encoding/wkb"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/download"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/overture"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/search/builder"
 )
@@ -45,7 +45,7 @@ const DefaultTolerance = 0.01
 
 // Options configure a build.
 type Options struct {
-	// Release is the Overture release id, or "" or "latest" for the newest one in the STAC catalog.
+	// Release is the Overture release id, or "" or "latest" for the newest one in the STAC manifest.
 	Release  string
 	STACRoot string
 	// Files are the division_area GeoParquet paths or URLs. When empty they come from the release's STAC index.
@@ -66,7 +66,7 @@ type Options struct {
 var countryRe = regexp.MustCompile(`^[A-Z]{2}$`)
 
 // Build reads the countries, dependencies and regions of the division_area files and returns the region list.
-func Build(ctx context.Context, o Options) (*catalog.RegionsFile, error) {
+func Build(ctx context.Context, o Options) (*manifest.RegionsFile, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
@@ -141,7 +141,7 @@ func Build(ctx context.Context, o Options) (*catalog.RegionsFile, error) {
 		o.Log.Info("skipped divisions without a name, box or valid country code", "count", skipped)
 	}
 	now := o.Now().UTC().Truncate(time.Second)
-	return &catalog.RegionsFile{SchemaVersion: SchemaVersion, Version: now.Format(catalog.VersionLayout), BuiltAt: now,
+	return &manifest.RegionsFile{SchemaVersion: SchemaVersion, Version: now.Format(manifest.VersionLayout), BuiltAt: now,
 		Release: release, License: License, Attribution: Attribution, Regions: regions}, nil
 }
 
@@ -448,7 +448,7 @@ func (d *division) bbox() ([4]float64, bool) {
 
 // assemble turns the divisions into sorted region entries, linking each region to its country. It returns the
 // number of divisions it left out.
-func assemble(divs map[string]*division, withGeometry bool) ([]catalog.RegionEntry, int) {
+func assemble(divs map[string]*division, withGeometry bool) ([]manifest.RegionEntry, int) {
 	countries := map[string][]*division{}
 	for _, d := range divs {
 		if d.subtype != "region" {
@@ -467,7 +467,7 @@ func assemble(divs map[string]*division, withGeometry bool) ([]catalog.RegionEnt
 			return cs[i].id < cs[j].id
 		})
 	}
-	var out []catalog.RegionEntry
+	var out []manifest.RegionEntry
 	skipped := 0
 	for _, d := range divs {
 		name := d.name()
@@ -476,7 +476,7 @@ func assemble(divs map[string]*division, withGeometry bool) ([]catalog.RegionEnt
 			skipped++
 			continue
 		}
-		e := catalog.RegionEntry{ID: d.id, Name: name, Subtype: "country", Country: d.country, BBox: box,
+		e := manifest.RegionEntry{ID: d.id, Name: name, Subtype: "country", Country: d.country, BBox: box,
 			AdminLevel: d.adminLevel}
 		if d.primary != "" && d.primary != name {
 			e.LocalName = d.primary
@@ -629,7 +629,7 @@ func encodeGeometry(mp orb.MultiPolygon) json.RawMessage {
 }
 
 // Encode writes regions.json with one region per line, so the file diffs well between builds.
-func Encode(w io.Writer, f *catalog.RegionsFile) error {
+func Encode(w io.Writer, f *manifest.RegionsFile) error {
 	head := *f
 	head.Regions = nil
 	hb, err := json.Marshal(head)
@@ -661,11 +661,11 @@ func Encode(w io.Writer, f *catalog.RegionsFile) error {
 }
 
 // Validate checks the invariants the daemon and the region picker rely on.
-func Validate(f *catalog.RegionsFile) error {
+func Validate(f *manifest.RegionsFile) error {
 	if f.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("schema_version %d, want %d", f.SchemaVersion, SchemaVersion)
 	}
-	if _, err := time.Parse(catalog.VersionLayout, f.Version); err != nil {
+	if _, err := time.Parse(manifest.VersionLayout, f.Version); err != nil {
 		return fmt.Errorf("bad version %q", f.Version)
 	}
 	if f.License == "" || f.Attribution == "" {
