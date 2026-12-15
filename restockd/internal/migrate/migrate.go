@@ -61,11 +61,22 @@ type Options struct {
 	SkipLaunchd bool
 	// SkipChown skips ownership changes.
 	SkipChown bool
+	// OldInternalRoot and NewInternalRoot default to /Users/Shared/{Restock,SnugHarbor}; tests override them.
+	OldInternalRoot string
+	NewInternalRoot string
+	// VolumesDir is where external volumes are mounted (default /Volumes); tests override it.
+	VolumesDir string
 	// NewOwner is user:group for chown (default _harbor:_harbor).
 	NewOwner string
 }
 
 func (o *Options) defaults() {
+	if o.OldInternalRoot == "" {
+		o.OldInternalRoot = OldInternalRoot
+	}
+	if o.NewInternalRoot == "" {
+		o.NewInternalRoot = NewInternalRoot
+	}
 	if o.OldStateDir == "" {
 		o.OldStateDir = OldStateDir
 	}
@@ -96,10 +107,16 @@ type Report struct {
 	BackupDir  string    `json:"backup_dir,omitempty"`
 	Steps      []string  `json:"steps"`
 	Warnings   []string  `json:"warnings,omitempty"`
+	// VolumeRoots are the roots renamed in place, with the file and byte counts checked before and after.
+	VolumeRoots []VolumeRootResult `json:"volume_roots,omitempty"`
 }
 
-func (r *Report) stepf(format string, args ...any) { r.Steps = append(r.Steps, fmt.Sprintf(format, args...)) }
-func (r *Report) warnf(format string, args ...any) { r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...)) }
+func (r *Report) stepf(format string, args ...any) {
+	r.Steps = append(r.Steps, fmt.Sprintf(format, args...))
+}
+func (r *Report) warnf(format string, args ...any) {
+	r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...))
+}
 
 func Run(ctx context.Context, opts Options) (*Report, error) {
 	opts.defaults()
@@ -147,6 +164,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}
 	if opts.AdoptOldVolumes {
 		if err := migrateVolumeRoots(opts, r); err != nil {
+			return r, err
+		}
+		if err := rewriteJellyfin(ctx, opts, r); err != nil {
 			return r, err
 		}
 	}
@@ -313,7 +333,7 @@ func pathReplacements(opts Options) []replacement {
 	return []replacement{
 		{old: opts.OldStateDir, new: opts.NewStateDir},
 		{old: opts.OldLogDir, new: opts.NewLogDir},
-		{old: OldInternalRoot, new: NewInternalRoot},
+		{old: opts.OldInternalRoot, new: opts.NewInternalRoot},
 		{old: "/Restock/", new: "/SnugHarbor/"},
 		{old: "\"/Restock\"", new: "\"/SnugHarbor\""},
 		{old: "Restock/stockpile.json", new: "SnugHarbor/stockpile.json"},
@@ -437,79 +457,6 @@ func rewriteDocs(ctx context.Context, db *sql.DB, r *Report, repls []replacement
 	return nil
 }
 
-func migrateVolumeRoots(opts Options, r *Report) error {
-	roots := []string{"/"}
-	roots = append(roots, opts.VolumeRoots...)
-	// also try /Users/Shared parent
-	roots = append(roots, filepath.Dir(OldInternalRoot))
-	seen := map[string]bool{}
-	for _, mount := range roots {
-		if mount == "" || seen[mount] {
-			continue
-		}
-		seen[mount] = true
-		oldRoot := filepath.Join(mount, OldVolumeName)
-		newRoot := filepath.Join(mount, NewVolumeName)
-		// internal root special case
-		if mount == filepath.Dir(OldInternalRoot) {
-			oldRoot = OldInternalRoot
-			newRoot = NewInternalRoot
-		}
-		if err := migrateOneVolumeRoot(opts, r, oldRoot, newRoot); err != nil {
-			return err
-		}
-	}
-	// explicit internal
-	if err := migrateOneVolumeRoot(opts, r, OldInternalRoot, NewInternalRoot); err != nil {
-		return err
-	}
-	return nil
-}
-
-func migrateOneVolumeRoot(opts Options, r *Report, oldRoot, newRoot string) error {
-	fi, err := os.Stat(oldRoot)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		r.warnf("stat %s: %v", oldRoot, err)
-		return nil
-	}
-	if !fi.IsDir() {
-		r.warnf("old root not a dir: %s", oldRoot)
-		return nil
-	}
-	if _, err := os.Stat(newRoot); err == nil {
-		r.stepf("new volume root already exists, skip: %s", newRoot)
-		return nil
-	}
-	r.stepf("rename volume root %s -> %s", oldRoot, newRoot)
-	if opts.DryRun {
-		return nil
-	}
-	if err := os.Rename(oldRoot, newRoot); err != nil {
-		return fmt.Errorf("rename %s -> %s: %w", oldRoot, newRoot, err)
-	}
-	// Update manifest internal path references if present.
-	manifest := filepath.Join(newRoot, "stockpile.json")
-	b, err := os.ReadFile(manifest)
-	if err == nil {
-		s := string(b)
-		ns, changed := applyRepls(s, pathReplacements(opts))
-		if changed {
-			var js any
-			if json.Unmarshal([]byte(ns), &js) == nil {
-				if err := os.WriteFile(manifest, []byte(ns), 0o644); err != nil {
-					r.warnf("rewrite manifest %s: %v", manifest, err)
-				} else {
-					r.stepf("rewrote manifest %s", manifest)
-				}
-			}
-		}
-	}
-	return nil
-}
-
 func ensureHarborIdentity(ctx context.Context, r *Report, opts Options) {
 	if os.Geteuid() != 0 {
 		r.warnf("not root; skipping _harbor identity creation")
@@ -543,7 +490,11 @@ func chownNewPaths(opts Options, r *Report) {
 	}
 	uid := atoi(u.Uid)
 	gid := atoi(g.Gid)
-	for _, root := range []string{opts.NewStateDir, opts.NewLogDir, NewInternalRoot} {
+	roots := []string{opts.NewStateDir, opts.NewLogDir, opts.NewInternalRoot}
+	for _, vr := range r.VolumeRoots {
+		roots = append(roots, vr.New)
+	}
+	for _, root := range roots {
 		if _, err := os.Stat(root); err != nil {
 			continue
 		}
