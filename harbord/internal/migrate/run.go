@@ -75,7 +75,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	if !opts.SkipChown {
 		chownNewPaths(opts, r)
 	}
-	r.stepf("register the new services: open Snug Harbor.app once and approve its background items; this command only stops the old ones")
+	r.stepf("register the new services: open Snug Harbor.app once, approve its background items, and give it Full Disk Access (System Settings › Privacy & Security) so it can read your drives; this command only stops the old ones")
 	if err := writeMarker(opts, r, marker); err != nil {
 		return finish(err)
 	}
