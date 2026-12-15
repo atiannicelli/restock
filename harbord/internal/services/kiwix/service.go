@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/atiannicelli/snug-harbor/harbord/internal/alerts"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
@@ -39,6 +40,8 @@ type Options struct {
 	// Stow returns current store entries, so books show updating and offline states. Optional.
 	Stores func(ctx context.Context) ([]model.StoreEntry, error)
 	Log    *slog.Logger
+	// Alerts receives the alert for books kiwix-serve cannot open. Optional.
+	Alerts alerts.Raiser
 }
 
 // Service is the kiwix core.Service: the kiwix-tools runtime entry and every book entry.
@@ -50,6 +53,7 @@ type Service struct {
 	noRedir *http.Client
 	stores  func(ctx context.Context) ([]model.StoreEntry, error)
 	log     *slog.Logger
+	alerts  alerts.Raiser
 
 	mu      sync.Mutex
 	runtime *runtimeEntry
@@ -57,6 +61,8 @@ type Service struct {
 	books   []*book
 	byID    map[string]*book
 	cache   map[string]cachedInfo
+	// unopenable holds the store entries whose books kiwix-serve could not open at the last check.
+	unopenable map[string]bool
 
 	writeMu sync.Mutex
 }
@@ -94,6 +100,7 @@ func New(o Options) *Service {
 		noRedir: &http.Client{Transport: tr, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		stores:  o.Stores,
 		log:     o.Log.With("service", ServiceID),
+		alerts:  o.Alerts,
 		entries: map[string]*bookEntry{},
 		byID:    map[string]*book{},
 		cache:   map[string]cachedInfo{},
