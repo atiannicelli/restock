@@ -167,15 +167,19 @@ func countTree(root string) (files, bytes int64, err error) {
 // and lose watch history. Run with Jellyfin stopped, after the state copy and backup.
 func rewriteJellyfin(ctx context.Context, opts Options, r *Report) error {
 	dir := filepath.Join(opts.NewStateDir, "jellyfin")
+	if opts.DryRun && !exists(dir) {
+		dir = filepath.Join(opts.OldStateDir, "jellyfin")
+	}
 	if _, err := os.Stat(dir); err != nil {
 		return nil
 	}
-	// Only the volume paths: Jellyfin's own file names and settings keep their names.
+	// Only the volume paths: Jellyfin's own file names and settings keep their names. The pairs come from the plan,
+	// not from this run's renames, so a resumed run rewrites too.
 	var repls []replacement
-	for _, vr := range r.VolumeRoots {
-		repls = append(repls, replacement{old: vr.Old, new: vr.New})
+	for _, p := range volumeRootPairs(opts) {
+		repls = append(repls, replacement{old: p.old, new: p.new})
 	}
-	repls = append(repls, replacement{old: opts.OldStateDir, new: opts.NewStateDir}, replacement{old: opts.OldInternalRoot, new: opts.NewInternalRoot})
+	repls = append(repls, replacement{old: opts.OldStateDir, new: opts.NewStateDir})
 	if opts.DryRun {
 		r.stepf("rewrite Jellyfin library paths under %s", dir)
 		return nil

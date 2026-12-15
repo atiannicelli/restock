@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -64,6 +63,8 @@ type Options struct {
 	// OldInternalRoot and NewInternalRoot default to /Users/Shared/{Restock,SnugHarbor}; tests override them.
 	OldInternalRoot string
 	NewInternalRoot string
+	// Exec runs a system command (launchctl, dscl). Tests replace it.
+	Exec func(ctx context.Context, name string, args ...string) (string, error)
 	// VolumesDir is where external volumes are mounted (default /Volumes); tests override it.
 	VolumesDir string
 	// NewOwner is user:group for chown (default _harbor:_harbor).
@@ -71,6 +72,12 @@ type Options struct {
 }
 
 func (o *Options) defaults() {
+	if o.Exec == nil {
+		o.Exec = func(ctx context.Context, name string, args ...string) (string, error) {
+			out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+			return string(out), err
+		}
+	}
 	if o.OldInternalRoot == "" {
 		o.OldInternalRoot = OldInternalRoot
 	}
@@ -118,194 +125,14 @@ func (r *Report) warnf(format string, args ...any) {
 	r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...))
 }
 
-func Run(ctx context.Context, opts Options) (*Report, error) {
-	opts.defaults()
-	r := &Report{StartedAt: time.Now().UTC(), DryRun: opts.DryRun}
-
-	if _, err := os.Stat(opts.OldStateDir); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			if _, err2 := os.Stat(filepath.Join(opts.NewStateDir, opts.NewDBName)); err2 == nil {
-				r.stepf("new state already present at %s; nothing to do", opts.NewStateDir)
-				r.FinishedAt = time.Now().UTC()
-				return r, nil
-			}
-			return nil, fmt.Errorf("old state dir not found: %s", opts.OldStateDir)
-		}
-		return nil, err
-	}
-	marker := filepath.Join(opts.NewStateDir, MarkerName)
-	if b, err := os.ReadFile(marker); err == nil {
-		r.stepf("migration marker already exists at %s: %s", marker, strings.TrimSpace(string(b)))
-		if _, err2 := os.Stat(filepath.Join(opts.NewStateDir, opts.NewDBName)); err2 == nil {
-			r.FinishedAt = time.Now().UTC()
-			return r, nil
-		}
-		r.warnf("marker exists but new DB missing; continuing")
-	}
-
-	if !opts.SkipLaunchd {
-		stopOldServices(ctx, r, opts)
-	}
-
-	backupDir := filepath.Join(opts.OldStateDir, "migration-backup-"+time.Now().UTC().Format("20060102T150405Z"))
-	r.BackupDir = backupDir
-	if err := doBackup(opts, r, backupDir); err != nil {
-		return r, err
-	}
-
-	if err := migrateStateDir(opts, r); err != nil {
-		return r, err
-	}
-	if err := migrateLogDir(opts, r); err != nil {
-		return r, err
-	}
-	if err := migrateDB(ctx, opts, r); err != nil {
-		return r, err
-	}
-	if opts.AdoptOldVolumes {
-		if err := migrateVolumeRoots(opts, r); err != nil {
-			return r, err
-		}
-		if err := rewriteJellyfin(ctx, opts, r); err != nil {
-			return r, err
-		}
-	}
-	if !opts.SkipLaunchd {
-		ensureHarborIdentity(ctx, r, opts)
-	}
-	if !opts.SkipChown {
-		chownNewPaths(opts, r)
-	}
-	if err := writeMarker(opts, r, marker); err != nil {
-		return r, err
-	}
-	if !opts.SkipLaunchd {
-		registerNewServices(ctx, r, opts)
-	}
-	r.FinishedAt = time.Now().UTC()
-	return r, nil
-}
-
-func stopOldServices(ctx context.Context, r *Report, opts Options) {
-	// Best effort. On the mini this is run as root.
-	for _, label := range []string{OldDaemonLabel, OldHelperLabel} {
-		r.stepf("stop old service %s (best effort)", label)
-		if opts.DryRun {
-			continue
-		}
-		_ = exec.CommandContext(ctx, "launchctl", "bootout", "system/"+label).Run()
-		_ = exec.CommandContext(ctx, "launchctl", "disable", "system/"+label).Run()
-	}
-}
-
-func doBackup(opts Options, r *Report, backupDir string) error {
-	r.stepf("backup old state to %s", backupDir)
-	if opts.DryRun {
-		return nil
-	}
-	if err := os.MkdirAll(backupDir, 0o700); err != nil {
-		return err
-	}
-	// Copy db and key files; full dir copy would duplicate large catalog/media caches unnecessarily but state is small.
-	entries, err := os.ReadDir(opts.OldStateDir)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, "migration-backup-") {
-			continue
-		}
-		src := filepath.Join(opts.OldStateDir, name)
-		dst := filepath.Join(backupDir, name)
-		if err := copyPath(src, dst); err != nil {
-			r.warnf("backup %s: %v", name, err)
-		}
-	}
-	return nil
-}
-
-func migrateStateDir(opts Options, r *Report) error {
-	r.stepf("migrate state dir %s -> %s", opts.OldStateDir, opts.NewStateDir)
-	if opts.DryRun {
-		return nil
-	}
-	if err := os.MkdirAll(opts.NewStateDir, 0o755); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(opts.OldStateDir)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, "migration-backup-") {
-			continue
-		}
-		src := filepath.Join(opts.OldStateDir, name)
-		dstName := name
-		if name == opts.OldDBName {
-			dstName = opts.NewDBName
-		}
-		// also copy WAL/SHM if present
-		if name == opts.OldDBName+"-wal" {
-			dstName = opts.NewDBName + "-wal"
-		}
-		if name == opts.OldDBName+"-shm" {
-			dstName = opts.NewDBName + "-shm"
-		}
-		dst := filepath.Join(opts.NewStateDir, dstName)
-		if _, err := os.Stat(dst); err == nil {
-			r.stepf("skip existing %s", dst)
-			continue
-		}
-		if err := copyPath(src, dst); err != nil {
-			return fmt.Errorf("copy %s: %w", name, err)
-		}
-	}
-	return nil
-}
-
-func migrateLogDir(opts Options, r *Report) error {
-	if _, err := os.Stat(opts.OldLogDir); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			r.stepf("old log dir missing, skip: %s", opts.OldLogDir)
-			return nil
-		}
-		return err
-	}
-	r.stepf("migrate log dir %s -> %s", opts.OldLogDir, opts.NewLogDir)
-	if opts.DryRun {
-		return nil
-	}
-	if err := os.MkdirAll(opts.NewLogDir, 0o755); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(opts.OldLogDir)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		src := filepath.Join(opts.OldLogDir, e.Name())
-		dst := filepath.Join(opts.NewLogDir, e.Name())
-		if _, err := os.Stat(dst); err == nil {
-			continue
-		}
-		if err := copyPath(src, dst); err != nil {
-			r.warnf("copy log %s: %v", e.Name(), err)
-		}
-	}
-	return nil
-}
-
 func migrateDB(ctx context.Context, opts Options, r *Report) error {
 	dbPath := filepath.Join(opts.NewStateDir, opts.NewDBName)
-	if _, err := os.Stat(dbPath); err != nil {
-		return fmt.Errorf("new db missing after copy: %w", err)
-	}
 	r.stepf("rewrite path references in %s", dbPath)
 	if opts.DryRun {
 		return nil
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		return fmt.Errorf("state database missing after the move: %w", err)
 	}
 	db, err := sql.Open("sqlite3", "file:"+dbPath+"?_busy_timeout=10000&_journal_mode=WAL&_foreign_keys=on&_synchronous=NORMAL")
 	if err != nil {
@@ -457,26 +284,6 @@ func rewriteDocs(ctx context.Context, db *sql.DB, r *Report, repls []replacement
 	return nil
 }
 
-func ensureHarborIdentity(ctx context.Context, r *Report, opts Options) {
-	if os.Geteuid() != 0 {
-		r.warnf("not root; skipping _harbor identity creation")
-		return
-	}
-	// Best effort: only report what's missing. UID/GID selection is system-specific; for a one-shot migration,
-	// create _harbor via the same sysadmin flow as the installer/helper (or dscl) before running with --skip-launchd=false.
-	if _, err := user.LookupGroup(NewGroup); err != nil {
-		r.warnf("group %s missing; create it before chown/service registration (e.g. via helper install or dscl)", NewGroup)
-	} else {
-		r.stepf("group %s exists", NewGroup)
-	}
-	if _, err := user.Lookup(NewUser); err != nil {
-		r.warnf("user %s missing; create it before chown/service registration (e.g. via helper install or dscl)", NewUser)
-	} else {
-		r.stepf("user %s exists", NewUser)
-	}
-	_ = ctx
-}
-
 func chownNewPaths(opts Options, r *Report) {
 	if os.Geteuid() != 0 {
 		r.warnf("not root; skipping chown")
@@ -513,12 +320,6 @@ func chownNewPaths(opts Options, r *Report) {
 }
 
 func atoi(s string) int { var n int; fmt.Sscanf(s, "%d", &n); return n }
-
-func registerNewServices(ctx context.Context, r *Report, opts Options) {
-	// The new LaunchDaemons will be registered by the app/helper install flow in later issues.
-	// Here we only report; actual registration requires new plist/binaries names.
-	r.stepf("new services not registered by migrator (handled by Snug Harbor install): %s %s", NewDaemonLabel, NewHelperLabel)
-}
 
 func writeMarker(opts Options, r *Report, marker string) error {
 	r.stepf("write migration marker %s", marker)

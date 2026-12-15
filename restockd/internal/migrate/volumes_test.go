@@ -184,9 +184,16 @@ func TestJellyfinPathsRewritten(t *testing.T) {
 	if other != "/elsewhere/b.mkv" {
 		t.Errorf("unrelated row changed: %s", other)
 	}
-	// The pre-migration Jellyfin data is still in the old state dir, untouched.
-	old, _ := os.ReadFile(filepath.Join(jf, "data", "root", "default", "Movies", "options.xml"))
+	// The pre-migration Jellyfin config and database are in the backup, untouched.
+	matches, _ := filepath.Glob(e.newState + ".pre-migration-*")
+	if len(matches) != 1 {
+		t.Fatalf("want one backup dir, got %v", matches)
+	}
+	old, _ := os.ReadFile(filepath.Join(matches[0], "jellyfin", "data", "root", "default", "Movies", "options.xml"))
 	if !strings.Contains(string(old), "/Restock/") {
-		t.Error("old state dir was modified")
+		t.Errorf("backup missing or rewritten: %q", old)
+	}
+	if _, err := os.Stat(filepath.Join(matches[0], "jellyfin", "data", "jellyfin.db")); err != nil {
+		t.Errorf("database not backed up: %v", err)
 	}
 }
