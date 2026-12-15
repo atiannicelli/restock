@@ -49,8 +49,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/.build
-          key: spm-debug-${{ runner.os }}-${{ hashFiles('app/Package.resolved') }}
-          restore-keys: spm-debug-${{ runner.os }}-
+          # v2: the v1 entry restored a Sparkle.xcframework without its Info.plist, which failed every build.
+          key: spm-debug-v2-${{ runner.os }}-${{ hashFiles('app/Package.resolved') }}
+          restore-keys: spm-debug-v2-${{ runner.os }}-
       - name: Tests
         working-directory: app
         run: swift test
@@ -95,8 +96,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/.build
-          key: spm-release-${{ runner.os }}-${{ hashFiles('app/Package.resolved') }}
-          restore-keys: spm-release-${{ runner.os }}-
+          # v2: the v1 entry restored a Sparkle.xcframework without its Info.plist, which failed every build.
+          key: spm-release-v2-${{ runner.os }}-${{ hashFiles('app/Package.resolved') }}
+          restore-keys: spm-release-v2-${{ runner.os }}-
       - run: make dmg
       - name: Check the bundle
         run: |
