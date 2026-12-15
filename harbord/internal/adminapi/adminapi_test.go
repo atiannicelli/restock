@@ -52,7 +52,7 @@ func newFixture(t *testing.T) *fixture {
 	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.Open(filepath.Join(dir, "harbord.db"))
+	db, err := store.Open(filepath.Join(dir, "harbor.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-// Package store is harbord's SQLite state database (harbord.db). Resources are stored as JSON documents keyed by
+// Package store is harbord's SQLite state database (harbor.db). Resources are stored as JSON documents keyed by
 // kind and id; ULID ids sort by creation time, so id order is time order and doubles as the paging cursor.
 //
 // Build with -tags sqlite_fts5: the search index and documents store need FTS5.
