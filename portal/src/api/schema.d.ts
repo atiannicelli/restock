@@ -382,7 +382,7 @@ export type paths = {
         };
         /**
          * Get a session with its messages and documents
-         * @description A session owned by another browser's `restock_client` cookie returns `404 not_found`, the same as an unknown id.
+         * @description A session owned by another browser's `harbor_client` cookie returns `404 not_found`, the same as an unknown id.
          */
         get: operations["getAskSession"];
         put?: never;
@@ -501,7 +501,7 @@ export type paths = {
          * @description Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
          *     is extracted and embedded in the background; the document is `processing` until then, and
          *     `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
-         *     and 5 files per session by default. restockd reads PDF, HTML, Markdown and plain text itself and converts
+         *     and 5 files per session by default. harbord reads PDF, HTML, Markdown and plain text itself and converts
          *     DOCX and RTF to text with macOS `textutil`.
          */
         post: operations["uploadSessionDocument"];
@@ -641,7 +641,7 @@ export type paths = {
         /**
          * Publisher, licence, attribution and version of every stocked item
          * @description Every stock entry that is serving or whose volume is offline, including runtimes such as kiwix-serve and
-         *     Ollama, so the Sources page can credit everything Restock serves.
+         *     Ollama, so the Sources page can credit everything Snug Harbor serves.
          */
         get: operations["listSources"];
         put?: never;
@@ -700,7 +700,7 @@ export type paths = {
         /**
          * Where to reach the Immich photo server
          * @description Immich can't run under a path, so the gateway serves it on its own port. People sign in with the account the
-         *     admin made for them in Restock and back up their phones from the Immich app. Unavailable with
+         *     admin made for them in Snug Harbor and back up their phones from the Immich app. Unavailable with
          *     `waiting_for_login` while the Mac waits for the admin to log in before Photos can start.
          */
         get: operations["getPhotos"];
@@ -822,7 +822,7 @@ export type components = {
         Problem: {
             /**
              * Format: uri
-             * @example urn:restock:problem:section_unavailable
+             * @example urn:snug-harbor:problem:section_unavailable
              */
             type: string;
             title: string;
@@ -847,10 +847,10 @@ export type components = {
         };
         Status: {
             /** @constant */
-            name: "Restock";
-            /** @description The Bonjour name actually registered, for example `restock.local` or `restock-2.local`. */
+            name: "Snug Harbor";
+            /** @description The Bonjour name actually registered, for example `harbor.local` or `harbor-2.local`. */
             hostname: string;
-            /** @description The restockd version. */
+            /** @description The harbord version. */
             version: string;
             /** @description The Mac's clock, so clients with no internet time can show "as of". */
             time: components["schemas"]["Timestamp"];
@@ -862,7 +862,7 @@ export type components = {
             /**
              * @description Addresses LAN devices can use, Bonjour name first, for display and the QR code.
              * @example [
-             *       "http://restock.local/",
+             *       "http://harbor.local/",
              *       "http://192.168.1.20/"
              *     ]
              */
@@ -1154,8 +1154,8 @@ export type components = {
          *     `glyphs` and `sprite` are optional, so a client must draw the map without them:
          *
          *     - Without `glyphs`, the portal renders labels with the Noto Sans fonts bundled in it.
-         *     - Symbol layers name their icons `restock-<group>` for places in an emergency group (the group ids from
-         *       `GET /places/categories`, for example `restock-hospital`) and `restock-pin` for a dropped pin. When there
+         *     - Symbol layers name their icons `harbor-<group>` for places in an emergency group (the group ids from
+         *       `GET /places/categories`, for example `harbor-hospital`) and `harbor-pin` for a dropped pin. When there
          *       is no `sprite`, or it lacks one of these icons, the portal draws the icon itself.
          */
         MapStyleDocument: {
@@ -1170,12 +1170,12 @@ export type components = {
             }[];
             /**
              * @description Present only when the map fonts are stocked. Absent means the portal's bundled Noto Sans.
-             * @example http://restock.local/maps/assets/fonts/{fontstack}/{range}.pbf
+             * @example http://harbor.local/maps/assets/fonts/{fontstack}/{range}.pbf
              */
             glyphs?: string;
             /**
-             * @description Present only when the map icons are stocked. The portal draws any `restock-*` icon it lacks.
-             * @example http://restock.local/maps/assets/sprites/v4/light
+             * @description Present only when the map icons are stocked. The portal draws any `harbor-*` icon it lacks.
+             * @example http://harbor.local/maps/assets/sprites/v4/light
              */
             sprite?: string;
         } & {
@@ -1696,7 +1696,7 @@ export type components = {
             /** @description Where to see the item in the portal, if anywhere. */
             url?: string | null;
         };
-        /** @description Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the upstream archive is at most 50 MB, Restock stocks it with the item and `archive_url` serves it from this server; larger archives are linked only. */
+        /** @description Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the upstream archive is at most 50 MB, Snug Harbor stocks it with the item and `archive_url` serves it from this server; larger archives are linked only. */
         SourceCode: {
             /**
              * Format: uri
@@ -1780,7 +1780,7 @@ export type components = {
              */
             varies?: boolean;
             /**
-             * @description True while the redistribution terms are still being confirmed. Restock only downloads from the publisher, but the item is flagged in the catalog until the review is done.
+             * @description True while the redistribution terms are still being confirmed. Snug Harbor only downloads from the publisher, but the item is flagged in the catalog until the review is done.
              * @default false
              */
             review?: boolean;
@@ -1797,7 +1797,7 @@ export type components = {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description The `restock_client` cookie is missing (`client_required`). This response sets it. */
+        /** @description The `harbor_client` cookie is missing (`client_required`). This response sets it. */
         ClientRequired: {
             headers: {
                 "Set-Cookie"?: string;
@@ -2904,7 +2904,7 @@ export interface operations {
                          * @description The server addresses to enter in the Jellyfin apps, the Bonjour name first. They work while
                          *     sharing is on.
                          * @example [
-                         *       "http://restock.local/media",
+                         *       "http://harbor.local/media",
                          *       "http://192.168.1.20/media"
                          *     ]
                          */
@@ -2935,7 +2935,7 @@ export interface operations {
                          * @description The server addresses to open in a browser or enter in the Immich apps, the Bonjour name first.
                          *     They work while sharing is on.
                          * @example [
-                         *       "http://restock.local:2283",
+                         *       "http://harbor.local:2283",
                          *       "http://192.168.1.20:2283"
                          *     ]
                          */

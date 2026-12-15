@@ -1,21 +1,21 @@
 openapi: 3.1.0
 info:
-  title: Restock admin API
+  title: Snug Harbor admin API
   version: 0.1.0
   license:
     name: Apache-2.0
     identifier: Apache-2.0
-  summary: Local admin API served by restockd over a Unix socket. The Restock menu-bar app is its only client.
+  summary: Local admin API served by harbord over a Unix socket. The Snug Harbor menu-bar app is its only client.
   description: |
-    The admin API controls everything Restock does: the catalog, the stock list and schedules, storage pre-flight
+    The admin API controls everything Snug Harbor does: the catalog, the stock list and schedules, storage pre-flight
     plans, jobs, services, LAN sharing, readiness checks, alerts, AI settings and library documents. It is the
-    contract between `restockd` (Go) and `Restock.app` (SwiftUI). See [docs/architecture.md](../docs/architecture.md)
+    contract between `harbord` (Go) and `SnugHarbor.app` (SwiftUI). See [docs/architecture.md](../docs/architecture.md)
     for how the pieces behave.
 
     ## Transport
 
-    - `restockd` listens on the Unix domain socket `/Library/Application Support/Restock/run/admin.sock`, owned by
-      `_restock` with group `admin` and mode `0660`. It also checks the caller with `getpeereid` and accepts only
+    - `harbord` listens on the Unix domain socket `/Library/Application Support/SnugHarbor/run/admin.sock`, owned by
+      `_harbor` with group `admin` and mode `0660`. It also checks the caller with `getpeereid` and accepts only
       members of the `admin` group. Other callers get `403 forbidden`.
     - Clients speak HTTP/1.1 over the socket with `Host: localhost`. Paths are relative to the server URL below, so
       the full path of `GET /system` is `/v1/system`.
@@ -41,7 +41,7 @@ info:
     ## Errors
 
     Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`).
-    `type` is `urn:restock:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
+    `type` is `urn:snug-harbor:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
     Problems also appear inside successful bodies: a failed catalog sync (`CatalogSyncResult.error`), a plan change
     whose size fell back to the catalog's estimate (`PlannedChange.resolution.error`) and a failed job (`Job.error`)
     carry the problem that caused them, with its own `status`. While the Mac is offline these carry `offline` (503);
@@ -60,7 +60,7 @@ info:
     | `plan_stale` | 410 | The stock list or free space changed; create or refresh the plan |
     | `job_already_running` | 409 | The stock entry already has a queued or running job (`job_id` is set) |
     | `job_finished` | 409 | The job has already ended |
-    | `volume_not_prepared` | 409 | `restock-helper` has not prepared the volume yet |
+    | `volume_not_prepared` | 409 | `harbor-helper` has not prepared the volume yet |
     | `volume_in_use` | 409 | The volume still holds stock entries or running jobs |
     | `volume_offline` | 409 | The volume is not mounted |
     | `item_in_use` | 409 | A custom item is still stocked |
@@ -74,7 +74,7 @@ info:
     | `media_no_upgrade` | 409 | No Jellyfin upgrade to that version is waiting for approval |
     | `media_no_backup` | 409 | There's no backed-up earlier Jellyfin version to roll back to |
     | `media_rolled_back` | 409 | Jellyfin is already rolled back |
-    | `person_exists` | 409 | The People list already has that name, or it is an account Restock creates itself |
+    | `person_exists` | 409 | The People list already has that name, or it is an account Snug Harbor creates itself |
     | `account_exists` | 409 | Jellyfin already has an enabled account with that name |
     | `account_missing` | 409 | The person's Jellyfin account was deleted in Jellyfin |
     | `file_too_large` | 413 | The upload is over the size limit |
@@ -83,10 +83,10 @@ info:
     | `not_implemented` | 501 | The operation belongs to a later phase |
     | `source_unreachable` | 502 | The publisher or catalog host couldn't be reached or returned an error |
     | `offline` | 503 | The work needs the internet and the Mac is offline; reported in sync, size and job errors |
-    | `media_not_ready` | 503 | Jellyfin isn't running or Restock hasn't finished setting it up |
+    | `media_not_ready` | 503 | Jellyfin isn't running or Snug Harbor hasn't finished setting it up |
 servers:
   - url: http://localhost/v1
-    description: Unix domain socket /Library/Application Support/Restock/run/admin.sock
+    description: Unix domain socket /Library/Application Support/SnugHarbor/run/admin.sock
 security: []
 tags:
   - name: System
@@ -158,7 +158,7 @@ paths:
     post:
       tags: [System]
       operationId: restartDaemon
-      summary: Restart restockd
+      summary: Restart harbord
       description: |
         Used after an app update. Running jobs pause at their next phase boundary and resume after the restart.
         launchd starts the daemon again. The response is sent before the daemon exits.
@@ -264,9 +264,9 @@ paths:
       operationId: adoptVolume
       summary: Start using a volume for the stockpile
       description: |
-        The app first asks `restock-helper` (over XPC) to create `<volume>/Restock/` owned by `_restock`, turn on
+        The app first asks `harbor-helper` (over XPC) to create `<volume>/SnugHarbor/` owned by `_harbor`, turn on
         ownership and exclude `staging/` from Spotlight and Time Machine. It then calls this endpoint. If the volume
-        already has a `Restock/stockpile.json` from another Mac, its entries join the stock list without downloading
+        already has a `SnugHarbor/stockpile.json` from another Mac, its entries join the stock list without downloading
         again; their files are verified by a `verify` job each.
       requestBody:
         content:
@@ -466,7 +466,7 @@ paths:
       tags: [Catalog]
       operationId: setItemCredentials
       summary: Store credentials for an item that needs them
-      description: Stored in the System keychain, readable only by restockd. Used by items with a `credentials` block.
+      description: Stored in the System keychain, readable only by harbord. Used by items with a `credentials` block.
       x-phase: '2'
       requestBody:
         required: true
@@ -1357,7 +1357,7 @@ paths:
         - $ref: '#/components/parameters/Tail'
       responses:
         '200':
-          description: Log lines from /Library/Logs/Restock/<service>.log
+          description: Log lines from /Library/Logs/SnugHarbor/<service>.log
           content:
             text/plain:
               schema:
@@ -1757,7 +1757,7 @@ paths:
         Library documents are searchable by everyone's Ask (`search_my_docs`) and listed in the portal. The text is
         extracted, split into chunks of about 800 tokens and embedded in the background; the document is `processing`
         until then. The admin upload limit is 200 MB per file. Without a stocked embedding model the upload is
-        refused with `409` and `embedding_model_missing`. PDF, HTML, Markdown and plain text are read by restockd;
+        refused with `409` and `embedding_model_missing`. PDF, HTML, Markdown and plain text are read by harbord;
         DOCX and RTF are converted to text with macOS `textutil`.
       requestBody:
         required: true
@@ -1818,7 +1818,7 @@ paths:
       operationId: getMedia
       summary: Media server status
       description: |
-        Jellyfin's state, the media drive and its folders, how far Restock got with Jellyfin's setup, a version change
+        Jellyfin's state, the media drive and its folders, how far Snug Harbor got with Jellyfin's setup, a version change
         waiting for approval, the backup taken before the last version switch, and whether Time Machine backs up the
         media. The media drive is the volume the `jellyfin` stock entry is on; move the entry to change it. The
         libraries are repointed at the new drive's folders; media files are never moved.
@@ -1835,7 +1835,7 @@ paths:
       operationId: getMediaAdmin
       summary: Jellyfin's administrator account
       description: |
-        Restock creates Jellyfin's administrator account during setup. The app stores this password in the admin's
+        Snug Harbor creates Jellyfin's administrator account during setup. The app stores this password in the admin's
         login Keychain so they can sign in to Jellyfin's dashboard.
       responses:
         '200':
@@ -1871,7 +1871,7 @@ paths:
       description: |
         Creates an account in each stocked media app with one new random password, which is returned only in this
         response: a Jellyfin account named after the person, and an Immich account whose email is the name as a
-        slug at `restock.local` (`sam-smith@restock.local`). A Jellyfin account disabled earlier with the same name
+        slug at `harbor.local` (`sam-smith@harbor.local`). A Jellyfin account disabled earlier with the same name
         is enabled again, and a removed Immich account with the same email is restored, keeping their history and
         photos. If one app's account can't be created, the other is disabled again. `409 media_not_stocked` when
         neither app is stocked.
@@ -1912,7 +1912,7 @@ paths:
       summary: Remove a person
       description: |
         Disables the person's Jellyfin account and deletes their Immich account, keeping their watch history and
-        photos (Restock sets Immich's delete delay to 100 years, so a removed account can be restored), and takes them
+        photos (Snug Harbor sets Immich's delete delay to 100 years, so a removed account can be restored), and takes them
         off the list.
       responses:
         '204':
@@ -1998,7 +1998,7 @@ paths:
       operationId: getPhotos
       summary: Photo server status
       description: |
-        Immich's state, the photo library on the media drive, the container runtime and each container, how far Restock
+        Immich's state, the photo library on the media drive, the container runtime and each container, how far Snug Harbor
         got with Immich's setup, a version change waiting for approval, the database backup taken before the last
         version switch, and whether Time Machine backs up the photos. Immich runs in Apple's container runtime, in a
         background session that starts at boot; where macOS needs a login first (FileVault), `runtime` is
@@ -2016,7 +2016,7 @@ paths:
       operationId: getPhotosAdmin
       summary: Immich's administrator account
       description: |
-        Restock creates Immich's administrator account during setup, with the email `admin@restock.local`. The app
+        Snug Harbor creates Immich's administrator account during setup, with the email `admin@harbor.local`. The app
         stores this password in the admin's login Keychain so they can sign in to Immich's administration pages.
       responses:
         '200':
@@ -2088,7 +2088,7 @@ paths:
           schema:
             oneOf:
               - type: string
-                const: restockd
+                const: harbord
               - $ref: '#/components/schemas/ServiceId'
         - $ref: '#/components/parameters/Tail'
         - name: since
@@ -2330,7 +2330,7 @@ components:
       enum: [essential, standard, comprehensive]
     ServiceId:
       description: |
-        `gateway` and `search` are built into restockd. `immich` runs in Apple's container runtime, through restockd's
+        `gateway` and `search` are built into harbord. `immich` runs in Apple's container runtime, through harbord's
         containers agent. The others are supervised child processes. `kolibri`, `jellyfin`, `immich` and `open-webui`
         arrive in Phase 2.
       type: string
@@ -2352,7 +2352,7 @@ components:
         type:
           type: string
           format: uri
-          examples: ['urn:restock:problem:plan_stale']
+          examples: ['urn:snug-harbor:problem:plan_stale']
         title:
           type: string
         status:
@@ -2397,7 +2397,7 @@ components:
       required: [version, api_version, started_at, host, gateway, catalog_version, setup_completed_at]
       properties:
         version:
-          description: Restock version, for example 0.1.0.
+          description: Snug Harbor version, for example 0.1.0.
           type: string
         commit:
           type: string
@@ -2448,7 +2448,7 @@ components:
           $ref: '#/components/schemas/NullableTimestamp'
         state_dir:
           type: string
-          examples: [/Library/Application Support/Restock]
+          examples: [/Library/Application Support/SnugHarbor]
     Settings:
       type: object
       required: [downloads, storage, catalog, setup_completed_at]
@@ -2491,7 +2491,7 @@ components:
             url:
               type: string
               format: uri
-              default: https://atiannicelli.github.io/restock/catalog/v1/
+              default: https://atiannicelli.github.io/snug-harbor/catalog/v1/
             auto_sync:
               description: Check for a new catalog once a day while online.
               type: boolean
@@ -2589,7 +2589,7 @@ components:
         adopted:
           type: boolean
         prepared:
-          description: '`Restock/` exists and is writable by `_restock`.'
+          description: '`SnugHarbor/` exists and is writable by `_harbor`.'
           type: boolean
         primary:
           type: boolean
@@ -3820,7 +3820,7 @@ components:
         finished_at:
           $ref: '#/components/schemas/NullableTimestamp'
         result_message:
-          description: 'For example "Already up to date" or "Skipped: needs 12.4 GB more on RestockA".'
+          description: 'For example "Already up to date" or "Skipped: needs 12.4 GB more on HarborA".'
           type: [string, 'null']
         error:
           description: Why the job failed, for example `offline` (503) when the Mac went offline mid-download.
@@ -3927,14 +3927,14 @@ components:
             type: string
             format: uri
           examples:
-            - ['http://restock.local/', 'http://192.168.1.20/']
+            - ['http://harbor.local/', 'http://192.168.1.20/']
         bonjour:
           type: object
           required: [name, registered]
           properties:
             name:
               description: |
-                The name actually registered, for example restock.local, or restock-2.local through restock-9.local
+                The name actually registered, for example harbor.local, or harbor-2.local through harbor-9.local
                 after a conflict.
               type: string
             registered:
@@ -4040,14 +4040,14 @@ components:
           default: 80
         bonjour_name:
           description: |
-            The preferred Bonjour name, without `.local`. If it is taken on the network, restockd tries `restock-2`
-            through `restock-9` (with this name in place of `restock`) and reports the one it got in `LanState`.
+            The preferred Bonjour name, without `.local`. If it is taken on the network, harbord tries `harbor-2`
+            through `harbor-9` (with this name in place of `restock`) and reports the one it got in `LanState`.
           type: string
           pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
           default: restock
         fixed_address_confirmed:
           description: |
-            The user has confirmed that the router reserves this Mac's address (a DHCP reservation). restockd keeps
+            The user has confirmed that the router reserves this Mac's address (a DHCP reservation). harbord keeps
             it with the address it was confirmed for; see `fixed_address_ipv4`. The readiness check
             `server.fixed_address` passes when the Mac's address is configured manually, or when this is true and the
             address hasn't changed since.
@@ -4159,7 +4159,7 @@ components:
           type: [string, 'null']
         fix_action:
           description: |
-            A setting `restock-helper` can apply for the user. The app calls the helper, not this API.
+            A setting `harbor-helper` can apply for the user. The app calls the helper, not this API.
             `confirm_fixed_address` is the exception: the app sets `fixed_address_confirmed` with
             `PATCH /lan/settings`.
           type: [string, 'null']
@@ -4581,7 +4581,7 @@ components:
           type: array
           items:
             type: string
-          examples: [[http://restock.local/media, http://192.168.1.20/media]]
+          examples: [[http://harbor.local/media, http://192.168.1.20/media]]
         drive:
           oneOf:
             - $ref: '#/components/schemas/MediaDrive'
@@ -4640,7 +4640,7 @@ components:
           examples: [Movies]
         path:
           type: string
-          examples: [/Volumes/Media/Restock/Media/Movies]
+          examples: [/Volumes/Media/SnugHarbor/Media/Movies]
     MediaSetup:
       type: object
       required: [done, at, error, admin_user, household_user]
@@ -4648,10 +4648,10 @@ components:
         done:
           type: boolean
         at:
-          description: When Restock first finished setting Jellyfin up.
+          description: When Snug Harbor first finished setting Jellyfin up.
           $ref: '#/components/schemas/NullableTimestamp'
         error:
-          description: Why the last setup attempt failed. Restock tries again while Jellyfin runs.
+          description: Why the last setup attempt failed. Snug Harbor tries again while Jellyfin runs.
           type: [string, 'null']
         admin_user:
           type: [string, 'null']
@@ -4702,7 +4702,7 @@ components:
     TimeMachine:
       description: |
         Whether Time Machine backs up the media and Jellyfin's data; null in MediaStatus while Jellyfin isn't stocked.
-        Restock only reads Time Machine's settings.
+        Snug Harbor only reads Time Machine's settings.
       type: object
       required: [state, latest_backup, excluded, message, checked_at]
       properties:
@@ -4743,7 +4743,7 @@ components:
           type: string
     Person:
       description: |
-        Someone in the household with their own media accounts. Restock has no accounts of its own: each person gets
+        Someone in the household with their own media accounts. Snug Harbor has no accounts of its own: each person gets
         an account in each media app, created from the Mac app.
         The Immich account's username is the email the person logs in with.
       type: object
@@ -4789,7 +4789,7 @@ components:
           type: [string, 'null']
         runtime_package:
           description: >-
-            The stocked container runtime installer package, which the app asks restock-helper to install while the
+            The stocked container runtime installer package, which the app asks harbor-helper to install while the
             runtime is missing or runtime_installed differs.
           type: [string, 'null']
         runtime_installed:
@@ -4808,11 +4808,11 @@ components:
           type: array
           items:
             type: string
-          examples: [[http://restock.local:2283, http://192.168.1.20:2283]]
+          examples: [[http://harbor.local:2283, http://192.168.1.20:2283]]
         library:
           description: The photo library folder on the media drive; null while the drive is offline.
           type: [string, 'null']
-          examples: [/Volumes/Media/Restock/Media/Photos]
+          examples: [/Volumes/Media/SnugHarbor/Media/Photos]
         library_bytes:
           description: The size of the photo library; null until counted.
           type: [integer, 'null']
@@ -4843,7 +4843,7 @@ components:
             at:
               $ref: '#/components/schemas/NullableTimestamp'
             error:
-              description: Why the last setup attempt failed. Restock tries again while Immich runs.
+              description: Why the last setup attempt failed. Snug Harbor tries again while Immich runs.
               type: [string, 'null']
             admin_email:
               type: [string, 'null']
@@ -4869,7 +4869,7 @@ components:
           description: Whether Immich's machine-learning models are stocked, so search and faces work offline.
           type: boolean
         map_style:
-          description: The map style Restock pointed Immich at, while a map is stocked.
+          description: The map style Snug Harbor pointed Immich at, while a map is stocked.
           type: [string, 'null']
         time_machine:
           oneOf:
@@ -4887,7 +4887,7 @@ components:
               state:
                 type: string
         memory_bytes:
-          description: The memory restockd keeps free for Immich's containers; 0 while it isn't stocked.
+          description: The memory harbord keeps free for Immich's containers; 0 while it isn't stocked.
           $ref: '#/components/schemas/Bytes'
     MediaAccount:
       type: object
@@ -4904,7 +4904,7 @@ components:
         person:
           $ref: '#/components/schemas/Person'
         password:
-          description: Shown once; Restock can't show it again.
+          description: Shown once; Snug Harbor can't show it again.
           type: string
     EventType:
       type: string

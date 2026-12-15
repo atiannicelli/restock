@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["jsonschema>=4.23", "pyyaml>=6", "rfc3986-validator>=0.1"]
 # ///
-"""Validate the Restock catalog: items, kits and the cross-references between them.
+"""Validate the Snug Harbor catalog: items, kits and the cross-references between them.
 
 Run from the repository root:
 

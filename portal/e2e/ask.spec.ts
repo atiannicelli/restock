@@ -3,7 +3,7 @@ import { expect, expectAccessible, isMobile, resetMock, test } from './fixtures'
 test.beforeEach(async ({ page }, info) => {
   await resetMock(page);
   if (!info.tags.includes('@first-use')) {
-    await page.addInitScript(() => localStorage.setItem('restock.ask-notice', '1'));
+    await page.addInitScript(() => localStorage.setItem('harbor.ask-notice', '1'));
   }
 });
 

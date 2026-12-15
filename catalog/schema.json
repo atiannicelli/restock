@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Restock catalog item",
-  "description": "One item in the Restock content catalog. Source files live in catalog/items/<id>.yaml; CI validates them against this schema and builds the signed catalog.json. See docs/catalog.md.",
+  "title": "Snug Harbor catalog item",
+  "description": "One item in the Snug Harbor content catalog. Source files live in catalog/items/<id>.yaml; CI validates them against this schema and builds the signed catalog.json. See docs/catalog.md.",
   "type": "object",
   "required": [
     "schema_version",
@@ -57,7 +57,7 @@
       "uniqueItems": true
     },
     "phase": {
-      "description": "Release phase in which Restock can stock this item. Items for later phases are published in the catalog but shown as 'coming later' until their adapter or service ships.",
+      "description": "Release phase in which Snug Harbor can stock this item. Items for later phases are published in the catalog but shown as 'coming later' until their adapter or service ships.",
       "type": "string",
       "enum": ["mvp", "2", "3"]
     },
@@ -618,7 +618,7 @@
       }
     },
     "config-kolibri-channel": {
-      "description": "A public Kolibri Studio channel, imported into Restock's Kolibri instance.",
+      "description": "A public Kolibri Studio channel, imported into Snug Harbor's Kolibri instance.",
       "type": "object",
       "required": ["channel_id"],
       "additionalProperties": false,
@@ -863,7 +863,7 @@
           "default": false
         },
         "review": {
-          "description": "True while the redistribution terms are still being confirmed. Restock only downloads from the publisher, but the item is flagged in the catalog until the review is done.",
+          "description": "True while the redistribution terms are still being confirmed. Snug Harbor only downloads from the publisher, but the item is flagged in the catalog until the review is done.",
           "type": "boolean",
           "default": false
         },
@@ -873,7 +873,7 @@
       }
     },
     "sourceCode": {
-      "description": "Where to get the source code for the exact stocked version. Required for GPL, LGPL and AGPL items. The portal links to it wherever it offers the item, and Restock stocks the archive alongside the item when it is at most 50 MB.",
+      "description": "Where to get the source code for the exact stocked version. Required for GPL, LGPL and AGPL items. The portal links to it wherever it offers the item, and Snug Harbor stocks the archive alongside the item when it is at most 50 MB.",
       "type": "object",
       "required": ["url", "approx_bytes"],
       "additionalProperties": false,
@@ -980,7 +980,7 @@
       }
     },
     "serve": {
-      "description": "Which Restock service serves the item and where it appears in the portal.",
+      "description": "Which Snug Harbor service serves the item and where it appears in the portal.",
       "type": "object",
       "required": ["service", "section"],
       "additionalProperties": false,
@@ -997,7 +997,7 @@
       }
     },
     "storage": {
-      "description": "Where the item lives inside <Volume>/Restock/.",
+      "description": "Where the item lives inside <Volume>/SnugHarbor/.",
       "type": "object",
       "required": ["dir"],
       "additionalProperties": false,
@@ -1033,7 +1033,7 @@
           }
         },
         "roles": {
-          "description": "What Restock can use the model for. 'ask' needs the tools capability.",
+          "description": "What Snug Harbor can use the model for. 'ask' needs the tools capability.",
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
@@ -1043,7 +1043,7 @@
           }
         },
         "context_length": {
-          "description": "Context window Restock configures by default.",
+          "description": "Context window Snug Harbor configures by default.",
           "type": "integer",
           "minimum": 512
         }

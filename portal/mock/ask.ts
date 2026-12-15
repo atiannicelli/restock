@@ -306,7 +306,7 @@ async function generate(s: SessionRecord, answer: Answer, user: Message, content
       round++;
     }
     if (fail && !answer.stop) {
-      const problem: Problem = { type: 'urn:restock:problem:internal', title: 'The model stopped unexpectedly', status: 500, code: 'internal', detail: 'Ollama closed the connection.' };
+      const problem: Problem = { type: 'urn:snug-harbor:problem:internal', title: 'The model stopped unexpectedly', status: 500, code: 'internal', detail: 'Ollama closed the connection.' };
       m.state = 'failed';
       m.error = problem;
       m.finished_at = now();

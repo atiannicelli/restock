@@ -37,7 +37,7 @@ test('sources lists the licence of every stocked item', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('sources links the notices of the software Restock is built on', async ({ page, request }) => {
+test('sources links the notices of the software Snug Harbor is built on', async ({ page, request }) => {
   await page.goto('/#/sources');
   const link = page.getByRole('link', { name: 'third-party notices' });
   await expect(link).toHaveAttribute('href', '/third-party-notices.txt');

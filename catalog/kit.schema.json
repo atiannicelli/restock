@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Restock starter kit",
+  "title": "Snug Harbor starter kit",
   "description": "A starter kit is a named list of catalog items and variants sized for a drive. Choosing a kit creates a pre-flight plan; nothing is downloaded until the plan is applied. See docs/catalog.md.",
   "type": "object",
   "required": ["schema_version", "id", "title", "summary", "phase", "drive_bytes", "target_bytes", "items"],

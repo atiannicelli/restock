@@ -1,11 +1,11 @@
 name: Catalog source
-description: Suggest content for Restock to stock.
+description: Suggest content for Snug Harbor to stock.
 labels: [catalog]
 body:
   - type: markdown
     attributes:
       value: |
-        Restock downloads each item straight from its publisher and shares it only on your local network. See [the catalog docs](https://github.com/atiannicelli/restock/blob/main/docs/catalog.md) for what an item needs.
+        Snug Harbor downloads each item straight from its publisher and shares it only on your local network. See [the catalog docs](https://github.com/atiannicelli/snug-harbor/blob/main/docs/catalog.md) for what an item needs.
   - type: input
     id: name
     attributes:

@@ -1,8 +1,8 @@
 {
-  "name": "restock-icon",
+  "name": "harbor-icon",
   "private": true,
   "type": "module",
-  "description": "Generates Restock's app icon, iconset and portal favicon",
+  "description": "Generates Snug Harbor's app icon, iconset and portal favicon",
   "license": "Apache-2.0",
   "scripts": {
     "build": "node make-icon.mjs"

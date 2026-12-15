@@ -12,7 +12,7 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: What would you like Restock to do?
+      label: What would you like Snug Harbor to do?
     validations:
       required: true
   - type: textarea

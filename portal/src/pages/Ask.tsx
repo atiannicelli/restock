@@ -21,7 +21,7 @@ import { useAsync, useDocumentTitle, useNow } from '../lib/hooks';
 import { citationHref, renderMarkdown } from '../lib/markdown';
 import { navigate } from '../router';
 
-const NOTICE_KEY = 'restock.ask-notice';
+const NOTICE_KEY = 'harbor.ask-notice';
 const DISCLAIMER =
   'Not medical advice. Answers can be wrong, including doses and dosages. Check them against the stocked references and, when you can, a professional.';
 
@@ -330,7 +330,7 @@ export default function Ask({ route }: PageProps) {
         <h1>Ask</h1>
         {reason || askInfo ? (
           <Unavailable reason={reason} title="Ask isn't available">
-            <p>Ask needs a local AI model. Turn on Ask in the Restock app on the Mac and restock to download one.</p>
+            <p>Ask needs a local AI model. Turn on Ask in the Snug Harbor app on the Mac and restock to download one.</p>
           </Unavailable>
         ) : (
           <ErrorView error={info.error} retry={info.reload} />
@@ -383,7 +383,7 @@ export default function Ask({ route }: PageProps) {
         />
         {askInfo && (
           <p class="muted small">
-            Conversations stay on the Restock Mac for {pluralize(askInfo.retention_days, 'day')} and only this browser
+            Conversations stay on the Snug Harbor Mac for {pluralize(askInfo.retention_days, 'day')} and only this browser
             can see them.
           </p>
         )}
@@ -645,7 +645,7 @@ function EmptyAsk({ info, onPick, disabled }: { info: AskInfo | undefined; onPic
       <Icon name="spark" size={36} />
       <h2>Ask the stockpile</h2>
       <p class="muted">
-        {info?.model ? `${info.model.title} runs on the Restock Mac, so it works without the internet.` : ''}{' '}
+        {info?.model ? `${info.model.title} runs on the Snug Harbor Mac, so it works without the internet.` : ''}{' '}
         {tools.length > 0 && 'It can look things up in the library and on the map and will show its sources.'}
       </p>
       <div class="chips">
@@ -685,7 +685,7 @@ function FirstUseNotice() {
     <dialog ref={ref} class="ask-notice" aria-labelledby="ask-notice-title" onCancel={accept}>
       <h2 id="ask-notice-title">Before you ask</h2>
       <p>
-        <strong>This is not medical advice.</strong> The assistant is a small AI model running on the Restock Mac. It can
+        <strong>This is not medical advice.</strong> The assistant is a small AI model running on the Snug Harbor Mac. It can
         be wrong and can make things up, including doses and dosages of medicines.
       </p>
       <p>

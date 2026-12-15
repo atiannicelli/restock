@@ -2,7 +2,7 @@ import makiPaths from 'virtual:maki-icons';
 import type { EmergencyGroup } from '../api/types';
 import { GROUPS } from './groups';
 
-export const ICON_PREFIX = 'restock-';
+export const ICON_PREFIX = 'harbor-';
 
 export interface IconSpec {
   path: string;

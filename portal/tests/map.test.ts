@@ -57,15 +57,15 @@ describe('prepareStyle', () => {
   const origin = 'http://192.168.1.20';
 
   it('points stockpile URLs at the page origin and leaves others alone', () => {
-    expect(rebaseUrl('pmtiles://http://restock.local/maps/data/a/base.pmtiles', origin)).toBe(
+    expect(rebaseUrl('pmtiles://http://harbor.local/maps/data/a/base.pmtiles', origin)).toBe(
       'pmtiles://http://192.168.1.20/maps/data/a/base.pmtiles',
     );
     expect(rebaseUrl('/maps/glyphs/{fontstack}/{range}.pbf', origin)).toBe('http://192.168.1.20/maps/glyphs/{fontstack}/{range}.pbf');
-    expect(rebaseUrl('http://restock.local/library/x', origin)).toBe('http://restock.local/library/x');
+    expect(rebaseUrl('http://harbor.local/library/x', origin)).toBe('http://harbor.local/library/x');
   });
 
   it('adds bundled font faces when the style has no glyphs', () => {
-    const style = buildStyle({ overview: null, regions: [source('region', ALL)], theme: 'light', resolveUrl: (u) => `http://restock.local${u}` });
+    const style = buildStyle({ overview: null, regions: [source('region', ALL)], theme: 'light', resolveUrl: (u) => `http://harbor.local${u}` });
     const prepared = prepareStyle(style, origin);
     expect((prepared.sources['region-0-places'] as { url: string }).url).toBe(
       'pmtiles://http://192.168.1.20/maps/data/stk_1/region-places.pmtiles',
@@ -80,7 +80,7 @@ describe('prepareStyle', () => {
   });
 
   it('keeps glyphs when the style has them', () => {
-    const prepared = prepareStyle({ version: 8, glyphs: 'http://restock.local/maps/glyphs/{fontstack}/{range}.pbf', sources: {}, layers: [] }, origin);
+    const prepared = prepareStyle({ version: 8, glyphs: 'http://harbor.local/maps/glyphs/{fontstack}/{range}.pbf', sources: {}, layers: [] }, origin);
     expect(prepared.glyphs).toBe('http://192.168.1.20/maps/glyphs/{fontstack}/{range}.pbf');
     expect(prepared['font-faces']).toBeUndefined();
   });

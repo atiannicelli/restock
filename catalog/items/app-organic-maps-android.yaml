@@ -45,4 +45,4 @@ serve:
   section: apps
 storage:
   dir: apps
-notes: Phones still download their own map regions; Restock only serves the app.
+notes: Phones still download their own map regions; Snug Harbor only serves the app.

@@ -34,7 +34,7 @@ export function Photos(_: PageProps) {
       <>
         {header}
         <Unavailable reason={unavailable} title="Photos isn't available">
-          {unavailable === 'not_stocked' && <p>Add Immich in Settings › Photos in the Restock app on the Mac.</p>}
+          {unavailable === 'not_stocked' && <p>Add Immich in Settings › Photos in the Snug Harbor app on the Mac.</p>}
           {unavailable === 'waiting_for_login' && (
             <p>This Mac can’t start Photos until someone logs in, for example because FileVault is on. Log in on the Mac, or turn on automatic login, and Photos starts on its own.</p>
           )}
@@ -77,7 +77,7 @@ export function Photos(_: PageProps) {
           <div>
             <p>
               Install Immich from your app store and enter one of these server addresses, or scan the code. Sign in with the email and
-              password the Mac’s admin gave you in Restock.
+              password the Mac’s admin gave you in Snug Harbor.
             </p>
             <ul>
               {data.server_urls.map((url) => (

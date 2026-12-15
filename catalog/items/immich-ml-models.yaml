@@ -51,5 +51,5 @@ requires:
 notes: >-
   The models Immich 3.4 uses by default (server/src/dtos/config.dto.ts) at the v2 revision it asks for
   (MACHINE_LEARNING_MODEL_REVISION). Immich would otherwise download them from Hugging Face the first time it needs
-  them. Restock copies them into Immich's model cache, so a model the admin picks later in Immich's settings is still
+  them. Snug Harbor copies them into Immich's model cache, so a model the admin picks later in Immich's settings is still
   downloaded on demand while online.

@@ -442,12 +442,12 @@ export interface MockState {
 
 export function status(state: MockState, host: string): Status {
   return {
-    name: 'Restock',
+    name: 'Snug Harbor',
     hostname: 'restock',
     version: '0.1.0',
     time: iso(),
     timezone: 'America/New_York',
-    urls: [`http://${host}/`, 'http://restock.local/', 'http://192.168.1.20/'].filter((u, i, all) => all.indexOf(u) === i),
+    urls: [`http://${host}/`, 'http://harbor.local/', 'http://192.168.1.20/'].filter((u, i, all) => all.indexOf(u) === i),
     connectivity: { state: state.connectivity, since: iso(-3 * HOUR) },
     sharing: { enabled: true, enabled_by: 'user', enabled_at: iso(-3 * HOUR) },
     readiness: { result: 'passed', level: 'offline_drill', finished_at: iso(-2 * DAY) },
@@ -504,7 +504,7 @@ export function mediaInfo(host: string): MediaInfo {
       lib('4b3d0f1e8a2c4e6f9a1b2c3d4e5f6a7b', 'Audiobooks', 'books', 1, 'books', 'books'),
     ],
     web_url: '/media/web/',
-    server_urls: [`http://${host}/media`, 'http://restock.local/media', 'http://192.168.1.20/media'].filter(
+    server_urls: [`http://${host}/media`, 'http://harbor.local/media', 'http://192.168.1.20/media'].filter(
       (u, i, all) => all.indexOf(u) === i,
     ),
   };
@@ -513,7 +513,7 @@ export function mediaInfo(host: string): MediaInfo {
 export function photosInfo(host: string): { server_urls: string[]; port: number } {
   const name = host.replace(/:\d+$/, '');
   return {
-    server_urls: [`http://${name}:2283`, 'http://restock.local:2283', 'http://192.168.1.20:2283'].filter((u, i, all) => all.indexOf(u) === i),
+    server_urls: [`http://${name}:2283`, 'http://harbor.local:2283', 'http://192.168.1.20:2283'].filter((u, i, all) => all.indexOf(u) === i),
     port: 2283,
   };
 }

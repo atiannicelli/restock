@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readAskEvents } from '../src/api/sse';
 import { createMockApi } from '../mock/api';
 
-// The portal is developed against the mock, so the mock must answer exactly as the contract says restockd will.
+// The portal is developed against the mock, so the mock must answer exactly as the contract says harbord will.
 
 const CONTRACT = resolve(dirname(fileURLToPath(import.meta.url)), '../../api/portal.openapi.yaml');
 

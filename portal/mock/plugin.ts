@@ -28,7 +28,7 @@ export function mockApi(): Plugin {
   const api = createMockApi();
   const handle: Connect.NextHandleFunction = (req, res, next) => api.handle(req, res, next);
   return {
-    name: 'restock-mock-api',
+    name: 'harbor-mock-api',
     configureServer(server) {
       server.middlewares.use(handle);
     },

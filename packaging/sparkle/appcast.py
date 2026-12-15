@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Add a release to Restock's Sparkle appcast.
+"""Add a release to Snug Harbor's Sparkle appcast.
 
 Signs the DMG with Sparkle's sign_update (EdDSA), then writes an <item> for it at the top of the appcast, replacing any
 item with the same build number and keeping the newest --keep items. The appcast is served from GitHub Pages at
-https://atiannicelli.github.io/restock/appcast.xml and the DMG from the GitHub release.
+https://atiannicelli.github.io/snug-harbor/appcast.xml and the DMG from the GitHub release.
 
-    packaging/sparkle/appcast.py --appcast pages/appcast.xml --archive build/Restock-1.2.0.dmg \\
+    packaging/sparkle/appcast.py --appcast pages/appcast.xml --archive build/SnugHarbor-1.2.0.dmg \\
         --version 1.2.0 --build 345 --ed-key-file sparkle_private_key \\
-        --url https://github.com/atiannicelli/restock/releases/download/v1.2.0/Restock-1.2.0.dmg
+        --url https://github.com/atiannicelli/snug-harbor/releases/download/v1.2.0/SnugHarbor-1.2.0.dmg
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 DC = "http://purl.org/dc/elements/1.1/"
-FEED_URL = "https://atiannicelli.github.io/restock/appcast.xml"
-REPO_URL = "https://github.com/atiannicelli/restock"
+FEED_URL = "https://atiannicelli.github.io/snug-harbor/appcast.xml"
+REPO_URL = "https://github.com/atiannicelli/snug-harbor"
 DEFAULT_SIGN_UPDATE = ROOT / "app/.build/artifacts/sparkle/Sparkle/bin/sign_update"
 
 ET.register_namespace("sparkle", SPARKLE)
@@ -55,16 +55,16 @@ def load(path: Path) -> tuple[ET.ElementTree, ET.Element]:
         return tree, channel
     rss = ET.Element("rss", {"version": "2.0"})
     channel = ET.SubElement(rss, "channel")
-    ET.SubElement(channel, "title").text = "Restock"
+    ET.SubElement(channel, "title").text = "Snug Harbor"
     ET.SubElement(channel, "link").text = FEED_URL
-    ET.SubElement(channel, "description").text = "Updates for Restock"
+    ET.SubElement(channel, "description").text = "Updates for Snug Harbor"
     ET.SubElement(channel, "language").text = "en"
     return ET.ElementTree(rss), channel
 
 
 def item(args: argparse.Namespace, signature: str, length: str) -> ET.Element:
     el = ET.Element("item")
-    ET.SubElement(el, "title").text = f"Restock {args.version}"
+    ET.SubElement(el, "title").text = f"Snug Harbor {args.version}"
     ET.SubElement(el, "pubDate").text = email.utils.formatdate(usegmt=True)
     ET.SubElement(el, sp("version")).text = args.build
     ET.SubElement(el, sp("shortVersionString")).text = args.version

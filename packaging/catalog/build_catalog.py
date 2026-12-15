@@ -4,8 +4,8 @@
 # ///
 """Build an unsigned catalog.json from catalog/items/*.yaml and catalog/kits/*.yaml.
 
-Releases and the published catalog use `restockd catalog build`, which signs (see publish_catalog.sh). This builder
-writes the same shape without needing Go, for the app's mock fixtures and for local app builds without restockd:
+Releases and the published catalog use `harbord catalog build`, which signs (see publish_catalog.sh). This builder
+writes the same shape without needing Go, for the app's mock fixtures and for local app builds without harbord:
 
     uv run packaging/catalog/build_catalog.py --out build/catalog/v1
 

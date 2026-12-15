@@ -33,7 +33,7 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: app/Scripts/update-openapi.sh
-      - run: git diff --exit-code -- app/Sources/RestockAPI/openapi.yaml
+      - run: git diff --exit-code -- app/Sources/HarborAPI/openapi.yaml
 
   test:
     name: Tests and snapshots
@@ -79,12 +79,12 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable
-      # restockd and the portal are built and embedded when they're in the tree; the Makefile skips them otherwise.
+      # harbord and the portal are built and embedded when they're in the tree; the Makefile skips them otherwise.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: hashFiles('restockd/go.mod') != ''
+        if: hashFiles('harbord/go.mod') != ''
         with:
-          go-version-file: restockd/go.mod
-          cache-dependency-path: restockd/go.sum
+          go-version-file: harbord/go.mod
+          cache-dependency-path: harbord/go.sum
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: hashFiles('portal/package-lock.json') != ''
         with:
@@ -100,10 +100,10 @@ jobs:
       - run: make dmg
       - name: Check the bundle
         run: |
-          codesign --verify --deep --strict build/Restock.app
-          hdiutil verify build/Restock-*.dmg
+          codesign --verify --deep --strict build/SnugHarbor.app
+          hdiutil verify build/SnugHarbor-*.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Restock-adhoc-dmg
-          path: build/Restock-*.dmg
+          name: SnugHarbor-adhoc-dmg
+          path: build/SnugHarbor-*.dmg
           retention-days: 14

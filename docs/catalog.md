@@ -1,11 +1,11 @@
-# The Restock catalog
+# The Snug Harbor catalog
 
-The catalog is the list of everything Restock can stock: encyclopedias, medical references, survival and repair guides,
+The catalog is the list of everything Snug Harbor can stock: encyclopedias, medical references, survival and repair guides,
 textbooks, books, maps, AI models and the runtimes that serve them. Each entry says where the content comes from, what
 sizes it comes in, how to check its size before downloading, how often it changes, which licence it carries and which
-Restock service serves it.
+Snug Harbor service serves it.
 
-The catalog lives in this repository and is reviewed like code. Restock never scrapes or guesses: a source is only in the
+The catalog lives in this repository and is reviewed like code. Snug Harbor never scrapes or guesses: a source is only in the
 catalog once someone has checked its URL, its licence and its size.
 
 - [Where it lives and how it ships](#where-it-lives-and-how-it-ships)
@@ -34,7 +34,7 @@ catalog once someone has checked its URL, its licence and its size.
 | `scripts/validate_catalog.py` | Validates items, kits and the links between them. CI runs it on every pull request. |
 
 On every merge to `main`, CI builds and publishes three files to GitHub Pages under
-`https://atiannicelli.github.io/restock/catalog/v1/`:
+`https://atiannicelli.github.io/snug-harbor/catalog/v1/`:
 
 - `catalog.json`: every item and kit, converted from YAML, plus the build time and the commit it was built from. Its
   `version` is the UTC build time (for example `20261204T101500Z`).
@@ -45,12 +45,12 @@ On every merge to `main`, CI builds and publishes three files to GitHub Pages un
   `regions.json` with simplified polygons, then signs and publishes the catalog with it. Later catalog publishes keep
   that file unless the committed one is from a newer release. See [regions.json](#regionsjson) for the format.
 - `catalog.json.minisig` and `regions.json.minisig`: [minisign](https://jedisct1.github.io/minisign/) (Ed25519)
-  signatures. The public key is [`catalog/restock-catalog.pub`](../catalog/restock-catalog.pub), so anyone can check a
-  download with `minisign -Vm catalog.json -p restock-catalog.pub`.
+  signatures. The public key is [`catalog/snug-harbor-catalog.pub`](../catalog/snug-harbor-catalog.pub), so anyone can check a
+  download with `minisign -Vm catalog.json -p snug-harbor-catalog.pub`.
 
-`restockd` checks for a new catalog once a day while online (and on demand through `POST /v1/catalog/sync`). It accepts
+`harbord` checks for a new catalog once a day while online (and on demand through `POST /v1/catalog/sync`). It accepts
 a catalog only if the signature verifies against the public key built into the app and the version is newer than the
-one it has. The last good catalog is kept, so Restock works the same offline. The app also bundles the catalog from its
+one it has. The last good catalog is kept, so Snug Harbor works the same offline. The app also bundles the catalog from its
 own release, so first-run setup works before the first sync.
 
 A catalog update never changes what is stocked on its own. If an item you stock changes (for example a new variant or a
@@ -105,7 +105,7 @@ requires: [runtime-kiwix-tools]
 | `hidden` | no | `true` only for `runtime` items. Hidden items are added through `requires` and never shown in the browser. |
 | `tags`, `languages`, `homepage`, `publisher` | no | Filtering and display. Languages are BCP 47 tags, `mul` or `zxx`. |
 | `model` | ollama only | `family`, `capabilities` (`completion`, `tools`, `thinking`, `vision`, `embedding`), `roles` (`ask`, `vision`, `embedding`) and `context_length`. |
-| `credentials` | opds-books only | What to ask the user for when a source needs an account. Restock stores the answer in the System keychain. |
+| `credentials` | opds-books only | What to ask the user for when a source needs an account. Snug Harbor stores the answer in the System keychain. |
 | `notes` | no | Maintainer notes. Not shown to users. |
 
 Categories: `reference`, `medical`, `survival`, `food-agriculture`, `repair-diy`, `education`, `books`, `computing`,
@@ -185,7 +185,7 @@ another of the state next door. Each is a separate stock entry with its own sche
 
 ### regions.json
 
-`restockd catalog regions` builds `regions.json` from an Overture release's `division_area` GeoParquet files:
+`harbord catalog regions` builds `regions.json` from an Overture release's `division_area` GeoParquet files:
 
 ```json
 {
@@ -208,7 +208,7 @@ another of the state next door. Each is a separate stock entry with its own sche
 - `release` (top level) is the Overture release the regions were built from. `version` is the build time.
 - `license` and `attribution` (top level) are the terms of Overture's divisions data, which includes OpenStreetMap
   data: ODbL 1.0, credited as "© OpenStreetMap contributors, © Overture Maps Foundation". The builder always writes
-  them, and `restockd catalog build` refuses a `regions.json` without them. Readers ignore fields they don't know.
+  them, and `harbord catalog build` refuses a `regions.json` without them. Readers ignore fields they don't know.
 - `subtype` is `country` or `region`. Overture dependencies (Puerto Rico, Greenland and so on) are listed as
   `country`. When a country and a dependency share a code, the country wins.
 - `country` is the ISO 3166-1 alpha-2 code. `parent_name` and `parent_id` point a region at its country.
@@ -216,7 +216,7 @@ another of the state next door. Each is a separate stock entry with its own sche
   level (0 for countries, 1 for regions).
 - `bbox` is `[west, south, east, north]`; west is greater than east across the antimeridian.
 - `geometry` is optional: a simplified GeoJSON Polygon or MultiPolygon that contains the region's land area. Only the
-  polygon build has it. restockd uses it to clip regional extracts, but the admin API's `GET /v1/regions` never
+  polygon build has it. harbord uses it to clip regional extracts, but the admin API's `GET /v1/regions` never
   returns it. A region parameter that carries an `id` and no `geometry` gets the polygon filled in from `regions.json`.
 
 ## Adapters
@@ -248,7 +248,7 @@ Notes on the map adapters:
   requests, so only the tiles inside the region are downloaded. With `extent: global` and a low `max_zoom` it makes the
   world overview map.
 - **`overture-geoparquet`** picks the release's GeoParquet files whose bounding boxes intersect the region from the
-  STAC index. DuckDB, embedded in `restockd`, reads only the rows inside the region and writes a SQLite database with
+  STAC index. DuckDB, embedded in `harbord`, reads only the rows inside the region and writes a SQLite database with
   FTS5 (text search) and R*Tree (spatial) tables. Nothing needs DuckDB, or the internet, once the index is built.
 
 ## Size resolvers and pre-flight
@@ -315,18 +315,18 @@ midnight) keeps big downloads to the night. The seed catalog uses these defaults
 - Other ZIM files: monthly checks.
 - Overture: weekly checks. Releases are monthly.
 - Models: weekly checks.
-- Pinned runtimes: daily checks. They only change when a Restock release or a catalog update changes the pin.
+- Pinned runtimes: daily checks. They only change when a Snug Harbor release or a catalog update changes the pin.
 - Downloads over 10 GB: an `01:00`–`06:00` window.
 
 Users can change any of these per stocked item, and can always restock now.
 
 ## Serving, storage and dependencies
 
-`serve.service` names the Restock service that serves the item: `kiwix`, `maps`, `search`, `ollama`, `files`,
+`serve.service` names the Snug Harbor service that serves the item: `kiwix`, `maps`, `search`, `ollama`, `files`,
 `kolibri`, `books`, `apps`, `tools`, `jellyfin` or `runtime`. `serve.section` names the portal section that lists it:
 `library`, `maps`, `ask`, `learn`, `media`, `apps`, `files`, `tools` or `none`.
 
-`storage.dir` is the folder under `<volume>/Restock/` the item is stored in. `storage.prefer: fast` asks the volume
+`storage.dir` is the folder under `<volume>/SnugHarbor/` the item is stored in. `storage.prefer: fast` asks the volume
 picker to prefer the internal SSD. Models use it so they load faster.
 
 `requires` lists other item ids, usually hidden runtimes such as `runtime-kiwix-tools` or `runtime-ollama`. Plans add
@@ -337,11 +337,11 @@ phase, and requirements may not form a cycle.
 
 `licence.spdx` is an [SPDX licence expression](https://spdx.org/licenses/). Licences with no SPDX id use
 `LicenseRef-<name>`, with `name`, `url` and `notes` explaining them. Collections whose parts differ join licences with
-`AND` and set `varies: true`. Restock then records each file's licence at stock time where the source provides one.
+`AND` and set `varies: true`. Snug Harbor then records each file's licence at stock time where the source provides one.
 
 `attribution` is shown on the portal's Sources page and, for map items, on the map itself.
 
-Restock downloads only from the publisher (or its official mirror) and never re-hosts content. Sharing on your local
+Snug Harbor downloads only from the publisher (or its official mirror) and never re-hosts content. Sharing on your local
 network is still redistribution, though, so `licence.review: true` flags items whose redistribution terms are unclear.
 The catalog browser and the kit picker show a note on those items, and a plan that includes one asks the user to
 confirm before it applies.
@@ -378,7 +378,7 @@ source_code:
 
 The portal's Sources page shows the licence and links to the source archive for the exact stocked version wherever it
 lists the item, and the Phase 2 Apps page will do the same next to each download. When `approx_bytes` is at most 50 MB,
-Restock also downloads the archive during the restock, keeps it in a `source/` folder next to the item and serves it
+Snug Harbor also downloads the archive during the restock, keeps it in a `source/` folder next to the item and serves it
 from `/files/{stock_id}/source/`, so the source is on the LAN as well. Pre-flight and kit sizes count it. The 50 MB
 limit covers a single project's tagged source tree, which is all the seed items need (Meshtastic Android is the
 largest at about 49 MB), while leaving out multi-gigabyte trees such as a whole OS image's sources. If the download

@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "Restock",
+    name: "SnugHarbor",
     platforms: [.macOS("26.0")],
     products: [
-        .executable(name: "Restock", targets: ["Restock"]),
-        .executable(name: "restock-mock", targets: ["restock-mock"]),
-        .executable(name: "restock-snapshots", targets: ["restock-snapshots"]),
-        .executable(name: "restock-helper", targets: ["restock-helper"]),
+        .executable(name: "SnugHarbor", targets: ["SnugHarbor"]),
+        .executable(name: "harbor-mock", targets: ["harbor-mock"]),
+        .executable(name: "harbor-snapshots", targets: ["harbor-snapshots"]),
+        .executable(name: "harbor-helper", targets: ["harbor-helper"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-openapi-generator", from: "1.14.0"),
@@ -19,14 +19,14 @@ let package = Package(
     targets: [
         // HTTP/1.1 framing over Unix domain sockets, shared by the client transport and the mock server.
         .target(
-            name: "RestockHTTP",
+            name: "HarborHTTP",
             dependencies: [.product(name: "HTTPTypes", package: "swift-http-types")]
         ),
         // The admin API client, generated from the bundled contract (see Scripts/update-openapi.sh).
         .target(
-            name: "RestockAPI",
+            name: "HarborAPI",
             dependencies: [
-                "RestockHTTP",
+                "HarborHTTP",
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
             ],
@@ -34,50 +34,50 @@ let package = Package(
         ),
         // View models and app state, independent of SwiftUI views.
         .target(
-            name: "RestockKit",
-            dependencies: ["RestockAPI", "RestockHelperShared"]
+            name: "HarborKit",
+            dependencies: ["HarborAPI", "HarborHelperShared"]
         ),
-        // The XPC protocol and code signing requirements shared by the app and restock-helper.
-        .target(name: "RestockHelperShared"),
-        // restock-helper's privileged actions and caller validation, with every system command behind a runner.
-        .target(name: "RestockHelperCore", dependencies: ["RestockHelperShared"]),
-        // The root LaunchDaemon the app calls over XPC to create _restock, adopt volumes and apply readiness settings.
-        .executableTarget(name: "restock-helper", dependencies: ["RestockHelperCore"]),
+        // The XPC protocol and code signing requirements shared by the app and harbor-helper.
+        .target(name: "HarborHelperShared"),
+        // harbor-helper's privileged actions and caller validation, with every system command behind a runner.
+        .target(name: "HarborHelperCore", dependencies: ["HarborHelperShared"]),
+        // The root LaunchDaemon the app calls over XPC to create _harbor, adopt volumes and apply readiness settings.
+        .executableTarget(name: "harbor-helper", dependencies: ["HarborHelperCore"]),
         // The SwiftUI screens, shared by the app and the screenshot tool.
         .target(
-            name: "RestockUI",
-            dependencies: ["RestockKit"]
+            name: "HarborUI",
+            dependencies: ["HarborKit"]
         ),
         .executableTarget(
-            name: "Restock",
+            name: "SnugHarbor",
             dependencies: [
-                "RestockUI",
+                "HarborUI",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
-        // A stateful fake restockd that serves the admin API from fixtures.
+        // A stateful fake harbord that serves the admin API from fixtures.
         .target(
-            name: "RestockMock",
+            name: "HarborMock",
             dependencies: [
-                "RestockAPI",
-                "RestockHTTP",
+                "HarborAPI",
+                "HarborHTTP",
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
             ],
             resources: [.copy("Fixtures")]
         ),
         .executableTarget(
-            name: "restock-mock",
-            dependencies: ["RestockMock"]
+            name: "harbor-mock",
+            dependencies: ["HarborMock"]
         ),
         // Renders each screen against the mock to PNG files.
         .executableTarget(
-            name: "restock-snapshots",
-            dependencies: ["RestockUI", "RestockMock"]
+            name: "harbor-snapshots",
+            dependencies: ["HarborUI", "HarborMock"]
         ),
-        .testTarget(name: "RestockAPITests", dependencies: ["RestockAPI", "RestockHTTP", "RestockMock"]),
-        .testTarget(name: "RestockKitTests", dependencies: ["RestockKit", "RestockMock"]),
-        .testTarget(name: "RestockHelperTests", dependencies: ["RestockHelperCore", "RestockKit"]),
+        .testTarget(name: "HarborAPITests", dependencies: ["HarborAPI", "HarborHTTP", "HarborMock"]),
+        .testTarget(name: "HarborKitTests", dependencies: ["HarborKit", "HarborMock"]),
+        .testTarget(name: "HarborHelperTests", dependencies: ["HarborHelperCore", "HarborKit"]),
     ]
 )

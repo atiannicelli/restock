@@ -102,7 +102,7 @@ function Connection() {
       <span class="connection" data-state="offline" role="status">
         <Icon name="wifiOff" size={16} />
         <span class="connection-text">Mac unreachable</span>
-        <span class="visually-hidden">Can't reach the Restock Mac</span>
+        <span class="visually-hidden">Can't reach the Snug Harbor Mac</span>
       </span>
     );
   }
@@ -207,11 +207,11 @@ function Shell() {
         Skip to content
       </a>
       <header class="header">
-        <a class="brand" href={href('/')} aria-label="Restock home">
+        <a class="brand" href={href('/')} aria-label="Snug Harbor home">
           <span class="brand-mark" aria-hidden="true">
             <Icon name="download" size={18} />
           </span>
-          <span class="brand-name">{status?.name ?? 'Restock'}</span>
+          <span class="brand-name">{status?.name ?? 'Snug Harbor'}</span>
         </a>
         <nav class="nav" aria-label="Sections">
           {NAV.map((item) => (
@@ -234,7 +234,7 @@ function Shell() {
       </main>
       {!full && (
         <footer class="footer">
-          Restock{status ? ` ${status.version}` : ''}. Everything here is served by the Mac on your network and works
+          Snug Harbor{status ? ` ${status.version}` : ''}. Everything here is served by the Mac on your network and works
           without the internet.
         </footer>
       )}

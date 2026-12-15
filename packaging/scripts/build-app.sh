@@ -1,48 +1,48 @@
 #!/bin/bash
-# Assembles Restock.app from the SwiftPM release build, restockd, the LaunchDaemon plists and the bundled catalog:
+# Assembles SnugHarbor.app from the SwiftPM release build, harbord, the LaunchDaemon plists and the bundled catalog:
 #
-#   Restock.app/Contents/
+#   SnugHarbor.app/Contents/
 #     Info.plist
-#     MacOS/Restock                      menu-bar app
-#     MacOS/restockd                     daemon, run by launchd as _restock
-#     MacOS/restock-helper               root helper, started by launchd when the app calls it over XPC
+#     MacOS/SnugHarbor                      menu-bar app
+#     MacOS/harbord                     daemon, run by launchd as _harbor
+#     MacOS/harbor-helper               root helper, started by launchd when the app calls it over XPC
 #     Frameworks/Sparkle.framework
-#     Library/LaunchDaemons/io.github.atiannicelli.restock.daemon.plist
-#     Library/LaunchDaemons/io.github.atiannicelli.restock.helper.plist
+#     Library/LaunchDaemons/io.github.atiannicelli.snug-harbor.daemon.plist
+#     Library/LaunchDaemons/io.github.atiannicelli.snug-harbor.helper.plist
 #     Resources/AppIcon.icns             from packaging/macos/AppIcon.iconset (see packaging/icon)
 #     Resources/THIRD_PARTY_NOTICES.txt  licences of the bundled software, shown in Settings > About
 #     Resources/catalog/                 catalog.json(.minisig), regions.json(.minisig)
 #
 #   APP_BIN_DIR         SwiftPM release products (default: swift build --show-bin-path)
-#   RESTOCKD_BIN        restockd binary (default: restockd/bin/restockd)
+#   HARBORD_BIN        harbord binary (default: harbord/bin/harbord)
 #   CATALOG_DIR         signed catalog to bundle (default: build/catalog)
-#   CATALOG_PUBKEY      the key restockd trusts, to check the bundled catalog against (default: see catalog-pubkey.sh)
+#   CATALOG_PUBKEY      the key harbord trusts, to check the bundled catalog against (default: see catalog-pubkey.sh)
 #   SPARKLE_PUBLIC_KEY  EdDSA public key; Sparkle is off without it
 #   VERSION, BUILD_NUMBER
-#   RESTOCK_RELEASE=1   fail when restockd or the signed catalog is missing
+#   HARBOR_RELEASE=1   fail when harbord or the signed catalog is missing
 #
-# Usage: build-app.sh <out dir>   (writes <out dir>/Restock.app)
+# Usage: build-app.sh <out dir>   (writes <out dir>/SnugHarbor.app)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 out="${1:?usage: build-app.sh <out dir>}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
-app="$out/Restock.app"
+app="$out/SnugHarbor.app"
 contents="$app/Contents"
 
-bin_dir="${APP_BIN_DIR:-$(cd "$root/app" && swift build -c release --arch arm64 --product Restock --show-bin-path)}"
-restockd_bin="${RESTOCKD_BIN:-$root/restockd/bin/restockd}"
+bin_dir="${APP_BIN_DIR:-$(cd "$root/app" && swift build -c release --arch arm64 --product SnugHarbor --show-bin-path)}"
+harbord_bin="${HARBORD_BIN:-$root/harbord/bin/harbord}"
 catalog_dir="${CATALOG_DIR:-$root/build/catalog}"
 read -r version build < <("$here/version.sh")
-release="${RESTOCK_RELEASE:-}"
+release="${HARBOR_RELEASE:-}"
 
 fail() { echo "build-app: $*" >&2; exit 1; }
 warn() { echo "build-app: warning: $*" >&2; }
 
-[[ -x "$bin_dir/Restock" ]] || fail "$bin_dir/Restock not found; run: cd app && swift build -c release --arch arm64 --product Restock"
-[[ -x "$bin_dir/restock-helper" ]] ||
-    fail "$bin_dir/restock-helper not found; run: cd app && swift build -c release --arch arm64 --product restock-helper"
+[[ -x "$bin_dir/SnugHarbor" ]] || fail "$bin_dir/SnugHarbor not found; run: cd app && swift build -c release --arch arm64 --product SnugHarbor"
+[[ -x "$bin_dir/harbor-helper" ]] ||
+    fail "$bin_dir/harbor-helper not found; run: cd app && swift build -c release --arch arm64 --product harbor-helper"
 [[ -d "$bin_dir/Sparkle.framework" ]] || fail "$bin_dir/Sparkle.framework not found"
 if [[ -z "${SPARKLE_PUBLIC_KEY:-}" ]]; then
     [[ "$release" == 1 ]] && fail "SPARKLE_PUBLIC_KEY is required for a release"
@@ -58,34 +58,34 @@ cp "$root/packaging/macos/Info.plist" "$plist"
     -c "Set :SUPublicEDKey ${SPARKLE_PUBLIC_KEY:-}" "$plist"
 printf 'APPL????' > "$contents/PkgInfo"
 
-ditto "$bin_dir/Restock" "$contents/MacOS/Restock"
-ditto "$bin_dir/restock-helper" "$contents/MacOS/restock-helper"
+ditto "$bin_dir/SnugHarbor" "$contents/MacOS/SnugHarbor"
+ditto "$bin_dir/harbor-helper" "$contents/MacOS/harbor-helper"
 ditto "$bin_dir/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
 # The headers and module map are for building against Sparkle, not for running it.
 rm -rf "$contents/Frameworks/Sparkle.framework/Versions/B/"{Headers,PrivateHeaders,Modules} \
     "$contents/Frameworks/Sparkle.framework/"{Headers,PrivateHeaders,Modules}
 
-if [[ -x "$restockd_bin" ]]; then
-    ditto "$restockd_bin" "$contents/MacOS/restockd"
-    grep -q arm64 <<<"$(lipo -archs "$contents/MacOS/restockd")" || fail "$restockd_bin is not an arm64 binary"
+if [[ -x "$harbord_bin" ]]; then
+    ditto "$harbord_bin" "$contents/MacOS/harbord"
+    grep -q arm64 <<<"$(lipo -archs "$contents/MacOS/harbord")" || fail "$harbord_bin is not an arm64 binary"
 elif [[ "$release" == 1 ]]; then
-    fail "$restockd_bin not found"
+    fail "$harbord_bin not found"
 else
-    warn "$restockd_bin not found; the bundle has no daemon (build restockd first with: make restockd)"
+    warn "$harbord_bin not found; the bundle has no daemon (build harbord first with: make harbord)"
 fi
-cp "$root/packaging/macos/io.github.atiannicelli.restock.daemon.plist" \
-    "$root/packaging/macos/io.github.atiannicelli.restock.helper.plist" "$contents/Library/LaunchDaemons/"
+cp "$root/packaging/macos/io.github.atiannicelli.snug-harbor.daemon.plist" \
+    "$root/packaging/macos/io.github.atiannicelli.snug-harbor.helper.plist" "$contents/Library/LaunchDaemons/"
 
 if [[ -f "$catalog_dir/catalog.json" ]]; then
     mkdir -p "$contents/Resources/catalog"
     for f in catalog.json catalog.json.minisig regions.json regions.json.minisig; do
         [[ -f "$catalog_dir/$f" ]] && cp "$catalog_dir/$f" "$contents/Resources/catalog/"
     done
-    [[ -f "$catalog_dir/catalog.json.minisig" ]] || warn "the bundled catalog is unsigned; restockd will ignore it"
+    [[ -f "$catalog_dir/catalog.json.minisig" ]] || warn "the bundled catalog is unsigned; harbord will ignore it"
     pub="$("$here/catalog-pubkey.sh")"
-    if [[ -x "$contents/MacOS/restockd" && -f "$catalog_dir/catalog.json.minisig" && -n "$pub" ]]; then
-        "$contents/MacOS/restockd" catalog verify --dir "$contents/Resources/catalog" --pubkey "$pub" >/dev/null ||
-            fail "the bundled catalog isn't signed by $pub, so restockd would ignore it"
+    if [[ -x "$contents/MacOS/harbord" && -f "$catalog_dir/catalog.json.minisig" && -n "$pub" ]]; then
+        "$contents/MacOS/harbord" catalog verify --dir "$contents/Resources/catalog" --pubkey "$pub" >/dev/null ||
+            fail "the bundled catalog isn't signed by $pub, so harbord would ignore it"
     fi
 elif [[ "$release" == 1 ]]; then
     fail "$catalog_dir/catalog.json not found"
