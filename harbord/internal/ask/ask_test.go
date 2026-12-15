@@ -1532,3 +1532,17 @@ func TestCitations(t *testing.T) {
 		t.Errorf("history budget: %+v", got)
 	}
 }
+
+// The daemon starts Ask from its boot goroutine and Stop can arrive at any moment, so Start and Close must be safe to
+// run together, and a Start that loses the race must start nothing.
+func TestStartAndCloseCanRace(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		f := newFixture(t, nil)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); _ = f.svc.Start(context.Background()) }()
+		go func() { defer wg.Done(); f.svc.Close() }()
+		wg.Wait()
+		f.svc.Close() // a second Close is fine, and waits for anything Start did get going
+	}
+}
