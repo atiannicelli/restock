@@ -5,7 +5,7 @@
 #   DEVELOPER_ID_P12_PASSWORD  the .p12's export password
 #   KEYCHAIN_PASSWORD          any random string; protects the temporary keychain
 set -euo pipefail
-keychain="${RUNNER_TEMP:-$(mktemp -d)}/restock-signing.keychain-db"
+keychain="${RUNNER_TEMP:-$(mktemp -d)}/harbor-signing.keychain-db"
 p12="$(dirname "$keychain")/developer-id.p12"
 trap 'rm -f "$p12"' EXIT
 

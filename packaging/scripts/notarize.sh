@@ -1,5 +1,5 @@
 #!/bin/bash
-# Notarizes and staples Restock.app or the DMG. Release builds do both: the app first, so it carries its own ticket
+# Notarizes and staples SnugHarbor.app or the DMG. Release builds do both: the app first, so it carries its own ticket
 # and passes Gatekeeper offline after it's copied out of the DMG, then the DMG.
 #
 # Credentials, either an App Store Connect API key (preferred):
@@ -7,9 +7,9 @@
 # or an Apple ID with an app-specific password:
 #   NOTARY_APPLE_ID, NOTARY_PASSWORD, APPLE_TEAM_ID
 #
-# Usage: notarize.sh <Restock.app | Restock.dmg>
+# Usage: notarize.sh <SnugHarbor.app | SnugHarbor.dmg>
 set -euo pipefail
-target="${1:?usage: notarize.sh <Restock.app | Restock.dmg>}"
+target="${1:?usage: notarize.sh <SnugHarbor.app | SnugHarbor.dmg>}"
 
 if [[ -n "${NOTARY_KEY_ID:-}" ]]; then
     creds=(--key "${NOTARY_KEY_FILE:?}" --key-id "$NOTARY_KEY_ID" --issuer "${NOTARY_ISSUER_ID:?}")

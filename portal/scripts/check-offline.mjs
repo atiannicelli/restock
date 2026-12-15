@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fails the build if the portal bundle refers to anything off the Restock Mac. The portal has to work with no
+// Fails the build if the portal bundle refers to anything off the Snug Harbor Mac. The portal has to work with no
 // internet, so every script, style, font, image, glyph and tile must come from the same origin. A small allowlist
 // covers URLs that are never fetched: XML namespaces, links in library error messages and licence comments.
 // SKIPPED files are documents for people to read, not resources the portal loads.

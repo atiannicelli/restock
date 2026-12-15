@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Restock doesn't work as it should.
+description: Something in Snug Harbor doesn't work as it should.
 labels: [bug]
 body:
   - type: markdown
@@ -24,9 +24,9 @@ body:
     validations:
       required: true
   - type: input
-    id: restock-version
+    id: harbor-version
     attributes:
-      label: Restock version
+      label: Snug Harbor version
       description: From Settings > About in the menu bar app, or the DMG name. Say if you built it from source, with the commit.
     validations:
       required: true
@@ -64,5 +64,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant lines from /Library/Logs/Restock/ (restockd.log and the service logs). Remove anything private first.
+      description: Relevant lines from /Library/Logs/SnugHarbor/ (harbord.log and the service logs). Remove anything private first.
       render: text

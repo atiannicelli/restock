@@ -1,4 +1,4 @@
-// Draws Restock's icon (a small desktop computer with an Americas-facing globe on top) and writes:
+// Draws Snug Harbor's icon (a small desktop computer with an Americas-facing globe on top) and writes:
 //   packaging/icon/AppIcon.svg          the 1024 px master
 //   packaging/macos/AppIcon.iconset/    PNGs for iconutil, rendered by Chromium
 //   portal/public/favicon.svg           the portal's favicon

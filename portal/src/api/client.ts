@@ -109,7 +109,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 }
 
 /**
- * Sends a request to the portal API. Ask operations without the `restock_client` cookie get `client_required`,
+ * Sends a request to the portal API. Ask operations without the `harbor_client` cookie get `client_required`,
  * whose response sets the cookie, so that one is retried once.
  */
 export async function request(path: string, options: RequestOptions = {}): Promise<Response> {

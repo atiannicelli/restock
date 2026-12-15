@@ -126,7 +126,7 @@ export function Sources(_: PageProps) {
           Links to their websites need the internet.
         </p>
         <p class="small">
-          Restock itself is open source software built on other open source projects; their licences are in the{' '}
+          Snug Harbor itself is open source software built on other open source projects; their licences are in the{' '}
           <a href="/third-party-notices.txt" target="_blank" rel="noopener">
             third-party notices
           </a>

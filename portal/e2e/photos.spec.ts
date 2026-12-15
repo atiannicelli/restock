@@ -10,7 +10,7 @@ test('photos shows how to connect the Immich apps', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Photos' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Immich' })).toHaveAttribute('href', /:2283$/);
   await expect(page.getByRole('img', { name: 'QR code for http://192.168.1.20:2283' })).toBeVisible();
-  await expect(page.getByText('http://restock.local:2283')).toBeVisible();
+  await expect(page.getByText('http://harbor.local:2283')).toBeVisible();
   await expectAccessible(page);
 });
 

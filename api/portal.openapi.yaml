@@ -1,22 +1,22 @@
 openapi: 3.1.0
 info:
-  title: Restock portal API
+  title: Snug Harbor portal API
   version: 0.1.0
   license:
     name: Apache-2.0
     identifier: Apache-2.0
-  summary: The API behind the Restock web portal, served by restockd's gateway on the Mac and, when sharing is on, the LAN.
+  summary: The API behind the Snug Harbor web portal, served by harbord's gateway on the Mac and, when sharing is on, the LAN.
   description: |
     The portal API powers the web portal that people on the local network use: status, the library, maps, place and
-    address search, Ask (the local AI) and the Sources page. It is the contract between `restockd` (Go) and the
-    portal (TypeScript), which `restockd` embeds and serves. See [docs/architecture.md](../docs/architecture.md) for
+    address search, Ask (the local AI) and the Sources page. It is the contract between `harbord` (Go) and the
+    portal (TypeScript), which `harbord` embeds and serves. See [docs/architecture.md](../docs/architecture.md) for
     how the pieces behave.
 
     ## Transport and routes
 
     - The gateway serves the portal and this API on `127.0.0.1` at all times, and on every LAN interface while sharing
       is on. The port is 80, or 8080 when 80 can't be bound. The portal calls the API on its own origin, so the full
-      path of `GET /status` is `/api/v1/status` on whatever host the browser used (`restock.local`, the IP address or
+      path of `GET /status` is `/api/v1/status` on whatever host the browser used (`harbor.local`, the IP address or
       `127.0.0.1`).
     - The gateway answers only to IP addresses, single-label names, `localhost` and names under LAN-only domains
       (`.local`, `.lan`, `.home.arpa`, `.internal` and similar). A request whose `Host` is any other domain gets
@@ -44,7 +44,7 @@ info:
     - The LAN side is read-only apart from Ask: creating and deleting Ask sessions, sending messages, stopping an
       answer and (when the admin allows it) uploading session documents. Nothing here changes what is stocked, the
       schedules or sharing. That is the [admin API](admin.openapi.yaml), which is only on the Mac.
-    - **Client cookie.** The gateway gives every browser a random `restock_client` cookie (128 bits, `HttpOnly`,
+    - **Client cookie.** The gateway gives every browser a random `harbor_client` cookie (128 bits, `HttpOnly`,
       `SameSite=Strict`, `Path=/`, one year), setting it on any response to a request that doesn't carry one. Ask
       sessions and session documents belong to that cookie, and a browser sees only its own. Ask operations called
       without the cookie return `401 client_required`; that response sets the cookie, so the client retries once.
@@ -63,7 +63,7 @@ info:
     - Coordinates are WGS 84 decimal degrees, as separate `lat` and `lon` query parameters and as
       `{"lat": …, "lon": …}` objects in bodies. A `bbox` query parameter is `west,south,east,north`. A `bbox` in a
       body is the array `[west, south, east, north]`.
-    - Language parameters and fields are BCP 47 tags (`en`, `pt-BR`). `restockd` converts them to the ISO 639-3
+    - Language parameters and fields are BCP 47 tags (`en`, `pt-BR`). `harbord` converts them to the ISO 639-3
       codes kiwix-serve uses.
     - Search endpoints page with `limit` and `offset`; `next_offset` is `null` on the last page. `total` may be an
       estimate for library search.
@@ -76,13 +76,13 @@ info:
     ## Errors
 
     Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`).
-    `type` is `urn:restock:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
+    `type` is `urn:snug-harbor:problem:<code>` and the same `<code>` is repeated in `code`, so clients can switch on it.
 
     | Code | Status | Meaning |
     |---|---|---|
     | `bad_request` | 400 | The request is malformed |
     | `bad_request` | 421 | The `Host` header isn't one the gateway answers to |
-    | `client_required` | 401 | Ask needs the `restock_client` cookie. This response sets it; retry once |
+    | `client_required` | 401 | Ask needs the `harbor_client` cookie. This response sets it; retry once |
     | `cross_origin` | 403 | A state-changing request came from another origin |
     | `uploads_disabled` | 403 | The admin hasn't allowed LAN uploads, or no embedding model is stocked |
     | `not_found` | 404 | No such resource, or it belongs to another client |
@@ -99,7 +99,7 @@ info:
     | `queue_full` | 503 | Ask already has the maximum number of requests waiting; see `Retry-After` |
 servers:
   - url: /api/v1
-    description: Same origin as the portal (http://restock.local, the Mac's IP address, or 127.0.0.1)
+    description: Same origin as the portal (http://harbor.local, the Mac's IP address, or 127.0.0.1)
 security: []
 tags:
   - name: Status
@@ -113,7 +113,7 @@ tags:
   - name: Places
     description: Offline place, address and division search from the Overture search index
   - name: Ask
-    description: Chat with the local AI. Sessions belong to the browser's `restock_client` cookie.
+    description: Chat with the local AI. Sessions belong to the browser's `harbor_client` cookie.
   - name: Documents
     description: Library documents the admin uploaded, which Ask can search
   - name: Files
@@ -629,7 +629,7 @@ paths:
       operationId: listAskSessions
       summary: List this browser's Ask sessions
       security:
-        - restockClient: []
+        - harborClient: []
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
@@ -658,7 +658,7 @@ paths:
       summary: Start an Ask session
       description: Each client can start 20 sessions a minute. Over that, the response is `429 rate_limited`.
       security:
-        - restockClient: []
+        - harborClient: []
       requestBody:
         required: false
         content:
@@ -691,9 +691,9 @@ paths:
       tags: [Ask]
       operationId: getAskSession
       summary: Get a session with its messages and documents
-      description: A session owned by another browser's `restock_client` cookie returns `404 not_found`, the same as an unknown id.
+      description: A session owned by another browser's `harbor_client` cookie returns `404 not_found`, the same as an unknown id.
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '200':
           description: The session
@@ -710,7 +710,7 @@ paths:
       operationId: updateAskSession
       summary: Rename a session
       security:
-        - restockClient: []
+        - harborClient: []
       requestBody:
         required: true
         content:
@@ -738,7 +738,7 @@ paths:
       summary: Delete a session and its documents
       description: Stops any answer in progress first.
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '204':
           description: Deleted
@@ -773,7 +773,7 @@ paths:
         Errors found before the stream starts (validation, a busy session, a full queue) come back as ordinary
         problem responses instead of a stream.
       security:
-        - restockClient: []
+        - harborClient: []
       requestBody:
         required: true
         content:
@@ -819,7 +819,7 @@ paths:
         has already finished, the stream holds only its `done` or `error` event. `EventSource` works here because this
         is a `GET`.
       security:
-        - restockClient: []
+        - harborClient: []
       parameters:
         - name: Last-Event-ID
           in: header
@@ -847,7 +847,7 @@ paths:
         Stops generating, or removes the request from the queue. The partial answer is kept with state `stopped`, and
         an open stream ends with `done`. Does nothing when the session is idle.
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '204':
           description: Stopped, or nothing was running
@@ -865,7 +865,7 @@ paths:
       operationId: listSessionDocuments
       summary: List the documents attached to a session
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '200':
           description: Documents
@@ -891,10 +891,10 @@ paths:
         Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
         is extracted and embedded in the background; the document is `processing` until then, and
         `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
-        and 5 files per session by default. restockd reads PDF, HTML, Markdown and plain text itself and converts
+        and 5 files per session by default. harbord reads PDF, HTML, Markdown and plain text itself and converts
         DOCX and RTF to text with macOS `textutil`.
       security:
-        - restockClient: []
+        - harborClient: []
       requestBody:
         required: true
         content:
@@ -939,7 +939,7 @@ paths:
       operationId: getSessionDocument
       summary: Get a session document
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '200':
           description: The document
@@ -956,7 +956,7 @@ paths:
       operationId: deleteSessionDocument
       summary: Remove a document from a session
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '204':
           description: Deleted
@@ -975,7 +975,7 @@ paths:
       operationId: getSessionDocumentContent
       summary: Download a session document's original file
       security:
-        - restockClient: []
+        - harborClient: []
       responses:
         '200':
           $ref: '#/components/responses/DocumentFile'
@@ -1082,7 +1082,7 @@ paths:
       summary: Publisher, licence, attribution and version of every stocked item
       description: |
         Every stock entry that is serving or whose volume is offline, including runtimes such as kiwix-serve and
-        Ollama, so the Sources page can credit everything Restock serves.
+        Ollama, so the Sources page can credit everything Snug Harbor serves.
       responses:
         '200':
           description: Sources, grouped by category and sorted by title
@@ -1154,7 +1154,7 @@ paths:
                     type: array
                     items:
                       type: string
-                    examples: [['http://restock.local/media', 'http://192.168.1.20/media']]
+                    examples: [['http://harbor.local/media', 'http://192.168.1.20/media']]
         '503':
           $ref: '#/components/responses/SectionUnavailable'
   /photos:
@@ -1164,7 +1164,7 @@ paths:
       summary: Where to reach the Immich photo server
       description: |
         Immich can't run under a path, so the gateway serves it on its own port. People sign in with the account the
-        admin made for them in Restock and back up their phones from the Immich app. Unavailable with
+        admin made for them in Snug Harbor and back up their phones from the Immich app. Unavailable with
         `waiting_for_login` while the Mac waits for the admin to log in before Photos can start.
       x-phase: '3'
       responses:
@@ -1183,7 +1183,7 @@ paths:
                     type: array
                     items:
                       type: string
-                    examples: [['http://restock.local:2283', 'http://192.168.1.20:2283']]
+                    examples: [['http://harbor.local:2283', 'http://192.168.1.20:2283']]
                   port:
                     type: integer
                     examples: [2283]
@@ -1238,10 +1238,10 @@ paths:
 
 components:
   securitySchemes:
-    restockClient:
+    harborClient:
       type: apiKey
       in: cookie
-      name: restock_client
+      name: harbor_client
       description: Random per-browser id set by the gateway. Ask sessions and session documents belong to it.
 
   parameters:
@@ -1358,12 +1358,12 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     ClientRequired:
-      description: The `restock_client` cookie is missing (`client_required`). This response sets it.
+      description: The `harbor_client` cookie is missing (`client_required`). This response sets it.
       headers:
         Set-Cookie:
           schema:
             type: string
-            examples: ['restock_client=3f9c…; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict']
+            examples: ['harbor_client=3f9c…; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict']
       content:
         application/problem+json:
           schema:
@@ -1598,7 +1598,7 @@ components:
         type:
           type: string
           format: uri
-          examples: ['urn:restock:problem:section_unavailable']
+          examples: ['urn:snug-harbor:problem:section_unavailable']
         title:
           type: string
         status:
@@ -1649,12 +1649,12 @@ components:
       properties:
         name:
           type: string
-          const: Restock
+          const: Snug Harbor
         hostname:
-          description: The Bonjour name actually registered, for example `restock.local` or `restock-2.local`.
+          description: The Bonjour name actually registered, for example `harbor.local` or `harbor-2.local`.
           type: string
         version:
-          description: The restockd version.
+          description: The harbord version.
           type: string
         time:
           description: The Mac's clock, so clients with no internet time can show "as of".
@@ -1670,7 +1670,7 @@ components:
             type: string
             format: uri
           examples:
-            - ['http://restock.local/', 'http://192.168.1.20/']
+            - ['http://harbor.local/', 'http://192.168.1.20/']
         connectivity:
           type: object
           required: [state, since]
@@ -2177,8 +2177,8 @@ components:
         `glyphs` and `sprite` are optional, so a client must draw the map without them:
 
         - Without `glyphs`, the portal renders labels with the Noto Sans fonts bundled in it.
-        - Symbol layers name their icons `restock-<group>` for places in an emergency group (the group ids from
-          `GET /places/categories`, for example `restock-hospital`) and `restock-pin` for a dropped pin. When there
+        - Symbol layers name their icons `harbor-<group>` for places in an emergency group (the group ids from
+          `GET /places/categories`, for example `harbor-hospital`) and `harbor-pin` for a dropped pin. When there
           is no `sprite`, or it lacks one of these icons, the portal draws the icon itself.
       type: object
       required: [version, sources, layers]
@@ -2199,11 +2199,11 @@ components:
         glyphs:
           description: Present only when the map fonts are stocked. Absent means the portal's bundled Noto Sans.
           type: string
-          examples: ['http://restock.local/maps/assets/fonts/{fontstack}/{range}.pbf']
+          examples: ['http://harbor.local/maps/assets/fonts/{fontstack}/{range}.pbf']
         sprite:
-          description: Present only when the map icons are stocked. The portal draws any `restock-*` icon it lacks.
+          description: Present only when the map icons are stocked. The portal draws any `harbor-*` icon it lacks.
           type: string
-          examples: [http://restock.local/maps/assets/sprites/v4/light]
+          examples: [http://harbor.local/maps/assets/sprites/v4/light]
       additionalProperties: true
 
     # ---------- Places ----------
@@ -3119,7 +3119,7 @@ components:
     SourceCode:
       description: >-
         Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the
-        upstream archive is at most 50 MB, Restock stocks it with the item and `archive_url` serves it from this
+        upstream archive is at most 50 MB, Snug Harbor stocks it with the item and `archive_url` serves it from this
         server; larger archives are linked only.
       type: object
       required: [url, archive_url, archive_bytes]

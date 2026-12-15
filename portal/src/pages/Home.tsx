@@ -41,7 +41,7 @@ function Hero({ status }: { status: Status }) {
       ready = { icon: 'alert', text: 'Mostly offline-ready. The last offline check found something to look at on the Mac.' };
       break;
     case 'failed':
-      ready = { icon: 'alert', text: 'Not offline-ready yet. The last offline check failed; see the Restock app on the Mac.' };
+      ready = { icon: 'alert', text: 'Not offline-ready yet. The last offline check failed; see the Snug Harbor app on the Mac.' };
       break;
     default:
       ready = { icon: 'clock', text: "The offline check hasn't run yet." };
@@ -196,7 +196,7 @@ function Share({ status }: { status: Status }) {
   const target = qrUrl(status.urls);
   return (
     <section class="section card" aria-labelledby="share-title">
-      <h2 id="share-title">Open Restock on another device</h2>
+      <h2 id="share-title">Open Snug Harbor on another device</h2>
       <div class="share">
         {target && <QrCode text={target} label={`QR code for ${target}`} />}
         <div>
@@ -220,7 +220,7 @@ export function Home(_: PageProps) {
   const { status, sections, error, reload } = useStatus();
 
   if (!status || !sections) {
-    if (error) return <ErrorView error={error} retry={reload} title="Can't reach Restock" />;
+    if (error) return <ErrorView error={error} retry={reload} title="Can't reach Snug Harbor" />;
     return <Loading />;
   }
   const sorted = [...sections].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));

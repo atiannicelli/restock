@@ -1,7 +1,7 @@
 name: regions
 
 # When Overture publishes a new release, rebuilds regions.json with simplified polygons (reads about 4.6 GB of
-# division_area GeoParquet), then re-signs and publishes the catalog with it. The catalog gets a new version so restockd
+# division_area GeoParquet), then re-signs and publishes the catalog with it. The catalog gets a new version so harbord
 # fetches the new regions.json at its next sync. The committed box-only catalog/regions.json stays the fallback the
 # app bundles. packaging/README.md lists the secrets and variables this needs.
 
@@ -40,13 +40,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: restockd/go.mod
-          cache-dependency-path: restockd/go.sum
+          go-version-file: harbord/go.mod
+          cache-dependency-path: harbord/go.sum
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Build restockd
-        working-directory: restockd
-        run: go build -tags=sqlite_fts5 -o "$RUNNER_TEMP/restockd" ./cmd/restockd
+      - name: Build harbord
+        working-directory: harbord
+        run: go build -tags=sqlite_fts5 -o "$RUNNER_TEMP/harbord" ./cmd/harbord
 
       - name: Check for a new Overture release
         id: check
@@ -54,7 +54,7 @@ jobs:
           RELEASE: ${{ inputs.release || 'latest' }}
           FORCE: ${{ inputs.force || false }}
         run: |
-          release="$("$RUNNER_TEMP/restockd" catalog regions --print-release --release "$RELEASE")"
+          release="$("$RUNNER_TEMP/harbord" catalog regions --print-release --release "$RELEASE")"
           published="$RUNNER_TEMP/published-regions.json"
           packaging/scripts/fetch-pages-file.sh catalog/v1/regions.json > "$published"
           current=""
@@ -77,7 +77,7 @@ jobs:
         run: |
           out="$RUNNER_TEMP/regions/regions.json"
           mkdir -p "$(dirname "$out")"
-          "$RUNNER_TEMP/restockd" catalog regions --geometry --release "$RELEASE" --out "$out"
+          "$RUNNER_TEMP/harbord" catalog regions --geometry --release "$RELEASE" --out "$out"
           bytes="$(wc -c < "$out")"
           echo "regions.json is $((bytes / 1048576)) MB"
           # GitHub Pages rejects files over 100 MB.
@@ -90,7 +90,7 @@ jobs:
       - name: Build and sign the catalog with it
         if: steps.check.outputs.build == 'true'
         env:
-          RESTOCK_RELEASE: '1'
+          HARBOR_RELEASE: '1'
           CATALOG_KEY: ${{ secrets.CATALOG_MINISIGN_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.CATALOG_MINISIGN_PASSWORD }}
           CATALOG_PUBKEY: ${{ vars.CATALOG_PUBKEY }}

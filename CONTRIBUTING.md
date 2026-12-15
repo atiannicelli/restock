@@ -1,6 +1,6 @@
-# Contributing to Restock
+# Contributing to Snug Harbor
 
-Thanks for helping. Restock has one maintainer, [@atiannicelli](https://github.com/atiannicelli), who reviews every
+Thanks for helping. Snug Harbor has one maintainer, [@atiannicelli](https://github.com/atiannicelli), who reviews every
 pull request. Fork the repository, make your change on a branch in your fork and open a pull request against `main`.
 For anything larger than a small fix, open an issue first so we can agree on the approach before you write code.
 
@@ -15,7 +15,7 @@ test instructions:
 
 | Part | Instructions |
 |---|---|
-| `restockd/` | [restockd/README.md](restockd/README.md): `make test`, `make vet` and dev mode |
+| `harbord/` | [harbord/README.md](harbord/README.md): `make test`, `make vet` and dev mode |
 | `portal/` | [portal/README.md](portal/README.md): lint, typecheck, unit and end-to-end tests against the mock |
 | `app/` | [app/README.md](app/README.md): `swift test`, snapshots and running against the mock |
 | `api/` | [api/README.md](api/README.md): linting and bundling the contracts |
@@ -31,12 +31,12 @@ Run the tests for every part you change; CI runs all of them on each pull reques
 ## Proposing a catalog item
 
 The catalog is the easiest place to start. To suggest a source without writing YAML, open a
-[catalog source issue](https://github.com/atiannicelli/restock/issues/new?template=catalog_source.yml). To add it
+[catalog source issue](https://github.com/atiannicelli/snug-harbor/issues/new?template=catalog_source.yml). To add it
 yourself, follow [Adding or changing an item](docs/catalog.md#adding-or-changing-an-item) in docs/catalog.md. Each
 item is one file in `catalog/items/` and must have:
 
 - **A source from the original publisher** or its official mirror: `homepage`, `publisher` and the adapter's `source`
-  config. Restock never re-hosts content.
+  config. Snug Harbor never re-hosts content.
 - **A licence**: `licence.spdx` (an SPDX expression, or `LicenseRef-<name>`), `licence.name` and `licence.url`
   pointing at the publisher's own terms. If you aren't sure the terms allow sharing on a private network, set
   `licence.review: true` and explain in `licence.notes`.
@@ -54,7 +54,7 @@ In the pull request, say where the item comes from and how you checked its licen
 
 ## Sign-off
 
-Restock uses the [Developer Certificate of Origin](https://developercertificate.org/). Sign off every commit to
+Snug Harbor uses the [Developer Certificate of Origin](https://developercertificate.org/). Sign off every commit to
 certify that you wrote it or have the right to submit it under the project's licence:
 
 ```sh

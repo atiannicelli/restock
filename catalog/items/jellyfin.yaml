@@ -2,7 +2,7 @@
 schema_version: 1
 id: jellyfin
 title: Jellyfin media server
-summary: Plays your movies, TV, music and audiobooks from the Restock media folders on every TV, phone and computer at home, through the Jellyfin apps or a browser.
+summary: Plays your movies, TV, music and audiobooks from the Snug Harbor media folders on every TV, phone and computer at home, through the Jellyfin apps or a browser.
 category: media
 tags:
 - video
@@ -55,7 +55,7 @@ serve:
 storage:
   dir: runtimes
 notes: >-
-  Pinned in the catalog, so a catalog update is what moves Jellyfin to a new version. Restock backs up Jellyfin's data
+  Pinned in the catalog, so a catalog update is what moves Jellyfin to a new version. Snug Harbor backs up Jellyfin's data
   before switching and keeps the previous version for rollback; a new major version waits for the admin's approval.
-  The server package includes jellyfin-web (GPL-2.0, https://github.com/jellyfin/jellyfin-web). Restock never copies
-  media into the stockpile: people add their own files to the Restock media folders.
+  The server package includes jellyfin-web (GPL-2.0, https://github.com/jellyfin/jellyfin-web). Snug Harbor never copies
+  media into the stockpile: people add their own files to the Snug Harbor media folders.

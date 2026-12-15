@@ -6,7 +6,7 @@ interface Watch {
 }
 
 /**
- * Every test fails if the page logs an error, breaks the CSP, or asks for anything that isn't on the Restock Mac.
+ * Every test fails if the page logs an error, breaks the CSP, or asks for anything that isn't on the Snug Harbor Mac.
  */
 export const test = base.extend<{ watch: Watch }>({
   watch: [

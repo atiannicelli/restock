@@ -27,7 +27,7 @@ variants:
   title: Linux on Apple silicon
   tier: standard
   approx_bytes: 745726879
-  approx_note: The kernel comes inside a 676 MB Kata Containers archive; Restock keeps only the 31 MB kernel.
+  approx_note: The kernel comes inside a 676 MB Kata Containers archive; Snug Harbor keeps only the 31 MB kernel.
 default_variant: linux-arm64
 licence:
   spdx: Apache-2.0 AND GPL-2.0-only

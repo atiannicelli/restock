@@ -1,12 +1,12 @@
-# Restock APIs
+# Snug Harbor APIs
 
-Two OpenAPI 3.1 contracts define how the parts of Restock talk to each other. `restockd` implements both. The
+Two OpenAPI 3.1 contracts define how the parts of Snug Harbor talk to each other. `harbord` implements both. The
 menu-bar app and the portal are their only clients.
 
 | Contract | Server | Client | Transport |
 |---|---|---|---|
-| [`admin.openapi.yaml`](admin.openapi.yaml) | `restockd` | SwiftUI menu-bar app | HTTP/1.1 over the Unix socket `/Library/Application Support/Restock/run/admin.sock`, base path `/v1` |
-| [`portal.openapi.yaml`](portal.openapi.yaml) | `restockd` gateway | LAN web portal | HTTP on the gateway (loopback, plus the LAN when sharing is on), base path `/api/v1` |
+| [`admin.openapi.yaml`](admin.openapi.yaml) | `harbord` | SwiftUI menu-bar app | HTTP/1.1 over the Unix socket `/Library/Application Support/SnugHarbor/run/admin.sock`, base path `/v1` |
+| [`portal.openapi.yaml`](portal.openapi.yaml) | `harbord` gateway | LAN web portal | HTTP on the gateway (loopback, plus the LAN when sharing is on), base path `/api/v1` |
 
 The behaviour behind each endpoint is described in [docs/architecture.md](../docs/architecture.md). If the contract and
 the architecture disagree, fix one of them in the same pull request.
@@ -17,7 +17,7 @@ Both contracts:
 
 - use `snake_case` JSON, RFC 3339 UTC timestamps and integer byte sizes;
 - prefix ids with their type and a ULID (`stk_`, `job_`, `pln_`, `alr_`, `doc_`, `rdy_`, `ses_`, `msg_`);
-- return errors as RFC 9457 problem details with `type: urn:restock:problem:<code>` and the same `code`, listed in each
+- return errors as RFC 9457 problem details with `type: urn:snug-harbor:problem:<code>` and the same `code`, listed in each
   contract's description;
 - stream live updates as server-sent events whose `data:` lines each hold one JSON event, with a `type` discriminator;
 - mark later-phase operations with `x-phase`, which return `501 not_implemented` until that phase ships;
@@ -30,8 +30,8 @@ kiwix-serve's own paging.
 
 ## Portal deep links
 
-The portal is a single-page app with hash routes, so other parts of Restock can link straight to a view. The Mac app
-appends a route to a portal address (for example `http://restock.local/` or one of the admin API's `LanState.urls`),
+The portal is a single-page app with hash routes, so other parts of Snug Harbor can link straight to a view. The Mac app
+appends a route to a portal address (for example `http://harbor.local/` or one of the admin API's `LanState.urls`),
 and Ask citations use the map routes for places and addresses. Query values are URL-encoded and use the same formats
 as the portal API.
 
@@ -52,7 +52,7 @@ Use one map form per link; if several are present, `place` wins, then `group`, `
 `#/maps` route also takes `style`, a style id from `GET /maps` (`styles[].id`). It overrides the browser's saved
 style and is ignored if unknown.
 
-For example, `http://restock.local/#/maps?group=pharmacy&lat=42.3601&lon=-71.0589&near=Boston%20City%20Hall` lists
+For example, `http://harbor.local/#/maps?group=pharmacy&lat=42.3601&lon=-71.0589&near=Boston%20City%20Hall` lists
 the nearest pharmacies to Boston City Hall.
 
 ## Validating

@@ -78,7 +78,7 @@ function sendJson(res: Res, status: number, body: unknown, headers: Record<strin
 }
 
 function sendProblem(res: Res, p: HttpProblem): void {
-  const body: Problem = { type: `urn:restock:problem:${p.code}`, title: p.title, status: p.status, code: p.code, ...p.extra };
+  const body: Problem = { type: `urn:snug-harbor:problem:${p.code}`, title: p.title, status: p.status, code: p.code, ...p.extra };
   res.writeHead(p.status, { 'Content-Type': 'application/problem+json', ...p.headers });
   res.end(JSON.stringify(body));
 }
@@ -112,15 +112,15 @@ function cookies(req: Req): Record<string, string> {
 
 // Like the gateway, any response to a request without the cookie sets one.
 function giveClientCookie(req: Req, res: Res): void {
-  if (cookies(req).restock_client) return;
+  if (cookies(req).harbor_client) return;
   const value = `c${hash(`${Date.now()}${Math.random()}`).toString(36)}${hash(String(Math.random())).toString(36)}`;
-  res.setHeader('Set-Cookie', `restock_client=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`);
+  res.setHeader('Set-Cookie', `harbor_client=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`);
 }
 
 function clientOf(req: Req): string {
-  const id = cookies(req).restock_client;
+  const id = cookies(req).harbor_client;
   if (id) return id;
-  throw new HttpProblem(401, 'client_required', 'This browser needs a Restock client cookie');
+  throw new HttpProblem(401, 'client_required', 'This browser needs a Snug Harbor client cookie');
 }
 
 function checkOrigin(req: Req): void {
@@ -576,7 +576,7 @@ async function uploadDocument(req: Req, session: NonNullable<ReturnType<typeof a
   if (!file || typeof file === 'string') throw invalid('file', 'Choose a file to upload');
   if (file.size > info.uploads.max_bytes) throw new HttpProblem(413, 'file_too_large', 'The file is too large');
   const type = file.type || (file.name.endsWith('.md') ? 'text/markdown' : '');
-  if (!info.uploads.media_types.includes(type)) throw new HttpProblem(415, 'unsupported_media_type', 'Restock can read PDF, text and Markdown files');
+  if (!info.uploads.media_types.includes(type)) throw new HttpProblem(415, 'unsupported_media_type', 'Snug Harbor can read PDF, text and Markdown files');
   const data = new Uint8Array(await file.arrayBuffer());
   const title = String(form.get('title') ?? '').trim() || file.name.replace(/\.[^.]+$/, '');
   const id = ulid('doc', 500 + Math.floor(Math.random() * 100000));
@@ -736,7 +736,7 @@ export function createMockApi(): MockApi {
       if (theme !== 'light' && theme !== 'dark') throw notFound('There is no such style');
       const info = mapsInfo();
       const origin = `http://${host}`;
-      return json(res, buildStyle({ overview: info.overview, regions: info.regions, theme, resolveUrl: (u) => `${origin}${u}`, name: `Restock ${theme}` }));
+      return json(res, buildStyle({ overview: info.overview, regions: info.regions, theme, resolveUrl: (u) => `${origin}${u}`, name: `Snug Harbor ${theme}` }));
     }
     if (p === '/places/search') {
       const { limit, offset } = page(params);

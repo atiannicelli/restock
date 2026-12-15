@@ -61,7 +61,7 @@ export function useMediaQuery(query: string): boolean {
 
 export function useDocumentTitle(title: string): void {
   useEffect(() => {
-    document.title = title ? `${title} · Restock` : 'Restock';
+    document.title = title ? `${title} · Snug Harbor` : 'Snug Harbor';
   }, [title]);
 }
 

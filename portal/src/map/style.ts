@@ -460,7 +460,7 @@ const PLACES: ThemeLayers = {
       minzoom: 12,
       filter: ['all', ['>=', ['coalesce', ['get', 'confidence'], 1], 0.5], ['!=', placeGroupExpression(), 'other']],
       layout: {
-        'icon-image': ['concat', 'restock-', placeGroupExpression()],
+        'icon-image': ['concat', 'harbor-', placeGroupExpression()],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.7, 16, 1],
         'icon-allow-overlap': false,
         'symbol-sort-key': ['match', placeGroupExpression(), ...GROUP_ORDER.flatMap((g, i) => [g, i]), 99] as ExpressionSpecification,
@@ -573,7 +573,7 @@ export function buildStyle(input: StyleInput): StyleSpecification {
   }
   return {
     version: 8,
-    name: input.name ?? `Restock ${input.theme}`,
+    name: input.name ?? `Snug Harbor ${input.theme}`,
     metadata: { 'restock:theme': input.theme },
     sources: specs,
     layers,

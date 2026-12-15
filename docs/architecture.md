@@ -1,6 +1,6 @@
-# Restock architecture
+# Snug Harbor architecture
 
-This document describes how Restock is built: the processes, where data lives, how items are stocked and restocked,
+This document describes how Snug Harbor is built: the processes, where data lives, how items are stocked and restocked,
 how storage is planned, how maps, search and the AI work, how sharing on the local network works, and how the Mac
 recovers on its own after a power cut. The API contracts are in [`api/admin.openapi.yaml`](../api/admin.openapi.yaml)
 and [`api/portal.openapi.yaml`](../api/portal.openapi.yaml), and the catalog format is in [catalog.md](catalog.md).
@@ -33,14 +33,14 @@ and [`api/portal.openapi.yaml`](../api/portal.openapi.yaml), and the catalog for
    anyone logs in.
 5. **One door to the network.** Every helper listens on `127.0.0.1`. The gateway is the only process that listens on
    the LAN, and only while sharing is on.
-6. **From the publisher.** Content is downloaded from its publisher and verified. Restock never re-hosts it.
+6. **From the publisher.** Content is downloaded from its publisher and verified. Snug Harbor never re-hosts it.
 
 ## Overview
 
 ```mermaid
 flowchart LR
   subgraph Mac["Always-on Mac"]
-    App["Restock.app<br/>menu bar"] -- "admin API<br/>Unix socket" --> D["restockd"]
+    App["SnugHarbor.app<br/>menu bar"] -- "admin API<br/>Unix socket" --> D["harbord"]
     D --> GW["Gateway"]
     D --> PL["Scheduler and<br/>pipeline"]
     D --> SUP["Supervisor"]
@@ -53,30 +53,30 @@ flowchart LR
   end
   NET(("Publishers")) -. "stocking only" .-> PL
   CAT["Signed catalog"] -. "daily sync" .-> D
-  LAN["Phones and laptops"] -- "restock.local" --> GW
+  LAN["Phones and laptops"] -- "harbor.local" --> GW
 ```
 
-The Mac runs one daemon, `restockd`. It keeps the catalog, the stock list and the schedules, downloads and verifies
+The Mac runs one daemon, `harbord`. It keeps the catalog, the stock list and the schedules, downloads and verifies
 content, supervises the helper servers that serve it, and runs the gateway that the local network talks to. The
-menu-bar app is a thin admin client. The portal is a web app embedded in `restockd`.
+menu-bar app is a thin admin client. The portal is a web app embedded in `harbord`.
 
 ## Components
 
 | Component | Language | Runs as | Role |
 |---|---|---|---|
-| `restockd` | Go | LaunchDaemon, user `_restock` | Catalog sync, stock list, schedules, adapters, pre-flight, the restock pipeline, supervision, the gateway, connectivity monitoring, Bonjour, the Ask orchestrator, the admin and portal APIs |
-| Restock.app | Swift (SwiftUI) | The logged-in admin | Menu-bar app: onboarding, catalog browser, stock list, storage plans, sharing, readiness, alerts and logs |
-| `restock-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting volumes, applying `pmset` and firewall settings, installing Apple's `container` runtime. Only the app calls it, over XPC |
-| Portal | TypeScript, Vite, MapLibre GL, pmtiles.js | Browser | The LAN web app, embedded in `restockd` with `go:embed`. No CDN, no remote fonts, no remote scripts |
-| `kiwix-serve` | C++ (official arm64 build) | Child of `restockd` | Serves ZIM files and their full-text search |
-| `ollama` | Go (official arm64 build) | Child of `restockd` | Runs the AI models on the Apple GPU |
-| `textutil` | macOS | Run by `restockd` | Converts uploaded DOCX and RTF documents to text for Ask |
-| Jellyfin | .NET (official macOS arm64 build), with `ffmpeg` | Child of `restockd` (Phase 2) | Media server for movies, TV, music and audiobooks, with its own accounts and apps |
-| Kolibri, Open WebUI | Python | Children of `restockd` (Phase 2) | Learning platform, optional chat UI |
-| Apple `container` | Swift (Apple's signed release) | Run by `restockd`'s containers agent (Phase 3) | Runs Linux container images, each in its own lightweight VM, without Docker |
+| `harbord` | Go | LaunchDaemon, user `_harbor` | Catalog sync, stock list, schedules, adapters, pre-flight, the restock pipeline, supervision, the gateway, connectivity monitoring, Bonjour, the Ask orchestrator, the admin and portal APIs |
+| SnugHarbor.app | Swift (SwiftUI) | The logged-in admin | Menu-bar app: onboarding, catalog browser, stock list, storage plans, sharing, readiness, alerts and logs |
+| `harbor-helper` | Swift | LaunchDaemon, root, on demand | The few privileged actions: creating the service user, adopting volumes, applying `pmset` and firewall settings, installing Apple's `container` runtime. Only the app calls it, over XPC |
+| Portal | TypeScript, Vite, MapLibre GL, pmtiles.js | Browser | The LAN web app, embedded in `harbord` with `go:embed`. No CDN, no remote fonts, no remote scripts |
+| `kiwix-serve` | C++ (official arm64 build) | Child of `harbord` | Serves ZIM files and their full-text search |
+| `ollama` | Go (official arm64 build) | Child of `harbord` | Runs the AI models on the Apple GPU |
+| `textutil` | macOS | Run by `harbord` | Converts uploaded DOCX and RTF documents to text for Ask |
+| Jellyfin | .NET (official macOS arm64 build), with `ffmpeg` | Child of `harbord` (Phase 2) | Media server for movies, TV, music and audiobooks, with its own accounts and apps |
+| Kolibri, Open WebUI | Python | Children of `harbord` (Phase 2) | Learning platform, optional chat UI |
+| Apple `container` | Swift (Apple's signed release) | Run by `harbord`'s containers agent (Phase 3) | Runs Linux container images, each in its own lightweight VM, without Docker |
 | Immich | Node.js, Python, PostgreSQL, Valkey (official arm64 images) | Containers on Apple `container` (Phase 3) | Photo library and phone photo backup |
 
-Inside `restockd`:
+Inside `harbord`:
 
 ```mermaid
 flowchart TB
@@ -93,11 +93,11 @@ flowchart TB
   CORE --> CON["Connectivity monitor"]
   CON --> GW["Gateway and Bonjour"]
   CORE --> BUS["Event bus"]
-  CORE --> DB[("restockd.db")]
+  CORE --> DB[("harbord.db")]
 ```
 
 - **Catalog sync** fetches `catalog.json` and `regions.json` with their minisign signatures, verifies them against the
-  public key built into `restockd`, and keeps the last good copy.
+  public key built into `harbord`, and keeps the last good copy.
 - **Pre-flight planner** turns a list of changes into a storage plan per volume (see [Storage
   pre-flight](#storage-pre-flight)).
 - **Scheduler** decides what is due and queues jobs. **Job queue** runs them with concurrency limits. **Pipeline** runs
@@ -107,17 +107,17 @@ flowchart TB
 - **Connectivity monitor** probes the internet and drives automatic sharing. **Gateway and Bonjour** serve the LAN.
 - **Event bus** fans out progress and state changes to the admin API's event stream and the portal's status.
 
-Go libraries embedded in `restockd`: `go-pmtiles` (extracts and dry runs), DuckDB (search index builds, with the
+Go libraries embedded in `harbord`: `go-pmtiles` (extracts and dry runs), DuckDB (search index builds, with the
 `httpfs` and `spatial` extensions linked in), SQLite with FTS5, R*Tree and `sqlite-vec`, `age` (the Phase 2 vault) and
 minisign verification. Everything else is the Go standard library.
 
 ## Process model and supervision
 
-`restockd` is registered with `SMAppService` from the app bundle as a LaunchDaemon (label
-`io.github.atiannicelli.restock.daemon`). It runs as the dedicated service user `_restock`, which has no shell and no
+`harbord` is registered with `SMAppService` from the app bundle as a LaunchDaemon (label
+`io.github.atiannicelli.snug-harbor.daemon`). It runs as the dedicated service user `_harbor`, which has no shell and no
 home folder, and is started by launchd at boot, before any login. launchd keeps it alive (`KeepAlive`).
 
-`restockd` starts each helper as a child in its own process group, with a minimal environment and its working directory
+`harbord` starts each helper as a child in its own process group, with a minimal environment and its working directory
 on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
 
 | Service | Port | Notes |
@@ -130,7 +130,7 @@ on the stockpile. Helpers bind to `127.0.0.1` on fixed ports:
 | Open WebUI | 8705 | Phase 2, add-on |
 | Immich server | 8706 | Phase 3. Served on the LAN at port `2283` through the gateway. Its Postgres, Valkey and machine learning stay inside their containers |
 
-A non-default port keeps Restock's Ollama separate from any Ollama the user runs. `--nodatealiases` also serves each
+A non-default port keeps Snug Harbor's Ollama separate from any Ollama the user runs. `--nodatealiases` also serves each
 book under its name without the date (`wikipedia_en_all_maxi`), so links, bookmarks and Ask citations keep working
 after a restock replaces the file. `--blockexternal` stops pages from linking out to the internet.
 
@@ -156,24 +156,24 @@ stateDiagram-v2
 - A crash or three failed probes in a row restart the service with exponential backoff (1 second doubling to 5 minutes).
 - Five restarts within 10 minutes mark it `failed` and raise an alert. It then stays down until someone starts it from
   the menu bar.
-- On start, `restockd` kills any orphaned children recorded in its pid files. On exit, it stops each process group.
+- On start, `harbord` kills any orphaned children recorded in its pid files. On exit, it stops each process group.
 - A service with nothing to serve (for example Kiwix with no ZIM files) stays `stopped`. One whose runtime isn't
   stocked is `unavailable`.
 
-Logs go to `/Library/Logs/Restock/<service>.log`, rotated at 10 MB with five files kept.
+Logs go to `/Library/Logs/SnugHarbor/<service>.log`, rotated at 10 MB with five files kept.
 
-**Jellyfin.** `restockd` runs Jellyfin as `_restock`, like the other helpers, with its data and configuration in
+**Jellyfin.** `harbord` runs Jellyfin as `_harbor`, like the other helpers, with its data and configuration in
 `<state>/jellyfin`, its cache on the media drive and `ffmpeg` from its own runtime entry (the macOS build of Jellyfin
 has none). It writes `network.xml` before each start: base URL `/media`, bound to `127.0.0.1:8704`, `127.0.0.1` as a
 known proxy so Jellyfin takes client addresses from `X-Forwarded-For`, and no UPnP or auto-discovery. The first time
-Jellyfin answers, `restockd` completes its setup through Jellyfin's own API:
+Jellyfin answers, `harbord` completes its setup through Jellyfin's own API:
 
-- an admin account, whose generated password the app saves in the admin's Keychain (`restockd` keeps a copy in its
-  database, because `_restock` can't write to anyone's Keychain);
+- an admin account, whose generated password the app saves in the admin's Keychain (`harbord` keeps a copy in its
+  database, because `_harbor` can't write to anyone's Keychain);
 - a Movies, TV, Music and Audiobooks library, each on its own media folder;
 - a passwordless **Household** account for TVs and shared devices, which can't change settings or delete anything
   (Jellyfin 12 asks every account for a password at sign-in, so people leave it empty);
-- the server name **Restock**, the plugin repository and plugin auto-updates off, because Restock decides what changes
+- the server name **Snug Harbor**, the plugin repository and plugin auto-updates off, because Snug Harbor decides what changes
   on the server, and hardware transcoding with VideoToolbox on.
 
 Setup runs again if a step fails or the media drive changes; it repoints the libraries at the folders on the new drive
@@ -181,70 +181,70 @@ and never moves files. Libraries the admin deletes in Jellyfin stay deleted. The
 creates Jellyfin accounts through the same API, and removing someone turns their account off rather than deleting it,
 so their watch history is still there if they're added again. Each person can have accounts in more than one app:
 when Immich is stocked, the same list creates an Immich account with the same password, whose login email is the
-person's name in lower case at `restock.local` (`sam@restock.local`).
+person's name in lower case at `harbor.local` (`sam@restock.local`).
 
 Jellyfin watches the media folders for new files, but only the folders of libraries it has already found something
-in. So while a Restock library is empty, `restockd` checks its folder every 30 seconds, and once files have arrived
+in. So while a Snug Harbor library is empty, `harbord` checks its folder every 30 seconds, and once files have arrived
 and stopped changing it asks Jellyfin to scan the libraries, once for each set of files. After that scan Jellyfin
 watches the folder itself.
 
-**Jellyfin upgrades.** Jellyfin rewrites its database when a new version first starts, so `restockd` never switches
+**Jellyfin upgrades.** Jellyfin rewrites its database when a new version first starts, so `harbord` never switches
 versions with Jellyfin running on its data. Before activating another version it stops Jellyfin and copies its data
 and configuration, with the server files of the version that ran on them, to `<state>/jellyfin-backups/<version>`.
 Only the latest copy is kept. A new major version waits for the admin's approval in Settings › Media. **Roll back**
 stops Jellyfin, restores the copy and runs the server files saved with it; every newer version then waits for approval.
 
-**Immich (Phase 3).** Immich officially runs only in containers. `restockd` runs its official arm64 images (server,
+**Immich (Phase 3).** Immich officially runs only in containers. `harbord` runs its official arm64 images (server,
 machine learning, PostgreSQL with VectorChord, and Valkey) on Apple's `container` runtime, which runs each container in
 a lightweight VM, without Docker.
 
-- **The runtime.** The catalog pins a release of Apple's signed installer package. `restock-helper` installs it only
+- **The runtime.** The catalog pins a release of Apple's signed installer package. `harbor-helper` installs it only
   if its SHA-256 is one the helper itself knows and `pkgutil` reports Apple's Developer ID Installer certificate (team
   `UPBK2H6LZM`). The admin installs and updates it from Settings › Photos; an update stops Immich first, because the
   runtime can't be replaced while it runs.
 - **The containers agent.** The runtime registers its services in the caller's per-user launchd domain and answers
-  only callers there, so `restockd`, a system daemon, can't drive it directly. Instead it runs itself in `containers`
-  mode as a LaunchAgent in the Background session of `user/<_restock uid>`, which a role account has without anyone
-  logging in. The agent owns the runtime: it starts it with Restock's own app root and the stocked guest kernel, loads
+  only callers there, so `harbord`, a system daemon, can't drive it directly. Instead it runs itself in `containers`
+  mode as a LaunchAgent in the Background session of `user/<_harbor uid>`, which a role account has without anyone
+  logging in. The agent owns the runtime: it starts it with Snug Harbor's own app root and the stocked guest kernel, loads
   the stocked images when any is missing, creates the network and the Postgres volume, runs the four containers in
-  order and stops everything when asked. `restockd` sends it the stack it wants over a socket in `<state>/run/containers`
+  order and stops everything when asked. `harbord` sends it the stack it wants over a socket in `<state>/run/containers`
   and reads its status. Its watchdog pings Immich every 30 seconds and recreates the stack after three misses.
 - **Memory limits.** Postgres 1 GB, Valkey 256 MB, machine learning 2 GB and the server 2.5 GB, with CPU limits to
-  match. `restockd`'s memory check keeps about 6.3 GB free for Immich, so a large chat model and Immich don't both load
+  match. `harbord`'s memory check keeps about 6.3 GB free for Immich, so a large chat model and Immich don't both load
   on a 16 GB Mac.
 - **Secrets.** Postgres and Valkey get random passwords, kept in `<state>/immich`. The Mac itself can reach them on
   the runtime's internal network, so the passwords are required.
-- **Setup.** The first time Immich answers, `restockd` creates its admin account (the password goes to the admin's
+- **Setup.** The first time Immich answers, `harbord` creates its admin account (the password goes to the admin's
   Keychain from Settings › Photos), points the map at the stocked Overture style when maps are stocked, and turns off
   version checks.
-- **Upgrades.** Like Jellyfin's: before switching versions `restockd` dumps the database with `pg_dump`, stops the
+- **Upgrades.** Like Jellyfin's: before switching versions `harbord` dumps the database with `pg_dump`, stops the
   stack and copies the Postgres volume to `<state>/immich-backups/<version>`. A new major version waits for approval
   and **Roll back** restores the copy.
 - **Before login.** If the runtime won't start while nobody is logged in, the agent reports `waiting_for_login` and
   keeps retrying, so Photos starts when the admin logs in. The readiness checklist then suggests automatic login (see
   [server-setup.md](server-setup.md#automatic-login-for-photos)), and the portal's Photos page says Photos starts when
-  the admin logs in. The rest of Restock, Jellyfin included, still starts at boot.
+  the admin logs in. The rest of Snug Harbor, Jellyfin included, still starts at boot.
 
 ## State and the stockpile layout
 
-Restock keeps its own state on the internal disk:
+Snug Harbor keeps its own state on the internal disk:
 
 ```
-/Library/Application Support/Restock/
-  restockd.db          # SQLite: stock entries, schedules, jobs, history, plans, alerts, settings, Ask sessions
+/Library/Application Support/SnugHarbor/
+  harbord.db          # SQLite: stock entries, schedules, jobs, history, plans, alerts, settings, Ask sessions
   catalog/             # catalog.json, regions.json and their .minisig files (last good copy)
   kiwix/library.xml    # generated: every active ZIM on every volume
   maps/styles/         # generated MapLibre styles
   run/admin.sock       # admin API socket
   run/*.pid
-/Library/Logs/Restock/
+/Library/Logs/SnugHarbor/
 ```
 
 Content lives on one or more **stockpile volumes**: the internal disk, external drives or both. Each volume holds a
-self-describing `Restock/` folder (on the internal disk, `/Users/Shared/Restock`):
+self-describing `SnugHarbor/` folder (on the internal disk, `/Users/Shared/SnugHarbor`):
 
 ```
-<Volume>/Restock/
+<Volume>/SnugHarbor/
   stockpile.json       # volume id, and per stock entry: item, variant, params, version, files, checksums, sizes, licences
   library/<stock_id>/<version>/*.zim
   maps/<stock_id>/<version>/<theme>.pmtiles
@@ -260,7 +260,7 @@ self-describing `Restock/` folder (on the internal disk, `/Users/Shared/Restock`
 Jellyfin's and Immich's own state stays on the internal disk:
 
 ```
-/Library/Application Support/Restock/
+/Library/Application Support/SnugHarbor/
   jellyfin/{data,config,log}/
   jellyfin-backups/<version>/{data,config,server}/   # the copy taken before the last version change
   immich/              # Postgres and Valkey passwords, the machine-learning model cache
@@ -277,18 +277,18 @@ machine-learning models as their own entry, so Immich can be recreated with no i
 - `staging/` is on the same volume as the entry, so the rename never copies data. Staging is cleared of anything not
   owned by a running job at startup.
 - Runtimes are stocked like content, so a Mac can be rebuilt with no internet from a stockpile drive.
-- `stockpile.json` makes a volume portable. Plug a drive into another Restock Mac and *adopt* it: its entries join that
+- `stockpile.json` makes a volume portable. Plug a drive into another Snug Harbor Mac and *adopt* it: its entries join that
   Mac's stock list without downloading again.
 - Ollama keeps a single model store, so all models live on one volume (the internal SSD by default, because models load
   faster from it). Pre-flight enforces this.
 - If a volume disappears (a drive unplugged), its entries are marked `offline`, the services stop serving them, and
   nothing is deleted. They come back when the drive does.
 - The **media drive** is the volume the Jellyfin entry is on. Its `Media/` folders hold the household's own files,
-  which Restock never moves or deletes. They aren't stocked content, so they aren't in `stockpile.json`. Restock creates
-  them owned by `_restock` with an ACL that lets members of `admin` add, rename and delete files in Finder. Moving
+  which Snug Harbor never moves or deletes. They aren't stocked content, so they aren't in `stockpile.json`. Snug Harbor creates
+  them owned by `_harbor` with an ACL that lets members of `admin` add, rename and delete files in Finder. Moving
   Jellyfin to another drive is an ordinary plan move; the admin moves the files themselves.
 
-`restock-helper` *adopts* a volume by creating `Restock/` owned by `_restock`, turning off "Ignore ownership on this
+`harbor-helper` *adopts* a volume by creating `SnugHarbor/` owned by `_harbor`, turning off "Ignore ownership on this
 volume" for external drives, and excluding `staging/` from Spotlight and Time Machine.
 
 ## The restock pipeline
@@ -380,7 +380,7 @@ For each volume, after the plan:
 | `peak_extra` | The largest single `transient` on the volume, because large jobs run one at a time |
 | `peak` | `steady + overhead + peak_extra` |
 | `reserve` | `max(10% of capacity, 20 GB)`, configurable |
-| `available` | Free space now, plus space Restock already uses on the volume |
+| `available` | Free space now, plus space Snug Harbor already uses on the volume |
 | `headroom` | `available − (peak + reserve)` |
 
 Status per volume is **red** if `headroom < 0`, **amber** if `headroom` is under 10% of `steady`, otherwise **green**.
@@ -456,11 +456,11 @@ archives are large (for 2026-11-18.0: base 192 GB, buildings 181 GB, transportat
 
 The size resolver is `go-pmtiles extract --dry-run`, so pre-flight knows the exact bytes before downloading.
 
-**Style.** `restockd` generates a MapLibre style for the stocked maps: the overview at low zooms, each region at
+**Style.** `harbord` generates a MapLibre style for the stocked maps: the overview at low zooms, each region at
 higher zooms, and one source per theme file. Fonts (glyph PBFs) and sprites come from the `runtime-map-assets` item, so
 the style references nothing outside the Mac. When that item isn't stocked, the style leaves out `glyphs` and `sprite`
 and the portal fills in: it renders labels with the Noto Sans fonts bundled in it, and draws the icons the style names
-(`restock-<group>` for each emergency group, such as `restock-hospital`, and `restock-pin`) whenever the sprite lacks
+(`harbor-<group>` for each emergency group, such as `harbor-hospital`, and `harbor-pin`) whenever the sprite lacks
 them. The portal fetches `/api/v1/maps/styles/{id}.json` and reads tiles with pmtiles.js directly from
 `/maps/data/{stock_id}/{theme}.pmtiles`, which the gateway serves with Range support.
 
@@ -480,7 +480,7 @@ online:
 | `divisions`, `divisions_fts`, `divisions_rtree` | Name, subtype (country, region, county, locality), parent names, simplified area |
 | `meta` | Overture release, region, build time, row counts |
 
-Offline, `restockd` queries the database with plain SQLite. Nothing needs DuckDB, or the internet, after the build.
+Offline, `harbord` queries the database with plain SQLite. Nothing needs DuckDB, or the internet, after the build.
 The places API supports:
 
 - name and text search ranked by FTS5 relevance and distance;
@@ -490,7 +490,7 @@ The places API supports:
 
 Emergency groups are a small fixed set mapped from Overture's category taxonomy: `hospital`, `urgent_care`,
 `pharmacy`, `doctor`, `shelter`, `police`, `fire_station`, `water`, `food`, `grocery`, `fuel`, `hardware`, `lodging`
-and `community_centre`. The mapping ships with `restockd` and is applied at build time.
+and `community_centre`. The mapping ships with `harbord` and is applied at build time.
 
 **Attribution.** The map always shows "© OpenStreetMap contributors" and "© Overture Maps Foundation" (and any other
 credit a stocked map carries) in a line at its edge, as ODbL requires. Tapping it lists every stocked map's full
@@ -499,13 +499,13 @@ for places, a per-source licence for addresses).
 
 ## AI and Ask
 
-Ollama runs as a supervised child of `restockd`, bound to loopback, with its model store on the stockpile and the
-Apple GPU (Metal) for inference. Its API is never exposed to the LAN. The portal talks only to `restockd`'s Ask API.
+Ollama runs as a supervised child of `harbord`, bound to loopback, with its model store on the stockpile and the
+Apple GPU (Metal) for inference. Its API is never exposed to the LAN. The portal talks only to `harbord`'s Ask API.
 
 ```mermaid
 sequenceDiagram
   participant B as Browser
-  participant R as restockd Ask
+  participant R as harbord Ask
   participant O as Ollama
   participant T as Tools
   B->>R: POST message
@@ -540,7 +540,7 @@ people can check the answer.
 **Models.** The admin picks the chat model (default: the largest stocked model that has the `tools` capability and fits
 memory) and the embedding model. Models without tool support (for example Gemma 3) are offered only for vision. The
 admin API accepts and stores a `vision_model`, but nothing uses it yet.
-Ollama keeps a model loaded for 30 minutes after its last use. Restock requests are queued, one generation at a time per
+Ollama keeps a model loaded for 30 minutes after its last use. Snug Harbor requests are queued, one generation at a time per
 model. When eight are waiting, new requests get `503` with `Retry-After`.
 
 **Not medical advice.** Small local models make things up, including medicine doses. The first time a browser opens
@@ -548,7 +548,7 @@ Ask, the portal shows a notice that answers are not medical advice, can be wrong
 should be checked against the stocked references and, when possible, a professional. A short version stays under the
 question box at all times.
 
-**Sessions.** LAN users don't have accounts. The gateway gives each browser a random `restock_client` cookie, and Ask
+**Sessions.** LAN users don't have accounts. The gateway gives each browser a random `harbor_client` cookie, and Ask
 sessions belong to that cookie. A browser lists only its own sessions. Sessions are deleted after 30 days without use.
 
 **Documents.** There are two kinds:
@@ -558,10 +558,10 @@ sessions belong to that cookie. A browser lists only its own sessions. Sessions 
 - **Session documents** are attached to one chat from the portal and searched only in that chat. LAN uploads are off by
   default (`allow_uploads: false`). When on, they are limited to 25 MB per file and 5 files per session.
 
-`restockd` reads PDF, HTML, Markdown and plain text itself and converts DOCX and RTF with macOS `/usr/bin/textutil`
+`harbord` reads PDF, HTML, Markdown and plain text itself and converts DOCX and RTF with macOS `/usr/bin/textutil`
 (DOCX falls back to reading the document XML directly). An embedding model must be stocked first; without one, uploads
 get `409 embedding_model_missing`. The text is split into chunks of about
-800 tokens, embedded, and stored in `<primary volume>/Restock/files/documents/` with its vectors in `documents.sqlite`.
+800 tokens, embedded, and stored in `<primary volume>/SnugHarbor/files/documents/` with its vectors in `documents.sqlite`.
 The same database has an FTS5 table, so the portal's unified search can also find library documents by keyword.
 
 **Open WebUI** (Phase 2) is an optional add-on for people who want its interface. It runs behind the gateway on its own
@@ -581,10 +581,10 @@ flowchart LR
   GW --> FL["/files"]
   GW --> P2["/media, /learn<br/>Phase 2"]
   CON["Connectivity<br/>monitor"] -- "share mode" --> LST
-  BJ["Bonjour<br/>restock.local"] -.-> DEV
+  BJ["Bonjour<br/>harbor.local"] -.-> DEV
 ```
 
-**Gateway.** The gateway is an HTTP reverse proxy inside `restockd`.
+**Gateway.** The gateway is an HTTP reverse proxy inside `harbord`.
 
 - It always listens on `127.0.0.1`, so the portal works on the Mac itself.
 - Turning on sharing adds a listener on all interfaces; turning it off closes that listener and its open connections.
@@ -623,7 +623,7 @@ prefix as its base URL. Jellyfin at `/media` is the first. Under an app route:
 - LAN clients may use any method, including `POST`, `PUT` and `DELETE`, and WebSocket upgrades reach the app, which
   Jellyfin's apps use for remote control and playback sync.
 - The same-origin rule doesn't apply, because the apps' native clients send no `Origin` and the app authenticates
-  every request itself. `OPTIONS` goes to the app. The `restock_client` cookie isn't set or passed on.
+  every request itself. `OPTIONS` goes to the app. The `harbor_client` cookie isn't set or passed on.
 - Request bodies are limited per app (64 MiB for `/media`).
 - The gateway sets `X-Forwarded-For` and passes the `Host` the client used. The LAN gate, the `Host` check and the
   framing headers apply as everywhere else. Responses stream without buffering.
@@ -635,14 +635,14 @@ passes LAN port `2283` to Immich on `127.0.0.1:8706` as a *port app*: the app-ro
 port, with no upload size limit, because phone backup uploads whole videos. The map style and `.pmtiles` routes send
 CORS headers, so Immich's web app on port `2283` can load the stocked map from the portal's port.
 
-**Names.** `restockd` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
-It also registers address records for `restock.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
-device already uses the name, it tries `restock-2.local` up to `restock-9.local` and shows the one it got. The portal
+**Names.** `harbord` registers the HTTP service as `_http._tcp` with the system's mDNSResponder (`DNSServiceRegister`).
+It also registers address records for `harbor.local` on each LAN interface (`DNSServiceRegisterRecord`). If another
+device already uses the name, it tries `harbor-2.local` up to `harbor-9.local` and shows the one it got. The portal
 and the menu bar show the IP address and a QR code for devices that can't resolve `.local` names (some Android
 versions).
 
 **Plain HTTP.** The gateway serves plain `http://`, because there is no certificate a LAN device would trust for
-`restock.local` or a bare IP address. Browsers share location only with pages served over HTTPS (or from `localhost`),
+`harbor.local` or a bare IP address. Browsers share location only with pages served over HTTPS (or from `localhost`),
 so phones and laptops on the LAN won't share theirs with the portal. The map's **Find me** button therefore falls back
 to long-pressing the map to mark where you are, and nearest-place searches start from that point.
 
@@ -681,20 +681,20 @@ itself:
 - Settings saved before the modes existed migrate: `auto_enable` on becomes `home`, off becomes `off`.
 
 **Home networks.** The app marks or unmarks the current network with `PUT /lan/network/home`, and onboarding offers it
-as a checklist item. `GET /lan` reports the current network and whether it's home. restockd identifies a network by
+as a checklist item. `GET /lan` reports the current network and whether it's home. harbord identifies a network by
 its default router's MAC address and the subnet: it reads the default route and the router's ARP entry from the
 routing table (a `sysctl`, with no subprocess) and stores a hash of the two. The Wi-Fi network name would be friendlier,
 but macOS only reveals it to processes with Location permission, which a root LaunchDaemon can't ask for; the router's
 MAC address needs no permission, also works on Ethernet, and a different router on the same subnet still counts as a
 different network. If the router's ARP entry has expired but the interface, router address and subnet are unchanged,
-restockd keeps the last identification. When it can't identify the network at all, sharing doesn't turn on by itself
+harbord keeps the last identification. When it can't identify the network at all, sharing doesn't turn on by itself
 and marking returns `409 network_unknown`. Sharing that turned on by itself turns off again when the Mac moves to a
 different network.
 
 ## Unattended recovery
 
 The Mac must come back on its own after a power cut, with no one there to log in. The onboarding wizard's
-**server-readiness checklist** checks and, where the user agrees, applies these settings through `restock-helper`. The
+**server-readiness checklist** checks and, where the user agrees, applies these settings through `harbor-helper`. The
 full procedure is in [server-setup.md](server-setup.md).
 
 | Setting | Why |
@@ -705,9 +705,9 @@ full procedure is in [server-setup.md](server-setup.md).
 | `AutomountDisksWithoutUserLogin` | External stockpile drives mount before anyone logs in |
 | UPS for the Mac and the router | Ride through short cuts and shut down cleanly on long ones |
 | Fixed address (manual IP or a DHCP reservation) | The IP address in QR codes and bookmarks stays the same |
-| Firewall allowance for `restockd` | Lets the LAN reach the gateway with the application firewall on |
+| Firewall allowance for `harbord` | Lets the LAN reach the gateway with the application firewall on |
 
-`restockd` and `ollama` run before login, so a restart needs no human. On boot, `restockd` waits up to five minutes for
+`harbord` and `ollama` run before login, so a restart needs no human. On boot, `harbord` waits up to five minutes for
 the volumes in its stock list to appear, then starts whatever is available and marks the rest `offline`. Interrupted
 jobs resume from their last completed phase.
 
@@ -719,21 +719,21 @@ content. Personal documents belong in the Phase 2 vault, which has its own encry
 **Threat model.** People on the LAN are trusted to read, not to change anything. The Mac's admin user is trusted
 completely. The internet is untrusted: everything downloaded is verified, and the catalog is signed.
 
-- **No telemetry**, no accounts and no remote access. Restock connects only to the catalog, the publishers in your stock
+- **No telemetry**, no accounts and no remote access. Snug Harbor connects only to the catalog, the publishers in your stock
   list and the connectivity probes.
-- **Catalog signing.** `catalog.json` and `regions.json` are signed with minisign (Ed25519) in CI. `restockd` refuses
+- **Catalog signing.** `catalog.json` and `regions.json` are signed with minisign (Ed25519) in CI. `harbord` refuses
   a catalog that doesn't verify or that is older than the one it has.
 - **Download verification.** Publisher checksums where they exist, then size and format checks for everything. Runtimes
   are pinned to a SHA-256 in the catalog.
-- **Least privilege.** `restockd` runs as `_restock`, which owns only the Restock folders. `restock-helper` runs as
+- **Least privilege.** `harbord` runs as `_harbor`, which owns only the Snug Harbor folders. `harbor-helper` runs as
   root only for the setup actions listed above, only when the app asks over XPC, and checks the app's code signature.
-- **Admin socket.** `/Library/Application Support/Restock/run/admin.sock` is owned by `_restock` with group `admin`
-  and mode `0660`. `_restock` isn't a member of `admin`, so `restock-helper` gives the `run/` folder (mode `0750`) the
-  `admin` group and the socket inherits it. If the folder has another group, `restockd` logs a warning and makes the
-  socket `0666`. Either way `restockd` checks the caller's credentials (`LOCAL_PEERCRED`) and accepts only root, its
+- **Admin socket.** `/Library/Application Support/SnugHarbor/run/admin.sock` is owned by `_harbor` with group `admin`
+  and mode `0660`. `_harbor` isn't a member of `admin`, so `harbor-helper` gives the `run/` folder (mode `0750`) the
+  `admin` group and the socket inherits it. If the folder has another group, `harbord` logs a warning and makes the
+  socket `0666`. Either way `harbord` checks the caller's credentials (`LOCAL_PEERCRED`) and accepts only root, its
   own user and members of `admin`.
 - **LAN hardening.** The LAN side is read-only. Every helper listens on loopback. Upload size limits and per-client
-  rate limits apply to Ask (20 new sessions and 10 messages a minute). The `restock_client` cookie is `HttpOnly` and
+  rate limits apply to Ask (20 new sessions and 10 messages a minute). The `harbor_client` cookie is `HttpOnly` and
   `SameSite=Strict`. `POST`, `PATCH` and `DELETE` requests need an `Origin` whose host matches the `Host` (or
   `Sec-Fetch-Site: same-origin`); anything else gets `403 cross_origin`. The portal sends this Content Security
   Policy, so a page can't load anything from the internet:
@@ -757,10 +757,10 @@ completely. The internet is untrusted: everything downloaded is verified, and th
 
 ## The offline guarantee
 
-After a successful stock, nothing Restock serves needs the internet:
+After a successful stock, nothing Snug Harbor serves needs the internet:
 
 - Every helper binary, model, font, sprite, style and script is on the Mac.
-- The portal is embedded in `restockd` and its Content Security Policy blocks remote loads.
+- The portal is embedded in `harbord` and its Content Security Policy blocks remote loads.
 - Search, places and Ask run against local indexes.
 - The DuckDB build runs only at stock time; offline queries use plain SQLite.
 
@@ -776,11 +776,11 @@ The result is a list of checks with pass, warn or fail, and a fix for each failu
 
 ## Updates and distribution
 
-- Restock ships as a signed and notarized DMG, and as a Homebrew cask (`brew install --cask restock`).
-- The daemon and helper live inside the app bundle (`Contents/MacOS/restockd`, `Contents/Library/LaunchDaemons/*.plist`)
+- Snug Harbor ships as a signed and notarized DMG, and as a Homebrew cask (`brew install --cask restock`).
+- The daemon and helper live inside the app bundle (`Contents/MacOS/harbord`, `Contents/Library/LaunchDaemons/*.plist`)
   and are registered with `SMAppService`, so updating the app updates them. Sparkle handles updates for DMG installs.
   The cask sets `auto_updates true` so Homebrew defers to Sparkle.
-- After an update, the app asks `restockd` to restart. Jobs pause at a phase boundary and resume.
+- After an update, the app asks `harbord` to restart. Jobs pause at a phase boundary and resume.
 - The catalog updates independently of the app, daily, from GitHub Pages.
 
 ## Risks to validate in the MVP spike
@@ -788,9 +788,9 @@ The result is a list of checks with pass, warn or fail, and a fix for each failu
 | Risk | Plan |
 |---|---|
 | Metal access for `ollama` started by a pre-login LaunchDaemon | Test on macOS 26. Fallback: run `ollama` as a LaunchAgent for a dedicated auto-login account, which FileVault-off already allows |
-| Binding port 80 as `_restock` | macOS lets unprivileged processes bind low ports on all interfaces; confirm for the loopback and wildcard listeners. Fallbacks: launchd socket activation, or port 8080 |
+| Binding port 80 as `_harbor` | macOS lets unprivileged processes bind low ports on all interfaces; confirm for the loopback and wildcard listeners. Fallbacks: launchd socket activation, or port 8080 |
 | Overview map size by zoom | Dry runs measured 1.8 GB (z6) and 9.7 GB (z8). Confirm the styling at the overview-to-region handover |
 | Search index size | Estimated at 2.1 GB for Massachusetts with addresses. Measure the real database |
-| `restock.local` with mDNSResponder | Confirm `DNSServiceRegisterRecord` from a daemon, and name conflicts |
-| Apple `container` starting before login | Proven with a role account on a Mac already booted; the cold-boot test on the server Mac is in [spikes.md](../restockd/docs/spikes.md#4-immich-on-apple-container-before-login). Fallback: Photos waits for the admin's login, and the checklist suggests automatic login |
+| `harbor.local` with mDNSResponder | Confirm `DNSServiceRegisterRecord` from a daemon, and name conflicts |
+| Apple `container` starting before login | Proven with a role account on a Mac already booted; the cold-boot test on the server Mac is in [spikes.md](../harbord/docs/spikes.md#4-immich-on-apple-container-before-login). Fallback: Photos waits for the admin's login, and the checklist suggests automatic login |
 | Licences under review | See [catalog.md](catalog.md#licences-and-attribution) |

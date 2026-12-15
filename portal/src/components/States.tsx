@@ -21,7 +21,7 @@ export function errorText(error: unknown): string {
     }
     return error.problem.detail || error.problem.title;
   }
-  if (error instanceof TypeError) return "Can't reach the Restock Mac. Check that you're on its Wi-Fi network.";
+  if (error instanceof TypeError) return "Can't reach the Snug Harbor Mac. Check that you're on its Wi-Fi network.";
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 

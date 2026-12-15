@@ -2,7 +2,7 @@
 schema_version: 1
 id: runtime-container
 title: Apple container
-summary: Apple's runtime for Linux containers, each in its own lightweight virtual machine. Restock runs Immich with it.
+summary: Apple's runtime for Linux containers, each in its own lightweight virtual machine. Snug Harbor runs Immich with it.
 category: runtime
 phase: '3'
 hidden: true
@@ -44,6 +44,6 @@ serve:
 storage:
   dir: runtimes
 notes: >-
-  Pinned in the catalog. The package is signed by Apple (team UPBK2H6LZM); the Mac app asks restock-helper to install it
-  after checking the signature and this hash, because it installs into /usr/local as root. Restock stops Photos before
+  Pinned in the catalog. The package is signed by Apple (team UPBK2H6LZM); the Mac app asks harbor-helper to install it
+  after checking the signature and this hash, because it installs into /usr/local as root. Snug Harbor stops Photos before
   installing a new version.

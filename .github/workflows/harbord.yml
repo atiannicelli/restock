@@ -1,0 +1,86 @@
+name: harbord
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "harbord/**"
+      - "api/**"
+      - "catalog/**"
+      - "packaging/scripts/build-catalog.sh"
+      - "packaging/scripts/catalog-pubkey.sh"
+      - ".github/workflows/harbord.yml"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: harbord
+    env:
+      CGO_ENABLED: "1"
+      GOFLAGS: -tags=sqlite_fts5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: harbord/go.mod
+          cache-dependency-path: harbord/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      - name: Build
+        run: make build
+
+  # release.yml and regions.yml build harbord on Linux to sign the catalog and build regions.json.
+  linux:
+    name: Linux catalog build
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "1"
+      GOFLAGS: -tags=sqlite_fts5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: harbord/go.mod
+          cache-dependency-path: harbord/go.sum
+
+      - name: go build and vet
+        working-directory: harbord
+        run: |
+          go build ./...
+          go vet ./...
+
+      - name: go test (catalog and regions)
+        working-directory: harbord
+        run: go test -count=1 ./internal/catalog/... ./internal/regions/...
+
+      - name: Build, sign and verify the catalog with a throwaway key
+        env:
+          HARBOR_RELEASE: "1"
+          MINISIGN_PASSWORD: throwaway
+        run: |
+          (cd harbord && go run ./cmd/harbord catalog keygen --out "$RUNNER_TEMP/throwaway" >/dev/null)
+          CATALOG_KEY_FILE="$RUNNER_TEMP/throwaway.key" packaging/scripts/build-catalog.sh "$RUNNER_TEMP/catalog"

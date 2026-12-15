@@ -1,8 +1,8 @@
 {
-  "name": "restock-portal",
+  "name": "harbor-portal",
   "version": "0.1.0",
   "private": true,
-  "description": "The Restock LAN web portal served at http://restock.local",
+  "description": "The Snug Harbor LAN web portal served at http://harbor.local",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

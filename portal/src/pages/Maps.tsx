@@ -29,8 +29,8 @@ import { readParams, type MapParams } from '../map/params';
 import { overlayFont } from '../map/style';
 import { currentRoute, navigate, type Params } from '../router';
 
-const OVERLAY = 'restock-overlay';
-const STYLE_KEY = 'restock.map-style';
+const OVERLAY = 'harbor-overlay';
+const STYLE_KEY = 'harbor.map-style';
 const PLACE_LAYER = /-place-(emergency|label|dot)$/;
 
 type PinKind = 'place' | 'address' | 'division' | 'point' | 'me';
@@ -391,7 +391,7 @@ export default function Maps({ route }: PageProps) {
       setCoverageNote(
         regions.length
           ? "There's no detailed map stocked for this area, only the world overview."
-          : 'Only the world overview is stocked. Add a region in the Restock app for street detail.',
+          : 'Only the world overview is stocked. Add a region in the Snug Harbor app for street detail.',
       );
     } else {
       setCoverageNote(null);
@@ -544,7 +544,7 @@ export default function Maps({ route }: PageProps) {
         <h1>Maps</h1>
         <Unavailable reason={data.reason} title="Maps aren't available">
           <p>
-            Choose a region and the world overview in the Restock app on the Mac, then restock to bring the maps
+            Choose a region and the world overview in the Snug Harbor app on the Mac, then restock to bring the maps
             here.
           </p>
         </Unavailable>

@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: gomod
-    directory: /restockd
+    directory: /harbord
     schedule:
       interval: weekly
     groups:

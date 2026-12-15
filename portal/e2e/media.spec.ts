@@ -15,7 +15,7 @@ test('media lists the libraries and how to connect the Jellyfin apps', async ({ 
   );
   await expect(page.getByText('42 titles')).toBeVisible();
   await expect(page.getByRole('img', { name: 'QR code for http://192.168.1.20/media' })).toBeVisible();
-  await expect(page.getByText('http://restock.local/media')).toBeVisible();
+  await expect(page.getByText('http://harbor.local/media')).toBeVisible();
   await expectAccessible(page);
 });
 

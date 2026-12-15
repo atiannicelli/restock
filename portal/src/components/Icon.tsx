@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 
-/** Outline icons on a 24 × 24 grid, drawn for Restock. */
+/** Outline icons on a 24 × 24 grid, drawn for Snug Harbor. */
 const PATHS = {
   home: 'M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9',
   library: 'M4 4.5h5a3 3 0 0 1 3 3V20a2.5 2.5 0 0 0-2.5-2.5H4zM20 4.5h-5a3 3 0 0 0-3 3V20a2.5 2.5 0 0 1 2.5-2.5H20z',

@@ -1,7 +1,7 @@
 name: notices
 
-# THIRD_PARTY_NOTICES.txt must list every dependency Restock ships. Regenerate it with
-# `python3 scripts/generate_notices.py` after changing restockd, portal or app dependencies.
+# THIRD_PARTY_NOTICES.txt must list every dependency Snug Harbor ships. Regenerate it with
+# `python3 scripts/generate_notices.py` after changing harbord, portal or app dependencies.
 on:
   push:
     branches: [main]
@@ -9,9 +9,9 @@ on:
       - 'THIRD_PARTY_NOTICES.txt'
       - 'scripts/generate_notices.py'
       - 'packaging/notices/**'
-      - 'restockd/go.mod'
-      - 'restockd/go.sum'
-      - 'restockd/internal/pmtiles/LICENSE'
+      - 'harbord/go.mod'
+      - 'harbord/go.sum'
+      - 'harbord/internal/pmtiles/LICENSE'
       - 'portal/package.json'
       - 'portal/package-lock.json'
       - 'app/Package.swift'
@@ -42,8 +42,8 @@ jobs:
           xcode-version: latest-stable
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: restockd/go.mod
-          cache-dependency-path: restockd/go.sum
+          go-version-file: harbord/go.mod
+          cache-dependency-path: harbord/go.sum
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -51,7 +51,7 @@ jobs:
           cache-dependency-path: portal/package-lock.json
       - name: Fetch dependencies
         run: |
-          (cd restockd && go mod download)
+          (cd harbord && go mod download)
           (cd portal && npm ci --ignore-scripts)
           (cd app && swift package resolve)
       - run: python3 scripts/generate_notices.py --check
