@@ -42,7 +42,7 @@ func (d *Daemon) openStores(ctx context.Context) error {
 	d.sup = supervisor.New(d.cfg, d.bus, d.al, d.log.With("component", "supervisor"), supervisor.Options{})
 	d.sup.KillOrphans()
 
-	d.kiwix = kiwix.New(kiwix.Options{Config: d.cfg, Supervisor: d.sup, Stores: d.storeList,
+	d.kiwix = kiwix.New(kiwix.Options{Config: d.cfg, Supervisor: d.sup, Stores: d.storeList, Alerts: d.al,
 		Log: d.log.With("component", "kiwix")})
 	d.ollama = ollama.New(ollama.Options{Config: d.cfg, Supervisor: d.sup, ModelsDir: d.vols.ModelsDir,
 		Log: d.log.With("component", "ollama")})
@@ -155,6 +155,7 @@ func (d *Daemon) boot(ctx context.Context) {
 	d.syncRetired(ctx)
 	d.pipe.Reconcile(ctx)
 	d.kiwix.Refresh(ctx)
+	go d.kiwix.Watch(ctx)
 	d.ollama.Refresh(ctx)
 	d.maps.Refresh(ctx)
 	d.media.Refresh(ctx)

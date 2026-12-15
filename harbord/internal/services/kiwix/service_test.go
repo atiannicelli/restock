@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -593,5 +594,70 @@ func TestAcceptLanguages(t *testing.T) {
 	}
 	if l := pickLang(vs, "", "de-AT"); l != "de" {
 		t.Errorf("accept: %s", l)
+	}
+}
+
+// kiwix-serve is run from a copy that carries a regular ad-hoc signature, so macOS lets it use the daemon's Full Disk
+// Access. The downloaded runtime is not changed.
+func TestKiwixServeRunsFromASignedCopy(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("signing is macOS only")
+	}
+	var signed []string
+	old := signBinary
+	signBinary = func(p string) error { signed = append(signed, p); return nil }
+	t.Cleanup(func() { signBinary = old })
+
+	h := newHarness(t)
+	rt := h.runtime()
+	orig, err := findBinary(rt.Dir, "kiwix-serve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(orig)
+	if err := h.svc.Activate(context.Background(), rt); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(h.cfg.KiwixDir(), "bin", "kiwix-serve")
+	if got := h.svc.runtime.binary; got != want {
+		t.Fatalf("binary = %s, want %s", got, want)
+	}
+	if len(signed) != 1 {
+		t.Fatalf("signed %d files, want 1", len(signed))
+	}
+	if after, _ := os.ReadFile(orig); string(after) != string(before) {
+		t.Error("the downloaded runtime was changed")
+	}
+	if st, err := os.Stat(want); err != nil || st.Mode()&0o111 == 0 {
+		t.Errorf("the copy is missing or not executable: %v", err)
+	}
+	// Activating again with nothing changed reuses the copy.
+	if err := h.svc.Activate(context.Background(), rt); err != nil {
+		t.Fatal(err)
+	}
+	if len(signed) != 1 {
+		t.Errorf("signed %d times after a second activation, want 1", len(signed))
+	}
+}
+
+func TestKiwixServeFallsBackWhenSigningFails(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("signing is macOS only")
+	}
+	old := signBinary
+	signBinary = func(string) error { return errors.New("no codesign") }
+	t.Cleanup(func() { signBinary = old })
+
+	h := newHarness(t)
+	rt := h.runtime()
+	orig, _ := findBinary(rt.Dir, "kiwix-serve")
+	if err := h.svc.Activate(context.Background(), rt); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.svc.runtime.binary; got != orig {
+		t.Errorf("binary = %s, want the original %s", got, orig)
+	}
+	if _, err := os.Stat(filepath.Join(h.cfg.KiwixDir(), "bin", "kiwix-serve")); err == nil {
+		t.Error("a failed signing left a copy behind")
 	}
 }
