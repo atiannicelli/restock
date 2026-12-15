@@ -8,6 +8,9 @@ import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The licence comment MapLibre puts in its worker names the version it is, so any version is allowed.
+export const LICENCE_COMMENT = /^https:\/\/github\.com\/maplibre\/maplibre-gl-js\/blob\/v\d+(\.\d+)*\/LICENSE\.txt$/;
+
 export const ALLOWED = new Map([
   ['http://www.w3.org/2000/svg', 'SVG namespace'],
   ['http://www.w3.org/1999/xhtml', 'XHTML namespace'],
@@ -16,7 +19,6 @@ export const ALLOWED = new Map([
   ['http://www.w3.org/XML/1998/namespace', 'XML namespace'],
   ['https://maplibre.org/', 'link in MapLibre attribution and logo controls, which the portal does not add'],
   ['https://maplibre.invalid/', 'base URL MapLibre uses to parse link protocols'],
-  ['https://github.com/maplibre/maplibre-gl-js/blob/v6.21.0/LICENSE.txt', 'MapLibre licence comment'],
   ['https://github.com/mapbox/mapbox-gl-js/issues/2907', 'MapLibre warning text'],
   ['https://wiki.openstreetmap.org/wiki/This_map_requires_WebGL', 'MapLibre WebGL error text'],
   ['https://github.com/protomaps/PMTiles/tree/main/js', 'PMTiles error text'],
@@ -40,7 +42,7 @@ export function scanText(text) {
   for (const re of [ABSOLUTE, RELATIVE]) {
     for (const match of text.matchAll(re)) {
       const url = trimUrl(match[0]);
-      if (ALLOWED.has(url)) continue;
+      if (ALLOWED.has(url) || LICENCE_COMMENT.test(url)) continue;
       const line = text.slice(0, match.index).split('\n').length;
       const start = Math.max(0, match.index - 40);
       found.push({ url, line, context: text.slice(start, match.index + match[0].length + 20).replace(/\s+/g, ' ') });

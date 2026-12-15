@@ -20,6 +20,13 @@ describe('check-offline', () => {
     expect(scanText('a=/^\\/\\//.test(b); c="//"; d="/maps/x"')).toEqual([]);
   });
 
+  it('allows the MapLibre licence comment of any version, and no other GitHub link', () => {
+    for (const v of ['6.21.0', '6.22.0', '7.0.1', '8']) {
+      expect(scanText(`/* Full text of license: https://github.com/maplibre/maplibre-gl-js/blob/v${v}/LICENSE.txt */`)).toEqual([]);
+    }
+    expect(scanText('https://github.com/maplibre/maplibre-gl-js/blob/main/src/x.ts')).toHaveLength(1);
+  });
+
   it('checks every text file in a folder', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'offline-'));
     try {

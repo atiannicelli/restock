@@ -511,8 +511,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-github.com/mattn/go-sqlite3 v1.14.53
-https://pkg.go.dev/github.com/mattn/go-sqlite3@v1.14.53
+github.com/mattn/go-sqlite3 v1.14.54
+https://pkg.go.dev/github.com/mattn/go-sqlite3@v1.14.54
 --------------------------------------------------------------------------------
 The MIT License (MIT)
 
@@ -5206,7 +5206,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ================================================================================
-maplibre-gl 6.21.0 (BSD-3-Clause)
+maplibre-gl 6.22.0 (BSD-3-Clause)
 https://github.com/maplibre/maplibre-gl-js
 --------------------------------------------------------------------------------
 Copyright (c) 2023, MapLibre contributors
