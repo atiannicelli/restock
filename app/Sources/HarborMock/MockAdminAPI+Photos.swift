@@ -40,7 +40,7 @@ extension MockAdminAPI {
             drive: volume.map {
                 .init(volumeId: $0.id, name: $0.name, online: online, capacityBytes: $0.capacityBytes, freeBytes: $0.freeBytes)
             },
-            setup: .init(done: true, at: Date().addingTimeInterval(-6 * 86400), adminEmail: "restock@restock.local"),
+            setup: .init(done: true, at: Date().addingTimeInterval(-6 * 86400), adminEmail: "harbor@harbor.local"),
             upgrade: .init(pending: photos.pending, rolledBack: photos.rolledBack),
             models: true, mapStyle: running ? "\(state.lan.urls.first ?? "http://harbor.local/")api/v1/maps/styles/light.json" : nil,
             timeMachine: .init(
@@ -71,7 +71,7 @@ extension MockAdminAPI {
 
     public func getPhotosAdmin(_ input: Operations.GetPhotosAdmin.Input) async throws -> Operations.GetPhotosAdmin.Output {
         guard photosStatus.state == .running else { return .serviceUnavailable(photosNotReady()) }
-        return .ok(.init(body: .json(.init(username: "restock@restock.local", password: "mock-admin-password"))))
+        return .ok(.init(body: .json(.init(username: "harbor@harbor.local", password: "mock-admin-password"))))
     }
 
     public func approvePhotosUpgrade(_ input: Operations.ApprovePhotosUpgrade.Input) async throws -> Operations.ApprovePhotosUpgrade.Output {

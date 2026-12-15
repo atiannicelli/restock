@@ -230,7 +230,7 @@ Immich, the photo library, runs on Apple's `container` runtime (Phase 3).
   internal disk.
 - **Accounts.** Snug Harbor creates Immich's admin account; **Save Password to Keychain** in Settings › Photos keeps its
   password. Each person under **People** in Settings › Media also gets an Immich account with the same password,
-  signing in with their name at `harbor.local`, for example `sam@restock.local`.
+  signing in with their name at `harbor.local`, for example `sam@harbor.local`.
 - **The Immich app** for iPhone and Android connects to `http://harbor.local:2283`, or the IP address and port shown
   in Settings › Photos and on the portal's Photos page. Turn on backup in the app to copy the phone's photos to the
   Mac whenever it's on the home Wi-Fi.

@@ -742,8 +742,8 @@ func TestUpgradeBackupRollback(t *testing.T) {
 }
 
 func TestAccounts(t *testing.T) {
-	for name, want := range map[string]string{"Sam Smith": "sam-smith@restock.local", "José-María": "jose-maria@restock.local",
-		"  ": "person@restock.local", "O'Neil_2": "o-neil-2@restock.local"} {
+	for name, want := range map[string]string{"Sam Smith": "sam-smith@harbor.local", "José-María": "jose-maria@harbor.local",
+		"  ": "person@harbor.local", "O'Neil_2": "o-neil-2@harbor.local"} {
 		if got := Email(name); got != want {
 			t.Errorf("Email(%q) = %q, want %q", name, got, want)
 		}
@@ -756,7 +756,7 @@ func TestAccounts(t *testing.T) {
 	}
 	h.start("3.4.2")
 	a, err := h.svc.CreateAccount(ctx, "Sam Smith", "pw1")
-	if err != nil || a.Username != "sam-smith@restock.local" || h.immich.users[a.UserID].Password != "pw1" {
+	if err != nil || a.Username != "sam-smith@harbor.local" || h.immich.users[a.UserID].Password != "pw1" {
 		t.Fatalf("create: %v %+v", err, a)
 	}
 	if _, err := h.svc.CreateAccount(ctx, "sam smith", "pw"); !isProblem(err, "account_exists") {

@@ -19,9 +19,8 @@ import (
 
 const (
 	// AdminEmail is the Immich administrator Snug Harbor creates. Immich logs in by email, and nothing is ever mailed.
-	// The domain keeps its old name on purpose: accounts made before the rename live under @restock.local, and
-	// renaming it would orphan them.
-	AdminEmail = "admin@restock.local"
+	// Accounts made before the rename are under @restock.local; they keep working, since they are tracked by id.
+	AdminEmail = "admin@harbor.local"
 	adminName  = "Snug Harbor"
 	apiKeyName = "harbord"
 	// deleteDelayDays keeps a removed person's photos until the admin deletes the account in Immich's admin pages.

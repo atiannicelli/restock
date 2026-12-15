@@ -13,7 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Immich accounts for the People list (jellyfin.AccountProvider). Each person logs in with <slug>@restock.local.
+// Immich accounts for the People list (jellyfin.AccountProvider). Each person logs in with <slug>@harbor.local.
 
 type user struct {
 	ID        string  `json:"id"`
@@ -41,8 +41,7 @@ func Email(name string) string {
 	if slug == "" {
 		slug = "person"
 	}
-	// The domain is the pre-rename one on purpose; see AdminEmail.
-	return slug + "@restock.local"
+	return slug + "@harbor.local"
 }
 
 func (s *Service) users(ctx context.Context, key string) ([]user, error) {

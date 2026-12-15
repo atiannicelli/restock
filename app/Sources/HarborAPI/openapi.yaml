@@ -2031,7 +2031,7 @@ paths:
 
         response: a Jellyfin account named after the person, and an Immich account whose email is the name as a
 
-        slug at `harbor.local` (`sam-smith@restock.local`). A Jellyfin account disabled earlier with the same name
+        slug at `harbor.local` (`sam-smith@harbor.local`). A Jellyfin account disabled earlier with the same name
 
         is enabled again, and a removed Immich account with the same email is restored, keeping their history and
 
@@ -2206,7 +2206,7 @@ paths:
       - Photos
       operationId: getPhotosAdmin
       summary: Immich's administrator account
-      description: 'Snug Harbor creates Immich''s administrator account during setup, with the email `admin@restock.local`.
+      description: 'Snug Harbor creates Immich''s administrator account during setup, with the email `admin@harbor.local`.
         The app
 
         stores this password in the admin''s login Keychain so they can sign in to Immich''s administration pages.

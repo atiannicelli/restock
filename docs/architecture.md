@@ -181,7 +181,7 @@ and never moves files. Libraries the admin deletes in Jellyfin stay deleted. The
 creates Jellyfin accounts through the same API, and removing someone turns their account off rather than deleting it,
 so their watch history is still there if they're added again. Each person can have accounts in more than one app:
 when Immich is stocked, the same list creates an Immich account with the same password, whose login email is the
-person's name in lower case at `harbor.local` (`sam@restock.local`).
+person's name in lower case at `harbor.local` (`sam@harbor.local`).
 
 Jellyfin watches the media folders for new files, but only the folders of libraries it has already found something
 in. So while a Snug Harbor library is empty, `harbord` checks its folder every 30 seconds, and once files have arrived

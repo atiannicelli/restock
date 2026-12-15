@@ -98,7 +98,7 @@ extension MockAdminAPI {
                 jellyfin: .init(userId: UUID().uuidString.lowercased(), username: name),
                 immich: photosEntry == nil ? nil : .init(
                     userId: UUID().uuidString.lowercased(),
-                    username: name.lowercased().filter { $0.isLetter || $0.isNumber } + "@restock.local")))
+                    username: name.lowercased().filter { $0.isLetter || $0.isNumber } + "@harbor.local")))
         media.people.append(person)
         return .created(.init(body: .json(.init(person: person, password: Self.mediaPassword()))))
     }

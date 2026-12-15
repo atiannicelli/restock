@@ -925,7 +925,7 @@ func (f *fakePhotos) CreateAccount(_ context.Context, name, password string) (Ac
 	}
 	id := fmt.Sprintf("im%d", len(f.accounts)+1)
 	f.accounts[id] = password
-	return Account{UserID: id, Username: strings.ToLower(name) + "@restock.local"}, nil
+	return Account{UserID: id, Username: strings.ToLower(name) + "@harbor.local"}, nil
 }
 
 func (f *fakePhotos) DisableAccount(_ context.Context, id string) error {
