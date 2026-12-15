@@ -14,14 +14,14 @@ import (
 	"unicode"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/api"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 )
 
-var stockIDPattern = regexp.MustCompile(`^stk_[0-9A-HJKMNP-TV-Z]{26}$`)
+var storeIDPattern = regexp.MustCompile(`^stk_[0-9A-HJKMNP-TV-Z]{26}$`)
 
-// Per-file facts adapters record in a stock entry's Meta, keyed "<prefix><file name>".
+// Per-file facts adapters record in a store entry's Meta, keyed "<prefix><file name>".
 const (
 	MetaFileTitle    = "file.title:"
 	MetaFileLicence  = "file.licence:"
@@ -29,40 +29,40 @@ const (
 )
 
 type fileEntry struct {
-	ID        string           `json:"id"`
-	StockID   string           `json:"stock_id"`
-	ItemID    string           `json:"item_id"`
-	Title     string           `json:"title"`
-	Filename  string           `json:"filename"`
-	URL       string           `json:"url"`
-	Bytes     int64            `json:"bytes"`
-	MediaType string           `json:"media_type"`
-	Category  string           `json:"category"`
-	Tags      []string         `json:"tags,omitempty"`
-	Language  *string          `json:"language"`
-	Licence   *catalog.Licence `json:"licence"`
-	UpdatedAt *time.Time       `json:"updated_at"`
+	ID        string            `json:"id"`
+	StoreID   string            `json:"store_id"`
+	SupplyID  string            `json:"supply_id"`
+	Title     string            `json:"title"`
+	Filename  string            `json:"filename"`
+	URL       string            `json:"url"`
+	Bytes     int64             `json:"bytes"`
+	MediaType string            `json:"media_type"`
+	Category  string            `json:"category"`
+	Tags      []string          `json:"tags,omitempty"`
+	Language  *string           `json:"language"`
+	Licence   *manifest.Licence `json:"licence"`
+	UpdatedAt *time.Time        `json:"updated_at"`
 }
 
 type collection struct {
-	StockID   string `json:"stock_id"`
-	ItemID    string `json:"item_id"`
+	StoreID   string `json:"store_id"`
+	SupplyID  string `json:"supply_id"`
 	Title     string `json:"title"`
 	Category  string `json:"category"`
 	FileCount int    `json:"file_count"`
 	Bytes     int64  `json:"bytes"`
 }
 
-// FilePath maps a /files/{stock_id}/{rel} request to the file on disk, for the gateway. It only serves files the
-// stock entry lists, so nothing else on the volume is reachable.
-func (s *Server) FilePath(r *http.Request, stockID, rel string) (string, bool) {
+// FilePath maps a /files/{store_id}/{rel} request to the file on disk, for the gateway. It only serves files the
+// store entry lists, so nothing else on the dock is reachable.
+func (s *Server) FilePath(r *http.Request, storeID, rel string) (string, bool) {
 	all, err := s.served(r.Context())
 	if err != nil {
 		return "", false
 	}
 	rel = path.Clean("/" + rel)[1:]
 	for _, sv := range all {
-		if sv.entry.ID != stockID || sv.item.Serve.Service != "files" || sv.entry.State == model.StockOffline {
+		if sv.entry.ID != storeID || sv.item.Serve.Service != "files" || sv.entry.State == model.StoreOffline {
 			continue
 		}
 		dir, ok := s.entryDir(sv.entry)
@@ -78,11 +78,11 @@ func (s *Server) FilePath(r *http.Request, stockID, rel string) (string, bool) {
 	return "", false
 }
 
-func (s *Server) entryDir(e *model.StockEntry) (string, bool) {
-	if s.d.VolumeRoot == nil || e.Internal.Path == "" {
+func (s *Server) entryDir(e *model.StoreEntry) (string, bool) {
+	if s.d.DockRoot == nil || e.Internal.Path == "" {
 		return "", false
 	}
-	root, ok := s.d.VolumeRoot(e.VolumeID)
+	root, ok := s.d.DockRoot(e.DockID)
 	if !ok {
 		return "", false
 	}
@@ -91,11 +91,11 @@ func (s *Server) entryDir(e *model.StockEntry) (string, bool) {
 
 func (s *Server) files(w http.ResponseWriter, r *http.Request) error {
 	qs := r.URL.Query()
-	stockID, category := qs.Get("stock_id"), qs.Get("category")
+	storeID, category := qs.Get("store_id"), qs.Get("category")
 	text := strings.ToLower(strings.TrimSpace(qs.Get("q")))
 	var errs []problem.FieldError
-	if stockID != "" && !stockIDPattern.MatchString(stockID) {
-		errs = append(errs, problem.FieldError{Pointer: "/stock_id", Message: "not a stock id"})
+	if storeID != "" && !storeIDPattern.MatchString(storeID) {
+		errs = append(errs, problem.FieldError{Pointer: "/store_id", Message: "not a store id"})
 	}
 	if category != "" && !validCategory(category) {
 		errs = append(errs, problem.FieldError{Pointer: "/category", Message: "unknown category"})
@@ -126,22 +126,22 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		entries = append(entries, sv)
-		if sv.entry.State != model.StockOffline {
+		if sv.entry.State != model.StoreOffline {
 			online++
 		}
 	}
 	if len(entries) == 0 {
-		return SectionUnavailable("files", "not_stocked")
+		return SectionUnavailable("files", "not_stowed")
 	}
 	if online == 0 {
-		return SectionUnavailable("files", "volume_offline")
+		return SectionUnavailable("files", "dock_offline")
 	}
 
 	collections := []collection{}
 	matches := []fileEntry{}
 	for _, sv := range entries {
 		e, it := sv.entry, sv.item
-		if e.State == model.StockOffline || (stockID != "" && e.ID != stockID) ||
+		if e.State == model.StoreOffline || (storeID != "" && e.ID != storeID) ||
 			(category != "" && it.Category != category) {
 			continue
 		}
@@ -149,7 +149,7 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) error {
 		if !ok {
 			continue
 		}
-		col := collection{StockID: e.ID, ItemID: e.ItemID, Title: e.Title, Category: it.Category}
+		col := collection{StoreID: e.ID, SupplyID: e.SupplyID, Title: e.Title, Category: it.Category}
 		var list []fileEntry
 		for _, name := range e.Internal.Files {
 			if isSourceFile(it, name) {
@@ -192,13 +192,13 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-func (s *Server) fileEntry(e *model.StockEntry, it *catalog.Item, name string, size int64) fileEntry {
+func (s *Server) fileEntry(e *model.StoreEntry, it *manifest.Supply, name string, size int64) fileEntry {
 	meta := e.Internal.Meta
 	base := path.Base(name)
 	f := fileEntry{
 		ID:        e.ID + "/" + name,
-		StockID:   e.ID,
-		ItemID:    e.ItemID,
+		StoreID:   e.ID,
+		SupplyID:  e.SupplyID,
 		Title:     meta[MetaFileTitle+name],
 		Filename:  base,
 		URL:       "/files/" + e.ID + "/" + escapePath(name),
@@ -206,7 +206,7 @@ func (s *Server) fileEntry(e *model.StockEntry, it *catalog.Item, name string, s
 		MediaType: mediaType(base),
 		Category:  it.Category,
 		Tags:      it.Tags,
-		UpdatedAt: utcPtr(e.LastRestockedAt),
+		UpdatedAt: utcPtr(e.LastResuppliedAt),
 	}
 	if f.Title == "" {
 		f.Title = titleFromFilename(base)
@@ -218,7 +218,7 @@ func (s *Server) fileEntry(e *model.StockEntry, it *catalog.Item, name string, s
 	}
 	lic := it.Licence
 	if spdx := meta[MetaFileLicence+name]; spdx != "" {
-		lic = catalog.Licence{SPDX: spdx, Name: spdx, URL: it.Licence.URL}
+		lic = manifest.Licence{SPDX: spdx, Name: spdx, URL: it.Licence.URL}
 	}
 	lic.Varies, lic.Review, lic.Notes = false, false, ""
 	if lic.SPDX != "" {
@@ -257,7 +257,7 @@ func titleFromFilename(name string) string {
 }
 
 func validCategory(c string) bool {
-	for _, ci := range catalog.Categories {
+	for _, ci := range manifest.Categories {
 		if ci.ID == c {
 			return true
 		}

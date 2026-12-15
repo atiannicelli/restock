@@ -19,7 +19,7 @@ import (
 
 const (
 	// AdminEmail is the Immich administrator Snug Harbor creates. Immich logs in by email, and nothing is ever mailed.
-	// Accounts made before the rename are under @restock.local; they keep working, since they are tracked by id.
+	// Accounts made before the rename are under @resupply.local; they keep working, since they are tracked by id.
 	AdminEmail = "admin@harbor.local"
 	adminName  = "Snug Harbor"
 	apiKeyName = "harbord"
@@ -248,7 +248,7 @@ func sub(c map[string]any, name string) map[string]any {
 	return m
 }
 
-// syncMapStyle points Immich's map at Snug Harbor's light and dark styles while a map is stocked, so the photo map
+// syncMapStyle points Immich's map at Snug Harbor's light and dark styles while a map is stowed, so the photo map
 // works with no internet. While none is, Immich keeps its own default (tiles.immich.cloud). A style the admin
 // changed in Immich since Snug Harbor last set it is left alone.
 func (s *Service) syncMapStyle(ctx context.Context, key, current string) error {
@@ -311,7 +311,7 @@ func (s *Service) ready(ctx context.Context) (string, error) {
 	srv, running := s.server, s.last.State == "running"
 	s.mu.Unlock()
 	if srv == nil {
-		return "", problem.Conflict("media_not_stocked", "Immich is not stocked.")
+		return "", problem.Conflict("media_not_stowed", "Immich is not stowed.")
 	}
 	if !running {
 		return "", problem.New(http.StatusServiceUnavailable, "media_not_ready", "Immich isn't running.")

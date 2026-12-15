@@ -9,10 +9,10 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
 )
 
-// ServiceID is the catalog serve.service name of the search index.
+// ServiceID is the manifest serve.service name of the search index.
 const ServiceID = "search"
 
-// Service activates stocked search indexes in an Index.
+// Service activates stowed search indexes in an Index.
 type Service struct {
 	Index *Index
 }
@@ -34,7 +34,7 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 // Deactivate closes the entry's index.
 func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
-		return errors.New("search: no stock entry")
+		return errors.New("search: no store entry")
 	}
 	return s.Index.Close(sv.Entry.ID)
 }
@@ -42,14 +42,14 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 // Health runs a trivial query on the entry's index.
 func (s *Service) Health(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
-		return errors.New("search: no stock entry")
+		return errors.New("search: no store entry")
 	}
 	return s.Index.Ping(ctx, sv.Entry.ID)
 }
 
 func indexPath(sv core.Served) (string, error) {
 	if sv.Entry == nil || sv.Dir == "" {
-		return "", errors.New("search: no stock entry or version folder")
+		return "", errors.New("search: no store entry or version folder")
 	}
 	for _, f := range sv.Files {
 		if path.Base(filepath.ToSlash(f)) == FileName {

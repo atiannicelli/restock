@@ -152,7 +152,7 @@ func strs(s ...string) arr {
 	return out
 }
 
-// styleSource is one theme file of one stocked map.
+// styleSource is one theme file of one stowed map.
 type styleSource struct{ id, theme string }
 
 type layerTemplate func(s styleSource, p look) []obj
@@ -486,7 +486,7 @@ type styleInput struct {
 	glyphs *fonts
 }
 
-// buildStyle builds a MapLibre style from the stocked maps: the world overview underneath, then each region, with
+// buildStyle builds a MapLibre style from the stowed maps: the world overview underneath, then each region, with
 // the same layers for every source so regions blend into the overview.
 func buildStyle(id string, in styleInput) (obj, error) {
 	pal, ok := paletteFor(id)
@@ -505,7 +505,7 @@ func buildStyle(id string, in styleInput) (obj, error) {
 	var sources []styleSource
 	specs := obj{}
 	for i, m := range all {
-		if m.State == model.StockOffline {
+		if m.State == model.StoreOffline {
 			continue
 		}
 		for _, f := range m.Files {
@@ -527,7 +527,7 @@ func buildStyle(id string, in styleInput) (obj, error) {
 	style := obj{
 		"version":  8,
 		"name":     "Snug Harbor " + id,
-		"metadata": obj{"restock:theme": id},
+		"metadata": obj{"resupply:theme": id},
 		"sources":  specs,
 		"layers":   layers,
 	}

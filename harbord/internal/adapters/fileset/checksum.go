@@ -17,7 +17,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/download"
 )
 
-// ChecksumConfig is the catalog's checksum block ($defs/checksum).
+// ChecksumConfig is the manifest's checksum block ($defs/checksum).
 type ChecksumConfig struct {
 	Kind      string `json:"kind"`
 	Algorithm string `json:"algorithm,omitempty"`

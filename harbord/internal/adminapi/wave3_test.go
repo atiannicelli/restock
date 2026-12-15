@@ -10,19 +10,19 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/ask"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/ids"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/preflight"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/scheduler"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/stowplan"
 )
 
 var (
-	_ Planner = (*preflight.Planner)(nil)
-	_ AI      = (*ask.Service)(nil)
+	_ StowPlanner = (*stowplan.StowPlanner)(nil)
+	_ AI          = (*ask.Service)(nil)
 )
 
 // fakePipeline stores entries and jobs directly; the real pipeline is tested in its own package.
@@ -32,26 +32,26 @@ type fakePipeline struct {
 	paused bool
 }
 
-func (p *fakePipeline) UpdateEntry(ctx context.Context, id string, fn func(*model.StockEntry) error) (*model.StockEntry, error) {
+func (p *fakePipeline) UpdateEntry(ctx context.Context, id string, fn func(*model.StoreEntry) error) (*model.StoreEntry, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var e model.StockEntry
-	if err := p.db.Get(ctx, store.KindStock, id, &e); err != nil {
+	var e model.StoreEntry
+	if err := p.db.Get(ctx, store.KindStore, id, &e); err != nil {
 		return nil, err
 	}
 	if err := fn(&e); err != nil {
 		return nil, err
 	}
-	return &e, p.db.Put(ctx, store.KindStock, id, &e)
+	return &e, p.db.Put(ctx, store.KindStore, id, &e)
 }
 
 func (p *fakePipeline) queue(ctx context.Context, id, kind string) (*model.Job, error) {
 	var job *model.Job
-	_, err := p.UpdateEntry(ctx, id, func(e *model.StockEntry) error {
+	_, err := p.UpdateEntry(ctx, id, func(e *model.StoreEntry) error {
 		if e.CurrentJobID != nil {
 			return problem.Conflict("job_already_running", "A job is already running.").With("job_id", *e.CurrentJobID)
 		}
-		job = &model.Job{ID: ids.New(ids.Job), StockID: id, ItemID: e.ItemID, Title: e.Title, Kind: kind, Trigger: "manual",
+		job = &model.Job{ID: ids.New(ids.Job), StoreID: id, SupplyID: e.SupplyID, Title: e.Title, Kind: kind, Trigger: "manual",
 			State: model.JobQueued, Phases: []model.JobPhaseState{}, Attempt: 1, CreatedAt: time.Now().UTC()}
 		e.CurrentJobID = &job.ID
 		return p.db.Put(ctx, store.KindJob, job.ID, job)
@@ -59,8 +59,8 @@ func (p *fakePipeline) queue(ctx context.Context, id, kind string) (*model.Job, 
 	return job, err
 }
 
-func (p *fakePipeline) Restock(ctx context.Context, id string, _ bool) (*model.Job, error) {
-	return p.queue(ctx, id, "restock")
+func (p *fakePipeline) Resupply(ctx context.Context, id string, _ bool) (*model.Job, error) {
+	return p.queue(ctx, id, "resupply")
 }
 
 func (p *fakePipeline) Verify(ctx context.Context, id string) (*model.Job, error) {
@@ -79,7 +79,9 @@ func (p *fakePipeline) CancelJob(ctx context.Context, id string) (*model.Job, er
 	return &j, p.db.Put(ctx, store.KindJob, id, &j)
 }
 
-func (p *fakePipeline) ApplyPlan(context.Context, *model.Plan) ([]model.Job, error) { return nil, nil }
+func (p *fakePipeline) ApplyStowPlan(context.Context, *model.StowPlan) ([]model.Job, error) {
+	return nil, nil
+}
 
 func (p *fakePipeline) Queue() model.Queue {
 	p.mu.Lock()
@@ -103,7 +105,7 @@ func (p *fakePipeline) Resume(context.Context) (model.Queue, error) {
 }
 
 func (p *fakePipeline) EnqueueScheduled(ctx context.Context, id, _ string) (*model.Job, error) {
-	return p.queue(ctx, id, "restock")
+	return p.queue(ctx, id, "resupply")
 }
 
 type fakeServices struct{ started []string }
@@ -176,7 +178,7 @@ func (a *fakeAI) ChatModel(context.Context) *ask.Model {
 	if a.chatID == "" {
 		return nil
 	}
-	return &ask.Model{StockID: a.chatID}
+	return &ask.Model{StoreID: a.chatID}
 }
 func (a *fakeAI) EmbeddingChoice(context.Context) *ask.Model { return nil }
 
@@ -211,79 +213,79 @@ func newWave3(t *testing.T) *wave3 {
 	f := newFixture(t)
 	d := &f.srv.d
 	w := &wave3{fixture: f, pipe: &fakePipeline{db: d.DB}, svc: &fakeServices{}, ai: &fakeAI{set: ask.DefaultAiSettings()}}
-	snap := func() *catalog.Snapshot { return d.Catalog.Store.Snapshot() }
+	snap := func() *manifest.Snapshot { return d.Manifest.Store.Snapshot() }
 	d.Pipeline, d.Services, d.AI = w.pipe, w.svc, w.ai
-	d.Scheduler = scheduler.New(scheduler.Config{DB: d.DB, Catalog: snap, Settings: d.Settings.Get, Stock: w.pipe,
+	d.Scheduler = scheduler.New(scheduler.Config{DB: d.DB, Manifest: snap, Settings: d.Settings.Get, Stores: w.pipe,
 		QueuePaused: func() bool { return w.pipe.Queue().Paused }, Bus: d.Bus, Log: d.Log})
-	tiny := catalog.Item{ID: "tiny", Title: "Tiny", Category: "reference", Phase: "mvp",
-		Source:         catalog.Source{Adapter: "fake", Config: json.RawMessage(`{}`)},
-		Variants:       []catalog.Variant{{ID: "default", Title: "Default", Tier: "essential", ApproxBytes: 1 << 30}},
-		DefaultVariant: "default", Size: catalog.Size{Resolver: "fake", Accuracy: "exact"}, Storage: catalog.Storage{Dir: "library"}}
-	psnap := catalog.NewSnapshot(catalog.File{Version: "2026.01.1", Items: []catalog.Item{tiny}}, nil, "bundled")
+	tiny := manifest.Supply{ID: "tiny", Title: "Tiny", Category: "reference", Phase: "mvp",
+		Source:         manifest.Source{Adapter: "fake", Config: json.RawMessage(`{}`)},
+		Variants:       []manifest.Variant{{ID: "default", Title: "Default", Tier: "essential", ApproxBytes: 1 << 30}},
+		DefaultVariant: "default", Size: manifest.Size{Resolver: "fake", Accuracy: "exact"}, Storage: manifest.Storage{Dir: "library"}}
+	psnap := manifest.NewSnapshot(manifest.File{Version: "2026.01.1", Supplies: []manifest.Supply{tiny}}, nil, "bundled")
 	reg := core.NewRegistry()
 	reg.AddAdapter(tinySource{})
 	reg.AddResolver(tinySource{})
-	d.Planner = preflight.New(preflight.Config{DB: d.DB, Catalog: func() *catalog.Snapshot { return psnap }, Registry: reg,
-		Volumes: d.Volumes, Settings: d.Settings.Get, Bus: d.Bus, Log: d.Log, GPUBudget: func() int64 { return 16 << 30 }})
+	d.StowPlanner = stowplan.New(stowplan.Config{DB: d.DB, Manifest: func() *manifest.Snapshot { return psnap }, Registry: reg,
+		Docks: d.Docks, Settings: d.Settings.Get, Bus: d.Bus, Log: d.Log, GPUBudget: func() int64 { return 16 << 30 }})
 	return w
 }
 
-func (w *wave3) addEntry(t *testing.T, itemID, variant, state string) model.StockEntry {
+func (w *wave3) addEntry(t *testing.T, supplyID, variant, state string) model.StoreEntry {
 	t.Helper()
 	ctx := context.Background()
-	it, ok := w.srv.d.Catalog.Store.Snapshot().Item(itemID)
+	it, ok := w.srv.d.Manifest.Store.Snapshot().Supply(supplyID)
 	if !ok {
-		t.Fatalf("no item %s", itemID)
+		t.Fatalf("no item %s", supplyID)
 	}
-	vols := w.srv.d.Volumes.List()
+	vols := w.srv.d.Docks.List()
 	ver, n, now := "2026-01", int64(1<<30), time.Now().UTC()
-	e := model.StockEntry{ID: ids.New(ids.Stock), ItemID: it.ID, Title: it.Title, Category: it.Category, Variant: variant,
-		Params: model.Params{}, VolumeID: vols[0].ID, State: state, Version: &ver, Bytes: &n, LastRestockedAt: &now, AddedAt: now,
+	e := model.StoreEntry{ID: ids.New(ids.Stores), SupplyID: it.ID, Title: it.Title, Category: it.Category, Variant: variant,
+		Params: model.Params{}, DockID: vols[0].ID, State: state, Version: &ver, Bytes: &n, LastResuppliedAt: &now, AddedAt: now,
 		Served: true}
 	w.srv.d.Scheduler.Refresh(&e)
-	if err := w.srv.d.DB.Put(ctx, store.KindStock, e.ID, &e); err != nil {
+	if err := w.srv.d.DB.Put(ctx, store.KindStore, e.ID, &e); err != nil {
 		t.Fatal(err)
 	}
 	return e
 }
 
-func TestStockJobsAndQueue(t *testing.T) {
+func TestStowJobsAndQueue(t *testing.T) {
 	w := newWave3(t)
 	ctx := context.Background()
-	e := w.addEntry(t, "wikipedia-en", "", model.StockReady)
-	w.addEntry(t, "overture-region", "", model.StockFailed)
+	e := w.addEntry(t, "wikipedia-en", "", model.StoreReady)
+	w.addEntry(t, "overture-region", "", model.StoreFailed)
 
-	resp, b := w.do(t, "GET", "/stock", "")
+	resp, b := w.do(t, "GET", "/stores", "")
 	want(t, resp, 200, b)
 	var list struct {
-		Entries []model.StockEntry  `json:"entries"`
+		Entries []model.StoreEntry  `json:"entries"`
 		Totals  struct{ Count int } `json:"totals"`
 	}
 	if err := json.Unmarshal(b, &list); err != nil || list.Totals.Count != 2 {
 		t.Fatalf("%v %s", err, b)
 	}
-	resp, b = w.do(t, "GET", "/stock?state=failed&category=maps", "")
+	resp, b = w.do(t, "GET", "/stores?state=failed&category=maps", "")
 	want(t, resp, 200, b)
-	if err := json.Unmarshal(b, &list); err != nil || list.Totals.Count != 1 || list.Entries[0].ItemID != "overture-region" {
+	if err := json.Unmarshal(b, &list); err != nil || list.Totals.Count != 1 || list.Entries[0].SupplyID != "overture-region" {
 		t.Fatalf("filtered: %s", b)
 	}
-	for _, p := range []string{"/stock?state=bogus", "/stock?category=bogus"} {
+	for _, p := range []string{"/stores?state=bogus", "/stores?category=bogus"} {
 		resp, b = w.do(t, "GET", p, "")
 		want(t, resp, 422, b)
 	}
-	resp, b = w.do(t, "GET", "/stock/"+e.ID, "")
+	resp, b = w.do(t, "GET", "/stores/"+e.ID, "")
 	want(t, resp, 200, b)
-	resp, b = w.do(t, "GET", "/stock/stk_nope", "")
+	resp, b = w.do(t, "GET", "/stores/stk_nope", "")
 	want(t, resp, 404, b)
 
-	resp, b = w.do(t, "PATCH", "/stock/"+e.ID, `{"label":"  Kitchen copy ","paused":true,"schedule":{"kind":"interval","every":"P7D"}}`)
+	resp, b = w.do(t, "PATCH", "/stores/"+e.ID, `{"label":"  Kitchen copy ","paused":true,"schedule":{"kind":"interval","every":"P7D"}}`)
 	want(t, resp, 200, b)
-	var got model.StockEntry
+	var got model.StoreEntry
 	json.Unmarshal(b, &got)
 	if got.Label == nil || *got.Label != "Kitchen copy" || !got.Schedule.Paused || got.Schedule.Kind != "interval" || got.Schedule.Source != "user" {
 		t.Fatalf("patched: %s", b)
 	}
-	resp, b = w.do(t, "PATCH", "/stock/"+e.ID, `{"label":null,"schedule":null}`)
+	resp, b = w.do(t, "PATCH", "/stores/"+e.ID, `{"label":null,"schedule":null}`)
 	want(t, resp, 200, b)
 	json.Unmarshal(b, &got)
 	if got.Label != nil || got.Schedule.Source == "user" || !got.Schedule.Paused {
@@ -291,15 +293,15 @@ func TestStockJobsAndQueue(t *testing.T) {
 	}
 	for _, body := range []string{`{"variant":"mini"}`, `{"label":"` + strings.Repeat("x", 81) + `"}`, `{"paused":"yes"}`,
 		`{"schedule":{"kind":"hourly"}}`} {
-		resp, b = w.do(t, "PATCH", "/stock/"+e.ID, body)
+		resp, b = w.do(t, "PATCH", "/stores/"+e.ID, body)
 		want(t, resp, 422, b)
 	}
 
-	resp, b = w.do(t, "POST", "/stock/"+e.ID+"/restock", `{"force":true}`)
+	resp, b = w.do(t, "POST", "/stores/"+e.ID+"/resupply", `{"force":true}`)
 	want(t, resp, 202, b)
 	var job model.Job
 	json.Unmarshal(b, &job)
-	resp, b = w.do(t, "POST", "/stock/"+e.ID+"/verify", "")
+	resp, b = w.do(t, "POST", "/stores/"+e.ID+"/verify", "")
 	want(t, resp, 409, b)
 	if !strings.Contains(string(b), job.ID) {
 		t.Errorf("conflict should name the running job: %s", b)
@@ -311,24 +313,24 @@ func TestStockJobsAndQueue(t *testing.T) {
 	if lines := strings.Split(strings.TrimSpace(string(b)), "\n"); len(lines) != 1 || !strings.HasSuffix(lines[0], "WARN slow mirror") {
 		t.Errorf("tail: %q", b)
 	}
-	resp, b = w.do(t, "GET", "/jobs?state=queued,running&stock_id="+e.ID, "")
+	resp, b = w.do(t, "GET", "/jobs?state=queued,running&store_id="+e.ID, "")
 	want(t, resp, 200, b)
 	if !strings.Contains(string(b), job.ID) {
 		t.Errorf("job list: %s", b)
 	}
 	resp, b = w.do(t, "GET", "/jobs?state=done", "")
 	want(t, resp, 422, b)
-	resp, b = w.do(t, "GET", "/jobs?item_id=wikipedia-en", "")
+	resp, b = w.do(t, "GET", "/jobs?supply_id=wikipedia-en", "")
 	want(t, resp, 200, b)
 	if !strings.Contains(string(b), job.ID) {
 		t.Errorf("jobs by item: %s", b)
 	}
-	resp, b = w.do(t, "GET", "/jobs?item_id=overture-region", "")
+	resp, b = w.do(t, "GET", "/jobs?supply_id=overture-region", "")
 	want(t, resp, 200, b)
 	if strings.Contains(string(b), job.ID) {
 		t.Errorf("jobs of another item: %s", b)
 	}
-	resp, b = w.do(t, "GET", "/jobs?item_id=Not_An_Item", "")
+	resp, b = w.do(t, "GET", "/jobs?supply_id=Not_An_Item", "")
 	want(t, resp, 422, b)
 	resp, b = w.do(t, "GET", "/jobs/"+job.ID, "")
 	want(t, resp, 200, b)
@@ -341,29 +343,29 @@ func TestStockJobsAndQueue(t *testing.T) {
 
 	from := "2025-12"
 	for i, id := range []string{ids.New(ids.Job), ids.New(ids.Job)} {
-		h := model.HistoryEvent{JobID: id, Kind: "restock", Trigger: "schedule", Result: "succeeded", Changed: true,
+		h := model.LogbookEvent{JobID: id, Kind: "resupply", Trigger: "schedule", Result: "succeeded", Changed: true,
 			FromVersion: &from, StartedAt: time.Now().UTC().Add(time.Duration(i) * time.Minute), FinishedAt: time.Now().UTC()}
-		if err := w.srv.d.DB.Put(ctx, store.KindHistory, e.ID+"/"+id, &h); err != nil {
+		if err := w.srv.d.DB.Put(ctx, store.KindLogbook, e.ID+"/"+id, &h); err != nil {
 			t.Fatal(err)
 		}
 	}
-	resp, b = w.do(t, "GET", "/stock/"+e.ID+"/history?limit=1", "")
+	resp, b = w.do(t, "GET", "/stores/"+e.ID+"/logbook?limit=1", "")
 	want(t, resp, 200, b)
 	var hist struct {
-		History []model.HistoryEvent `json:"history"`
+		Logbook []model.LogbookEvent `json:"logbook"`
 		Next    *string              `json:"next_cursor"`
 	}
 	json.Unmarshal(b, &hist)
-	if len(hist.History) != 1 || hist.Next == nil {
-		t.Fatalf("history page: %s", b)
+	if len(hist.Logbook) != 1 || hist.Next == nil {
+		t.Fatalf("logbook page: %s", b)
 	}
-	resp, b = w.do(t, "GET", "/stock/"+e.ID+"/history?limit=1&cursor="+*hist.Next, "")
+	resp, b = w.do(t, "GET", "/stores/"+e.ID+"/logbook?limit=1&cursor="+*hist.Next, "")
 	want(t, resp, 200, b)
 	var hist2 struct {
-		History []model.HistoryEvent `json:"history"`
+		Logbook []model.LogbookEvent `json:"logbook"`
 	}
 	json.Unmarshal(b, &hist2)
-	if len(hist2.History) != 1 || hist2.History[0].JobID == hist.History[0].JobID {
+	if len(hist2.Logbook) != 1 || hist2.Logbook[0].JobID == hist.Logbook[0].JobID {
 		t.Fatalf("second page: %s", b)
 	}
 
@@ -380,49 +382,49 @@ func TestStockJobsAndQueue(t *testing.T) {
 	want(t, resp, 200, b)
 }
 
-func TestPlansAndStorage(t *testing.T) {
+func TestStowPlansAndStorage(t *testing.T) {
 	w := newWave3(t)
-	resp, b := w.do(t, "POST", "/plans?wait=10", `{"changes":[{"op":"add","item_id":"tiny"}]}`)
+	resp, b := w.do(t, "POST", "/stow_plans?wait=10", `{"changes":[{"op":"add","supply_id":"tiny"}]}`)
 	want(t, resp, 201, b)
-	var pl model.Plan
+	var pl model.StowPlan
 	if err := json.Unmarshal(b, &pl); err != nil {
 		t.Fatal(err)
 	}
-	if pl.Status != model.PlanReady {
-		t.Fatalf("plan not ready: %s", b)
+	if pl.Status != model.StowPlanReady {
+		t.Fatalf("stow plan not ready: %s", b)
 	}
-	resp, b = w.do(t, "GET", "/plans/"+pl.ID, "")
+	resp, b = w.do(t, "GET", "/stow_plans/"+pl.ID, "")
 	want(t, resp, 200, b)
-	resp, b = w.do(t, "GET", "/plans?status=ready", "")
+	resp, b = w.do(t, "GET", "/stow_plans?status=ready", "")
 	want(t, resp, 200, b)
 	if !strings.Contains(string(b), pl.ID) {
 		t.Errorf("list: %s", b)
 	}
-	resp, b = w.do(t, "PATCH", "/plans/"+pl.ID+"?wait=10", `{"changes":[{"op":"add","item_id":"tiny","variant":"default"}]}`)
+	resp, b = w.do(t, "PATCH", "/stow_plans/"+pl.ID+"?wait=10", `{"changes":[{"op":"add","supply_id":"tiny","variant":"default"}]}`)
 	want(t, resp, 200, b)
-	resp, b = w.do(t, "PATCH", "/plans/"+pl.ID, `{}`)
+	resp, b = w.do(t, "PATCH", "/stow_plans/"+pl.ID, `{}`)
 	want(t, resp, 422, b)
-	resp, b = w.do(t, "POST", "/plans/"+pl.ID+"/suggestions/sug_nope/accept", "")
+	resp, b = w.do(t, "POST", "/stow_plans/"+pl.ID+"/suggestions/sug_nope/accept", "")
 	if resp.StatusCode != 404 && resp.StatusCode != 409 {
 		t.Fatalf("accept unknown suggestion: %d %s", resp.StatusCode, b)
 	}
-	resp, b = w.do(t, "POST", "/plans/"+pl.ID+"/apply", `{}`)
+	resp, b = w.do(t, "POST", "/stow_plans/"+pl.ID+"/apply", `{}`)
 	want(t, resp, 202, b)
-	resp, b = w.do(t, "POST", "/plans/"+pl.ID+"/apply", `{}`)
+	resp, b = w.do(t, "POST", "/stow_plans/"+pl.ID+"/apply", `{}`)
 	if resp.StatusCode != 409 && resp.StatusCode != 410 {
 		t.Fatalf("second apply: %d %s", resp.StatusCode, b)
 	}
-	resp, b = w.do(t, "GET", "/plans/pln_nope", "")
+	resp, b = w.do(t, "GET", "/stow_plans/pln_nope", "")
 	want(t, resp, 404, b)
-	resp, b = w.do(t, "GET", "/plans?wait=999", "")
+	resp, b = w.do(t, "GET", "/stow_plans?wait=999", "")
 	want(t, resp, 200, b)
-	resp, b = w.do(t, "GET", "/plans/"+pl.ID+"?wait=999", "")
+	resp, b = w.do(t, "GET", "/stow_plans/"+pl.ID+"?wait=999", "")
 	want(t, resp, 422, b)
 
-	resp, b = w.do(t, "POST", "/plans", `{"changes":[{"op":"add","item_id":"tiny"}]}`)
+	resp, b = w.do(t, "POST", "/stow_plans", `{"changes":[{"op":"add","supply_id":"tiny"}]}`)
 	want(t, resp, 201, b)
 	json.Unmarshal(b, &pl)
-	resp, b = w.do(t, "DELETE", "/plans/"+pl.ID, "")
+	resp, b = w.do(t, "DELETE", "/stow_plans/"+pl.ID, "")
 	want(t, resp, 204, b)
 
 	resp, b = w.do(t, "GET", "/storage", "")
@@ -451,7 +453,7 @@ func TestServicesAndAI(t *testing.T) {
 	resp, b = w.do(t, "GET", "/services/kiwix/log?tail=5", "")
 	want(t, resp, 200, b)
 
-	m := w.addEntry(t, "ollama-qwen3", "8b", model.StockReady)
+	m := w.addEntry(t, "ollama-qwen3", "8b", model.StoreReady)
 	w.ai.chatID = m.ID
 	resp, b = w.do(t, "GET", "/ai", "")
 	want(t, resp, 200, b)
@@ -483,11 +485,11 @@ func TestServicesAndAI(t *testing.T) {
 		if r.Recommended {
 			recommended[r.Role]++
 			if r.Fit != "fits" {
-				t.Errorf("recommended %s/%s does not fit", r.ItemID, r.Variant)
+				t.Errorf("recommended %s/%s does not fit", r.SupplyID, r.Variant)
 			}
 		}
-		if r.ItemID == "ollama-qwen3" && r.Variant == "8b" && r.Role == "ask" && !r.Stocked {
-			t.Error("stocked model not marked")
+		if r.SupplyID == "ollama-qwen3" && r.Variant == "8b" && r.Role == "ask" && !r.Stowed {
+			t.Error("stowed model not marked")
 		}
 	}
 	for role, n := range recommended {

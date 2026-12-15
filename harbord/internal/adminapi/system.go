@@ -30,7 +30,7 @@ type systemInfo struct {
 	StartedAt        time.Time    `json:"started_at"`
 	Host             sysinfo.Host `json:"host"`
 	Gateway          gatewayInfo  `json:"gateway"`
-	CatalogVersion   *string      `json:"catalog_version"`
+	ManifestVersion  *string      `json:"manifest_version"`
 	SetupCompletedAt *time.Time   `json:"setup_completed_at"`
 	StateDir         string       `json:"state_dir"`
 }
@@ -54,9 +54,9 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) error {
 		Version: config.Version, Commit: config.Commit, APIVersion: "1", StartedAt: s.d.StartedAt.UTC().Truncate(time.Second),
 		Host: sysinfo.Get(), Gateway: gatewayInfo{Port: port, LoopbackURL: url}, StateDir: s.d.Config.StateDir,
 	}
-	if s.d.Catalog != nil {
-		if v := s.d.Catalog.Store.Snapshot().Version(); v != "" {
-			in.CatalogVersion = &v
+	if s.d.Manifest != nil {
+		if v := s.d.Manifest.Store.Snapshot().Version(); v != "" {
+			in.ManifestVersion = &v
 		}
 	}
 	if s.d.Settings != nil {
@@ -96,24 +96,24 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) error {
-	api.OK(w, map[string]any{"volumes": s.d.Volumes.List()})
+func (s *Server) listDocks(w http.ResponseWriter, r *http.Request) error {
+	api.OK(w, map[string]any{"docks": s.d.Docks.List()})
 	return nil
 }
 
-func (s *Server) getVolume(w http.ResponseWriter, r *http.Request) error {
-	v, ok := s.d.Volumes.Get(r.PathValue("volume_id"))
+func (s *Server) getDock(w http.ResponseWriter, r *http.Request) error {
+	v, ok := s.d.Docks.Get(r.PathValue("dock_id"))
 	if !ok {
-		return problem.NotFound("No such volume.")
+		return problem.NotFound("No such dock.")
 	}
 	api.OK(w, v)
 	return nil
 }
 
-func (s *Server) patchVolume(w http.ResponseWriter, r *http.Request) error {
-	id := r.PathValue("volume_id")
-	if _, ok := s.d.Volumes.Get(id); !ok {
-		return problem.NotFound("No such volume.")
+func (s *Server) patchDock(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("dock_id")
+	if _, ok := s.d.Docks.Get(id); !ok {
+		return problem.NotFound("No such dock.")
 	}
 	var raw map[string]json.RawMessage
 	if err := api.Decode(r, &raw, false); err != nil {
@@ -130,7 +130,7 @@ func (s *Server) patchVolume(w http.ResponseWriter, r *http.Request) error {
 			return problem.InvalidParams("reserve_override_bytes must be a non-negative integer or null.",
 				problem.FieldError{Pointer: "/reserve_override_bytes", Message: "must be a non-negative integer or null"})
 		}
-		if _, err := s.d.Volumes.SetReserveOverride(r.Context(), id, v); err != nil {
+		if _, err := s.d.Docks.SetReserveOverride(r.Context(), id, v); err != nil {
 			return err
 		}
 	}
@@ -140,40 +140,40 @@ func (s *Server) patchVolume(w http.ResponseWriter, r *http.Request) error {
 			return problem.InvalidParams("primary can only be set to true.",
 				problem.FieldError{Pointer: "/primary", Message: "must be true"})
 		}
-		if _, err := s.d.Volumes.SetPrimary(r.Context(), id); err != nil {
+		if _, err := s.d.Docks.SetPrimary(r.Context(), id); err != nil {
 			return err
 		}
 	}
-	v, _ := s.d.Volumes.Get(id)
+	v, _ := s.d.Docks.Get(id)
 	api.OK(w, v)
 	return nil
 }
 
-func (s *Server) adoptVolume(w http.ResponseWriter, r *http.Request) error {
-	id := r.PathValue("volume_id")
+func (s *Server) adoptDock(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("dock_id")
 	var body struct {
 		Primary bool `json:"primary"`
 	}
 	if err := api.Decode(r, &body, true); err != nil {
 		return err
 	}
-	man, v, err := s.d.Volumes.Adopt(r.Context(), id, body.Primary)
+	man, v, err := s.d.Docks.Adopt(r.Context(), id, body.Primary)
 	if err != nil {
 		return err
 	}
-	var imported, jobs any = []model.StockEntry{}, []model.Job{}
-	if s.d.ImportVolume != nil {
-		if imported, jobs, err = s.d.ImportVolume(r.Context(), id, man); err != nil {
+	var imported, jobs any = []model.StoreEntry{}, []model.Job{}
+	if s.d.ImportDock != nil {
+		if imported, jobs, err = s.d.ImportDock(r.Context(), id, man); err != nil {
 			return err
 		}
 	}
-	v, _ = s.d.Volumes.Get(id)
-	api.OK(w, map[string]any{"volume": v, "imported": imported, "verify_jobs": jobs})
+	v, _ = s.d.Docks.Get(id)
+	api.OK(w, map[string]any{"dock": v, "imported": imported, "verify_jobs": jobs})
 	return nil
 }
 
-func (s *Server) releaseVolume(w http.ResponseWriter, r *http.Request) error {
-	v, err := s.d.Volumes.Release(r.Context(), r.PathValue("volume_id"))
+func (s *Server) releaseDock(w http.ResponseWriter, r *http.Request) error {
+	v, err := s.d.Docks.Release(r.Context(), r.PathValue("dock_id"))
 	if err != nil {
 		return err
 	}

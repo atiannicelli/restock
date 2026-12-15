@@ -18,15 +18,15 @@ disclose the problem publicly; you'll be credited in the advisory unless you'd r
 These parts of Snug Harbor are in scope:
 
 - **The LAN portal and gateway**: the web portal and everything `harbord` serves to other devices on the network,
-  including stocked files, kiwix-serve pages, maps, search and Ask.
+  including stowed files, kiwix-serve pages, maps, search and Ask.
 - **harbor-helper**: the root helper and its XPC interface to the menu bar app.
-- **Catalog signing and verification**: the minisign signatures on `catalog.json` and `regions.json`, and how
+- **Manifest signing and verification**: the minisign signatures on `catalog.json` and `regions.json`, and how
   `harbord` and the build check them.
 - **Sharing**: turning LAN sharing on and off, automatic sharing on home networks, Bonjour advertising and the fixed
   LAN address.
 
-Also in scope: the admin API on `harbord`'s Unix socket, the restock pipeline's handling of downloaded files, and the
-release and catalog publishing workflows.
+Also in scope: the admin API on `harbord`'s Unix socket, the resupply pipeline's handling of downloaded files, and the
+release and manifest publishing workflows.
 
-Out of scope: problems in the content Snug Harbor stocks or in upstream software it runs, such as kiwix-serve or Ollama,
+Out of scope: problems in the content Snug Harbor stows or in upstream software it runs, such as kiwix-serve or Ollama,
 unless Snug Harbor's integration makes them worse. Please report those to their publishers.

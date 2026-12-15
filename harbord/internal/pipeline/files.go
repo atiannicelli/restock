@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 )
 
 // sanitize turns a version id into a folder name.
@@ -37,17 +37,17 @@ func sanitize(id string) string {
 	return s
 }
 
-// versionPath picks the new version's folder, relative to the volume's SnugHarbor/ folder:
-// <storage.dir>/<stock_id>/<version>, with a -2, -3… suffix if that folder is taken or is the live one.
-func versionPath(root string, it *catalog.Item, stockID, versionID, live string) string {
+// versionPath picks the new version's folder, relative to the dock's SnugHarbor/ folder:
+// <storage.dir>/<store_id>/<version>, with a -2, -3… suffix if that folder is taken or is the live one.
+func versionPath(root string, it *manifest.Supply, storeID, versionID, live string) string {
 	dir := it.Storage.Dir
 	if dir == "" {
 		dir = "library"
 	}
 	name := sanitize(versionID)
-	rel := filepath.Join(dir, stockID, name)
+	rel := filepath.Join(dir, storeID, name)
 	for n := 2; rel == live || exists(filepath.Join(root, rel)); n++ {
-		rel = filepath.Join(dir, stockID, fmt.Sprintf("%s-%d", name, n))
+		rel = filepath.Join(dir, storeID, fmt.Sprintf("%s-%d", name, n))
 	}
 	return rel
 }
@@ -78,8 +78,8 @@ func skipFile(name string) bool {
 
 // sealDir lists the regular files under dir with their sizes and SHA-256 digests. known holds digests already
 // verified against the publisher, by slash-separated name; other files are hashed.
-func sealDir(ctx context.Context, dir string, known map[string]string, progress core.Progress) ([]volumes.ManifestFile, error) {
-	var files []volumes.ManifestFile
+func sealDir(ctx context.Context, dir string, known map[string]string, progress core.Progress) ([]docks.InventoryFile, error) {
+	var files []docks.InventoryFile
 	var total int64
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -94,7 +94,7 @@ func sealDir(ctx context.Context, dir string, known map[string]string, progress 
 		}
 		rel, _ := filepath.Rel(dir, path)
 		rel = filepath.ToSlash(rel)
-		files = append(files, volumes.ManifestFile{Name: rel, Bytes: info.Size(), SHA256: known[rel]})
+		files = append(files, docks.InventoryFile{Name: rel, Bytes: info.Size(), SHA256: known[rel]})
 		total += info.Size()
 		return nil
 	})
@@ -155,7 +155,7 @@ func hashFile(ctx context.Context, path string, read func(n int64)) (string, err
 }
 
 // filesHash identifies a version's content from its files' names and digests.
-func filesHash(files []volumes.ManifestFile) string {
+func filesHash(files []docks.InventoryFile) string {
 	h := sha256.New()
 	for _, f := range files {
 		fmt.Fprintf(h, "%s\x00%d\x00%s\n", f.Name, f.Bytes, f.SHA256)

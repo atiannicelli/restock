@@ -31,18 +31,18 @@ info:
 
       | Path | Served by | Used for |
       |---|---|---|
-      | `/library/content/{book_id}/...` | kiwix-serve | Book pages. `book_id` is the date-free alias (kiwix-serve runs with `--nodatealiases`), so links survive restocks. Served without the portal's `Content-Security-Policy` and `X-Frame-Options` so the reader can show them in a same-origin iframe |
+      | `/library/content/{book_id}/...` | kiwix-serve | Book pages. `book_id` is the date-free alias (kiwix-serve runs with `--nodatealiases`), so links survive resupplies. Served without the portal's `Content-Security-Policy` and `X-Frame-Options` so the reader can show them in a same-origin iframe |
       | `/library/catalog/v2/illustration/{uuid}` | kiwix-serve | Book icons |
-      | `/maps/data/{stock_id}/{theme}.pmtiles` | Gateway | Map tiles, with HTTP Range support for pmtiles.js |
+      | `/maps/data/{store_id}/{theme}.pmtiles` | Gateway | Map tiles, with HTTP Range support for pmtiles.js |
       | `/maps/assets/...` | Gateway | Map fonts (glyph PBFs) and sprites |
-      | `/files/{stock_id}/...` | Gateway | Stocked files such as OpenStax PDFs. HTML, SVG and XML files and directory listings are served with a `sandbox` `Content-Security-Policy`, so they can't run scripts on the portal's origin |
+      | `/files/{store_id}/...` | Gateway | Stowed files such as OpenStax PDFs. HTML, SVG and XML files and directory listings are served with a `sandbox` `Content-Security-Policy`, so they can't run scripts on the portal's origin |
       | `/learn/`, `/media/`, `/tools/` | Kolibri, Jellyfin, static files | Phase 2 sections |
 
     ## Who can do what
 
     - There are no accounts. Everything here can be read by anyone who can reach the gateway.
     - The LAN side is read-only apart from Ask: creating and deleting Ask sessions, sending messages, stopping an
-      answer and (when the admin allows it) uploading session documents. Nothing here changes what is stocked, the
+      answer and (when the admin allows it) uploading session documents. Nothing here changes what is stowed, the
       schedules or sharing. That is the [admin API](admin.openapi.yaml), which is only on the Mac.
     - **Client cookie.** The gateway gives every browser a random `harbor_client` cookie (128 bits, `HttpOnly`,
       `SameSite=Strict`, `Path=/`, one year), setting it on any response to a request that doesn't carry one. Ask
@@ -58,7 +58,7 @@ info:
     ## Conventions
 
     - JSON bodies use `snake_case`. Timestamps are RFC 3339 in UTC. Sizes are integer bytes. Durations are ISO 8601.
-    - Ids carry a type prefix and a ULID: `ses_` Ask sessions, `msg_` messages, `doc_` documents, `stk_` stock
+    - Ids carry a type prefix and a ULID: `ses_` Ask sessions, `msg_` messages, `doc_` documents, `stk_` store
       entries. Places, addresses and divisions use their Overture GERS ids. Books use their kiwix-serve name.
     - Coordinates are WGS 84 decimal degrees, as separate `lat` and `lon` query parameters and as
       `{"lat": …, "lon": …}` objects in bodies. A `bbox` query parameter is `west,south,east,north`. A `bbox` in a
@@ -68,7 +68,7 @@ info:
     - Search endpoints page with `limit` and `offset`; `next_offset` is `null` on the last page. `total` may be an
       estimate for library search.
     - `GET` responses carry an `ETag`; send `If-None-Match` to get `304 Not Modified`.
-    - When a section has nothing stocked, or its service is down, its endpoints return `503 section_unavailable` with
+    - When a section has nothing stowed, or its service is down, its endpoints return `503 section_unavailable` with
       `section` and `reason`, and `GET /sections` says the same up front.
     - Operations marked `x-phase: "2"` (or `"3"`) are part of the contract but are implemented in that phase. Until then
       they return `501` with the problem code `not_implemented`.
@@ -84,7 +84,7 @@ info:
     | `bad_request` | 421 | The `Host` header isn't one the gateway answers to |
     | `client_required` | 401 | Ask needs the `harbor_client` cookie. This response sets it; retry once |
     | `cross_origin` | 403 | A state-changing request came from another origin |
-    | `uploads_disabled` | 403 | The admin hasn't allowed LAN uploads, or no embedding model is stocked |
+    | `uploads_disabled` | 403 | The admin hasn't allowed LAN uploads, or no embedding model is stowed |
     | `not_found` | 404 | No such resource, or it belongs to another client |
     | `method_not_allowed` | 405 | The method isn't allowed on this path from the LAN; see `Allow` |
     | `session_busy` | 409 | The session is already answering a message |
@@ -95,7 +95,7 @@ info:
     | `rate_limited` | 429 | Too many requests; see `Retry-After` |
     | `internal` | 500 | An unexpected error; details are in the daemon log on the Mac |
     | `not_implemented` | 501 | The operation belongs to a later phase |
-    | `section_unavailable` | 503 | Nothing is stocked for the section or its service is down; see `section` and `reason` |
+    | `section_unavailable` | 503 | Nothing is stowed for the section or its service is down; see `section` and `reason` |
     | `queue_full` | 503 | Ask already has the maximum number of requests waiting; see `Retry-After` |
 servers:
   - url: /api/v1
@@ -109,7 +109,7 @@ tags:
   - name: Search
     description: One search box across the library, places, addresses, towns and documents
   - name: Maps
-    description: Stocked map regions and generated MapLibre styles
+    description: Stowed map regions and generated MapLibre styles
   - name: Places
     description: Offline place, address and division search from the Overture search index
   - name: Ask
@@ -117,9 +117,9 @@ tags:
   - name: Documents
     description: Library documents the admin uploaded, which Ask can search
   - name: Files
-    description: Stocked files such as textbooks, datasets and installers
+    description: Stowed files such as textbooks, datasets and installers
   - name: Sources
-    description: Publisher, licence, attribution and version of everything stocked
+    description: Publisher, licence, attribution and version of everything stowed
   - name: Phase 2
     description: Learn, Media, Get apps and Tools sections
   - name: Phase 3
@@ -134,7 +134,7 @@ paths:
       summary: Server status for the Home page
       description: |
         Whether the internet is up, whether sharing is on, the addresses to show and encode as a QR code, and a
-        summary of what is stocked and how fresh it is. The portal draws the QR code itself.
+        summary of what is stowed and how fresh it is. The portal draws the QR code itself.
       responses:
         '200':
           description: Status
@@ -166,13 +166,13 @@ paths:
     get:
       tags: [Library]
       operationId: listBooks
-      summary: List stocked books
-      description: Every ZIM file that is stocked and served, from every volume that is online.
+      summary: List stowed books
+      description: Every ZIM file that is stowed and served, from every dock that is online.
       parameters:
         - $ref: '#/components/parameters/Lang'
         - name: category
           in: query
-          description: Only books from catalog items in this category.
+          description: Only books from supplies in this category.
           schema:
             $ref: '#/components/schemas/Category'
         - name: q
@@ -195,7 +195,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/Book'
                   languages:
-                    description: Languages of the stocked books with a count, for the language picker.
+                    description: Languages of the stowed books with a count, for the language picker.
                     type: array
                     items:
                       type: object
@@ -234,7 +234,7 @@ paths:
         Proxies kiwix-serve's `/search` and returns JSON. kiwix-serve can search several books at once only when they
         share a language, so a search covers one language. With `books` it searches those books, which must share a
         language. Without `books` it searches every book with a full-text index in `lang`. When `lang` is omitted it
-        uses the first language in `Accept-Language` that has stocked books, then English, then the language with
+        uses the first language in `Accept-Language` that has stowed books, then English, then the language with
         the most books.
       parameters:
         - $ref: '#/components/parameters/RequiredQ'
@@ -358,7 +358,7 @@ paths:
     get:
       tags: [Maps]
       operationId: getMaps
-      summary: Stocked maps, styles and the initial view
+      summary: Stowed maps, styles and the initial view
       responses:
         '200':
           description: Maps
@@ -382,12 +382,12 @@ paths:
       operationId: getMapStyle
       summary: Get a generated MapLibre style
       description: |
-        A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stocked map: the world overview at low
+        A [MapLibre style](https://maplibre.org/maplibre-style-spec/) for every stowed map: the world overview at low
         zooms and each region at higher zooms, one source per theme file. Sources use `pmtiles://` URLs to
-        `/maps/data/...`. When the map fonts and icons (`runtime-map-assets`) are stocked, `glyphs` and `sprite`
+        `/maps/data/...`. When the map fonts and icons (`runtime-map-assets`) are stowed, `glyphs` and `sprite`
         point at `/maps/assets/...`; otherwise the style omits them and the portal fills in (see
         `MapStyleDocument`). URLs are absolute, built from the request's `Host`. The style references nothing
-        outside the Mac. It changes whenever a map is stocked, restocked or removed; use the `ETag`.
+        outside the Mac. It changes whenever a map is stowed, resupplied or removed; use the `ETag`.
       responses:
         '200':
           description: The style
@@ -408,7 +408,7 @@ paths:
       summary: Search places by name, category or emergency group
       description: |
         Needs at least one of `q`, `category` and `group`. Text matches are ranked by FTS5 relevance and, with `lat`
-        and `lon`, by distance too. When several regions are stocked, every index that overlaps the search area is
+        and `lon`, by distance too. When several regions are stowed, every index that overlaps the search area is
         queried and the results are merged by GERS id.
       parameters:
         - $ref: '#/components/parameters/Q'
@@ -446,7 +446,7 @@ paths:
       summary: Find the nearest places in an emergency group
       description: |
         Uses the R*Tree with an expanding box and exact great-circle distance. Results are sorted by distance and carry
-        `distance_m` and `bearing_deg`. A point outside every stocked region returns no results with
+        `distance_m` and `bearing_deg`. A point outside every stowed region returns no results with
         `in_coverage: false`.
       parameters:
         - $ref: '#/components/parameters/RequiredLat'
@@ -555,7 +555,7 @@ paths:
       operationId: reverseGeocode
       summary: What is at this point
       description: |
-        The nearest address within `radius_m` (when addresses are stocked) and the divisions that contain the point,
+        The nearest address within `radius_m` (when addresses are stowed) and the divisions that contain the point,
         smallest first (for example locality, county, region, country), from point-in-polygon on the simplified areas.
       parameters:
         - $ref: '#/components/parameters/RequiredLat'
@@ -888,7 +888,7 @@ paths:
       operationId: uploadSessionDocument
       summary: Attach a document to a session
       description: |
-        Only when the admin allows LAN uploads and an embedding model is stocked (`GET /ask` reports both). The text
+        Only when the admin allows LAN uploads and an embedding model is stowed (`GET /ask` reports both). The text
         is extracted and embedded in the background; the document is `processing` until then, and
         `search_my_docs` in this session searches it once it is `ready`. Limits come from `GET /ask`: 25 MB per file
         and 5 files per session by default. harbord reads PDF, HTML, Markdown and plain text itself and converts
@@ -1045,15 +1045,15 @@ paths:
     get:
       tags: [Files]
       operationId: listFiles
-      summary: List stocked files
+      summary: List stowed files
       description: |
         Files from items served by the `files` service (OpenStax textbooks in the MVP; datasets, firmware and
-        installers in Phase 2), grouped by the stock entry they came from.
+        installers in Phase 2), grouped by the store entry they came from.
       parameters:
-        - name: stock_id
+        - name: store_id
           in: query
           schema:
-            $ref: '#/components/schemas/StockId'
+            $ref: '#/components/schemas/StoreId'
         - name: category
           in: query
           schema:
@@ -1079,9 +1079,9 @@ paths:
     get:
       tags: [Sources]
       operationId: listSources
-      summary: Publisher, licence, attribution and version of every stocked item
+      summary: Publisher, licence, attribution and version of every stowed item
       description: |
-        Every stock entry that is serving or whose volume is offline, including runtimes such as kiwix-serve and
+        Every store entry that is serving or whose dock is offline, including runtimes such as kiwix-serve and
         Ollama, so the Sources page can credit everything Snug Harbor serves.
       responses:
         '200':
@@ -1408,7 +1408,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     SectionUnavailable:
-      description: Nothing is stocked for this section or its service is down (`section_unavailable`)
+      description: Nothing is stowed for this section or its service is down (`section_unavailable`)
       content:
         application/problem+json:
           schema:
@@ -1455,12 +1455,12 @@ components:
     NextOffset:
       type: [integer, 'null']
       minimum: 0
-    ItemId:
+    SupplyId:
       type: string
       pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
       minLength: 2
       maxLength: 64
-    StockId:
+    StoreId:
       type: string
       pattern: '^stk_[0-9A-HJKMNP-TV-Z]{26}$'
     SessionId:
@@ -1475,7 +1475,7 @@ components:
     BookId:
       description: |
         The kiwix-serve name of the book without its date, for example `wikipedia_en_medicine_maxi`. It stays the same
-        when the book is restocked.
+        when the book is resupplied.
       type: string
       pattern: '^[a-z0-9_.-]+$'
       examples: [wikipedia_en_medicine_maxi]
@@ -1526,17 +1526,17 @@ components:
       enum: [library, maps, ask, files, learn, media, photos, apps, tools, sources]
     UnavailableReason:
       description: |
-        `not_stocked`: nothing is stocked for it. `coming_later`: a later phase. `service_down`: its service isn't
-        running. `volume_offline`: its drive isn't mounted. `no_search_index`: maps are stocked but not the search
-        index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stocked.
-        `no_tools_model`: no stocked chat model supports tools. `waiting_for_login`: Photos starts when the admin
+        `not_stowed`: nothing is stowed for it. `coming_later`: a later phase. `service_down`: its service isn't
+        running. `dock_offline`: its drive isn't mounted. `no_search_index`: maps are stowed but not the search
+        index. `no_address_index`: the search index has no addresses. `no_model`: no chat model is stowed.
+        `no_tools_model`: no stowed chat model supports tools. `waiting_for_login`: Photos starts when the admin
         logs in to the Mac.
       type: [string, 'null']
       enum:
-        - not_stocked
+        - not_stowed
         - coming_later
         - service_down
-        - volume_offline
+        - dock_offline
         - no_search_index
         - no_address_index
         - no_model
@@ -1550,7 +1550,7 @@ components:
       type: string
       enum: [fresh, due, overdue, unknown]
     ServingState:
-      description: '`ready`: serving. `updating`: serving while a restock runs. `offline`: its volume is not mounted.'
+      description: '`ready`: serving. `updating`: serving while a resupply runs. `offline`: its dock is not mounted.'
       type: string
       enum: [ready, updating, offline]
     ConnectivityState:
@@ -1642,10 +1642,10 @@ components:
         - urls
         - connectivity
         - sharing
-        - readiness
-        - stock
-        - last_restock_at
-        - catalog_version
+        - seaworthy
+        - stores
+        - last_resupply_at
+        - manifest_version
       properties:
         name:
           type: string
@@ -1691,8 +1691,8 @@ components:
               enum: [user, auto, null]
             enabled_at:
               $ref: '#/components/schemas/NullableTimestamp'
-        readiness:
-          description: The latest `full` or `offline_drill` readiness run.
+        seaworthy:
+          description: The latest `full` or `offline_drill` seaworthiness run.
           type: object
           required: [result, level, finished_at]
           properties:
@@ -1704,12 +1704,12 @@ components:
               enum: [full, offline_drill, null]
             finished_at:
               $ref: '#/components/schemas/NullableTimestamp'
-        stock:
+        stores:
           type: object
           required: [entries, ready, updating, offline, fresh, due, overdue, bytes]
           properties:
             entries:
-              description: Stock entries that are serving or offline.
+              description: Store entries that are serving or offline.
               type: integer
             ready:
               type: integer
@@ -1725,12 +1725,12 @@ components:
               type: integer
             bytes:
               $ref: '#/components/schemas/Bytes'
-        last_restock_at:
+        last_resupply_at:
           $ref: '#/components/schemas/NullableTimestamp'
-        next_restock_at:
+        next_resupply_at:
           description: The next scheduled check.
           $ref: '#/components/schemas/NullableTimestamp'
-        catalog_version:
+        manifest_version:
           type: [string, 'null']
     Section:
       type: object
@@ -1750,7 +1750,7 @@ components:
           type: string
           examples: ['/#/library']
         item_count:
-          description: Stock entries shown in the section.
+          description: Store entries shown in the section.
           type: integer
         phase:
           type: string
@@ -1762,8 +1762,8 @@ components:
       required:
         - id
         - uuid
-        - stock_id
-        - item_id
+        - store_id
+        - supply_id
         - title
         - description
         - language
@@ -1781,10 +1781,10 @@ components:
           description: The ZIM file's UUID. Changes with each version.
           type: string
           format: uuid
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         description:
@@ -1863,7 +1863,7 @@ components:
           items:
             $ref: '#/components/schemas/BookId'
         other_languages:
-          description: Other languages with stocked books, so the portal can offer to search them.
+          description: Other languages with stowed books, so the portal can offer to search them.
           type: array
           items:
             type: string
@@ -2051,7 +2051,7 @@ components:
           type: [string, 'null']
           examples: [light]
         overview:
-          description: The world overview, when stocked.
+          description: The world overview, when stowed.
           oneOf:
             - $ref: '#/components/schemas/MapSource'
             - type: 'null'
@@ -2060,7 +2060,7 @@ components:
           items:
             $ref: '#/components/schemas/MapSource'
         view:
-          description: Where the map opens. The first region, or the whole world when only the overview is stocked.
+          description: Where the map opens. The first region, or the whole world when only the overview is stowed.
           type: object
           required: [center, zoom]
           properties:
@@ -2071,7 +2071,7 @@ components:
               minimum: 0
               maximum: 22
         bounds:
-          description: The box covering every region, or `null` when only the overview is stocked.
+          description: The box covering every region, or `null` when only the overview is stowed.
           oneOf:
             - $ref: '#/components/schemas/BBox'
             - type: 'null'
@@ -2125,14 +2125,14 @@ components:
         default:
           type: boolean
     MapSource:
-      description: A stocked world overview or regional map.
+      description: A stowed world overview or regional map.
       type: object
-      required: [stock_id, item_id, kind, name, bbox, min_zoom, max_zoom, release, themes, files, state, last_restocked_at]
+      required: [store_id, supply_id, kind, name, bbox, min_zoom, max_zoom, release, themes, files, state, last_resupplied_at]
       properties:
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         kind:
           type: string
           enum: [overview, region]
@@ -2168,7 +2168,7 @@ components:
                 $ref: '#/components/schemas/Bytes'
         state:
           $ref: '#/components/schemas/ServingState'
-        last_restocked_at:
+        last_resupplied_at:
           $ref: '#/components/schemas/NullableTimestamp'
     MapStyleDocument:
       description: |
@@ -2197,11 +2197,11 @@ components:
             type: object
             additionalProperties: true
         glyphs:
-          description: Present only when the map fonts are stocked. Absent means the portal's bundled Noto Sans.
+          description: Present only when the map fonts are stowed. Absent means the portal's bundled Noto Sans.
           type: string
           examples: ['http://harbor.local/maps/assets/fonts/{fontstack}/{range}.pbf']
         sprite:
-          description: Present only when the map icons are stocked. The portal draws any `harbor-*` icon it lacks.
+          description: Present only when the map icons are stowed. The portal draws any `harbor-*` icon it lacks.
           type: string
           examples: [http://harbor.local/maps/assets/sprites/v4/light]
       additionalProperties: true
@@ -2335,7 +2335,7 @@ components:
         radius_m:
           type: integer
         in_coverage:
-          description: Whether the point is inside a stocked region's search index.
+          description: Whether the point is inside a stowed region's search index.
           type: boolean
         results:
           type: array
@@ -2534,7 +2534,7 @@ components:
                 $ref: '#/components/schemas/ToolName'
               available:
                 description: |
-                  False when the content behind the tool isn't stocked (no books, no search index, no documents or no
+                  False when the content behind the tool isn't stowed (no books, no search index, no documents or no
                   embedding model).
                 type: boolean
               description:
@@ -2544,7 +2544,7 @@ components:
           required: [allowed, reason, max_bytes, max_files, media_types]
           properties:
             allowed:
-              description: True when admin `AiSettings.allow_uploads` is on and an embedding model is stocked.
+              description: True when admin `AiSettings.allow_uploads` is on and an embedding model is stowed.
               type: boolean
             reason:
               type: [string, 'null']
@@ -2982,16 +2982,16 @@ components:
       required: [collections, files, total, offset, next_offset]
       properties:
         collections:
-          description: The stock entries the files come from, with totals (not affected by `q`).
+          description: The store entries the files come from, with totals (not affected by `q`).
           type: array
           items:
             type: object
-            required: [stock_id, item_id, title, category, file_count, bytes]
+            required: [store_id, supply_id, title, category, file_count, bytes]
             properties:
-              stock_id:
-                $ref: '#/components/schemas/StockId'
-              item_id:
-                $ref: '#/components/schemas/ItemId'
+              store_id:
+                $ref: '#/components/schemas/StoreId'
+              supply_id:
+                $ref: '#/components/schemas/SupplyId'
               title:
                 type: string
                 examples: [OpenStax textbooks]
@@ -3013,15 +3013,15 @@ components:
           $ref: '#/components/schemas/NextOffset'
     FileEntry:
       type: object
-      required: [id, stock_id, item_id, title, filename, url, bytes, media_type, category]
+      required: [id, store_id, supply_id, title, filename, url, bytes, media_type, category]
       properties:
         id:
           description: Opaque id, stable while the file exists.
           type: string
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
           examples: [Anatomy and Physiology 2e]
@@ -3052,8 +3052,8 @@ components:
     Source:
       type: object
       required:
-        - stock_id
-        - item_id
+        - store_id
+        - supply_id
         - title
         - category
         - section
@@ -3064,14 +3064,14 @@ components:
         - bytes
         - state
         - freshness
-        - last_restocked_at
+        - last_resupplied_at
         - licence
         - attribution
       properties:
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         summary:
@@ -3093,7 +3093,7 @@ components:
         variant_title:
           type: [string, 'null']
         region:
-          description: The region name, for items stocked for a region.
+          description: The region name, for items stowed for a region.
           type: [string, 'null']
         version:
           type: [string, 'null']
@@ -3105,7 +3105,7 @@ components:
           $ref: '#/components/schemas/Freshness'
         last_checked_at:
           $ref: '#/components/schemas/NullableTimestamp'
-        last_restocked_at:
+        last_resupplied_at:
           $ref: '#/components/schemas/NullableTimestamp'
         licence:
           $ref: '#/components/schemas/Licence'
@@ -3118,8 +3118,8 @@ components:
           type: [string, 'null']
     SourceCode:
       description: >-
-        Source code for the exact stocked version of a GPL, LGPL or AGPL item. Present only for those items. When the
-        upstream archive is at most 50 MB, Snug Harbor stocks it with the item and `archive_url` serves it from this
+        Source code for the exact stowed version of a GPL, LGPL or AGPL item. Present only for those items. When the
+        upstream archive is at most 50 MB, Snug Harbor stows it with the item and `archive_url` serves it from this
         server; larger archives are linked only.
       type: object
       required: [url, archive_url, archive_bytes]
@@ -3130,11 +3130,11 @@ components:
           format: uri
           examples: ['https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.2.tar.xz']
         archive_url:
-          description: The stocked copy of the archive, or `null` when it isn't stocked.
+          description: The stowed copy of the archive, or `null` when it isn't stowed.
           type: [string, 'null']
           examples: [/files/stk_01JDX0000000000000000000000/source/runtime-kiwix-tools-3.8.2-source.tar.xz]
         archive_bytes:
-          description: Size of the stocked copy, or `null` when it isn't stocked.
+          description: Size of the stowed copy, or `null` when it isn't stowed.
           oneOf:
             - $ref: '#/components/schemas/Bytes'
             - type: 'null'
@@ -3142,15 +3142,15 @@ components:
     # ---------- Phase 2 ----------
     LearnChannel:
       type: object
-      required: [id, stock_id, item_id, title, description, language, url]
+      required: [id, store_id, supply_id, title, description, language, url]
       properties:
         id:
           description: Kolibri channel id.
           type: string
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
         description:
@@ -3182,12 +3182,12 @@ components:
           examples: ['/media/web/#/movies?topParentId=0123456789abcdef&collectionType=movies']
     AppDownload:
       type: object
-      required: [stock_id, item_id, title, platform, version, filename, bytes, url, sha256, licence]
+      required: [store_id, supply_id, title, platform, version, filename, bytes, url, sha256, licence]
       properties:
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
           examples: [Organic Maps]
@@ -3215,12 +3215,12 @@ components:
           $ref: '#/components/schemas/SourceCode'
     WebTool:
       type: object
-      required: [stock_id, item_id, title, description, url]
+      required: [store_id, supply_id, title, description, url]
       properties:
-        stock_id:
-          $ref: '#/components/schemas/StockId'
-        item_id:
-          $ref: '#/components/schemas/ItemId'
+        store_id:
+          $ref: '#/components/schemas/StoreId'
+        supply_id:
+          $ref: '#/components/schemas/SupplyId'
         title:
           type: string
           examples: [CyberChef]

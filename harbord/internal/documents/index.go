@@ -194,7 +194,7 @@ func (s *Service) embed(ctx context.Context, model, prefix string, texts []strin
 }
 
 // Backfill embeds the chunks of ready documents that have no embedding from the current embedding model, for
-// example after an embedding model is stocked or changed. It returns how many chunks it embedded.
+// example after an embedding model is stowed or changed. It returns how many chunks it embedded.
 func (s *Service) Backfill(ctx context.Context) (int, error) {
 	model := s.config(ctx).EmbeddingModel
 	if model == "" || s.opts.Chatter == nil {

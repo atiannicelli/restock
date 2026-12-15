@@ -129,7 +129,7 @@ func (s *Service) adminUpload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if s.config(ctx).EmbeddingModel == "" {
 		api.Error(w, r, problem.Conflict("embedding_model_missing",
-			"Stock an embedding model (for example nomic-embed-text) before uploading documents."))
+			"Stow an embedding model (for example nomic-embed-text) before uploading documents."))
 		return
 	}
 	id := ids.New(ids.Document)
@@ -186,7 +186,7 @@ func (s *Service) ServeSessionUpload(w http.ResponseWriter, r *http.Request, cli
 	if ok, reason := s.UploadsAllowed(ctx); !ok {
 		detail := "The admin hasn't allowed document uploads from the network."
 		if reason == "no_embedding_model" {
-			detail = "Document uploads need an embedding model, and none is stocked."
+			detail = "Document uploads need an embedding model, and none is stowed."
 		}
 		api.Error(w, r, problem.New(http.StatusForbidden, "uploads_disabled", detail).With("reason", reason))
 		return

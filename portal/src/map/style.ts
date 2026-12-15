@@ -553,7 +553,7 @@ function collectSources(input: StyleInput): { sources: StyleSource[]; specs: Rec
 }
 
 /**
- * Builds a MapLibre style from the stocked Overture extracts: the world overview underneath, then each region, with
+ * Builds a MapLibre style from the stowed Overture extracts: the world overview underneath, then each region, with
  * the same layers for every source so regions blend into the overview.
  */
 export function buildStyle(input: StyleInput): StyleSpecification {
@@ -574,7 +574,7 @@ export function buildStyle(input: StyleInput): StyleSpecification {
   return {
     version: 8,
     name: input.name ?? `Snug Harbor ${input.theme}`,
-    metadata: { 'restock:theme': input.theme },
+    metadata: { 'resupply:theme': input.theme },
     sources: specs,
     layers,
   };

@@ -1,4 +1,4 @@
-// Package scheduler decides when each stock entry is next checked and queues due entries.
+// Package scheduler decides when each store entry is next checked and queues due entries.
 //
 // The pure functions here (Effective, Next, Reschedule, Freshness, InWindow, NextWindowStart, Jitter) take plain
 // inputs so the pipeline and the admin API can reuse them; Scheduler runs the per-minute loop.
@@ -9,8 +9,8 @@ import (
 	"hash/fnv"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/duration"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 )
@@ -21,8 +21,8 @@ const (
 	KindInterval  = "interval"
 	KindManual    = "manual"
 
-	SourceCatalog = "catalog"
-	SourceUser    = "user"
+	SourceManifest = "manifest"
+	SourceUser     = "user"
 
 	Fresh   = "fresh"
 	Due     = "due"
@@ -30,9 +30,9 @@ const (
 	Unknown = "unknown"
 
 	// Waiting reasons the scheduler sets on due entries it holds back.
-	WaitOffline       = "offline"
-	WaitWindow        = "window"
-	WaitVolumeOffline = "volume_offline"
+	WaitOffline     = "offline"
+	WaitWindow      = "window"
+	WaitDockOffline = "dock_offline"
 )
 
 // MaxRetry caps how long a failed check waits before the next attempt.
@@ -41,12 +41,12 @@ const MaxRetry = 6 * time.Hour
 // JitterFraction is the share of the interval checks are spread over.
 const JitterFraction = 0.1
 
-// Effective is the schedule that applies to e: the user's override, else the catalog default (else what the entry
-// already had, for entries whose item left the catalog). Entries without a window of their own get the settings'
+// Effective is the schedule that applies to e: the user's override, else the manifest default (else what the entry
+// already had, for entries whose item left the manifest). Entries without a window of their own get the settings'
 // default window. Paused carries over from the entry.
-func Effective(e *model.StockEntry, it *catalog.Item, s model.Settings) model.EffectiveSchedule {
+func Effective(e *model.StoreEntry, it *manifest.Supply, s model.Settings) model.EffectiveSchedule {
 	var sc model.Schedule
-	src := SourceCatalog
+	src := SourceManifest
 	switch {
 	case e.Internal.UserSchedule != nil:
 		sc, src = *e.Internal.UserSchedule, SourceUser
@@ -93,16 +93,16 @@ func Interval(eff model.EffectiveSchedule) (duration.Duration, bool) {
 	return d, true
 }
 
-// spread is a stable fraction in [0, 1) for a stock entry, so the same entry always lands at the same offset.
-func spread(stockID string) float64 {
+// spread is a stable fraction in [0, 1) for a store entry, so the same entry always lands at the same offset.
+func spread(storeID string) float64 {
 	h := fnv.New64a()
-	h.Write([]byte(stockID))
+	h.Write([]byte(storeID))
 	return float64(h.Sum64()%10000) / 10000
 }
 
 // Jitter is the entry's fixed offset: up to JitterFraction of the interval.
-func Jitter(stockID string, interval time.Duration) time.Duration {
-	return time.Duration(spread(stockID) * JitterFraction * float64(interval))
+func Jitter(storeID string, interval time.Duration) time.Duration {
+	return time.Duration(spread(storeID) * JitterFraction * float64(interval))
 }
 
 func clock(s string) (int, error) {
@@ -165,7 +165,7 @@ func windowLength(w *model.TimeWindow) time.Duration {
 
 // Align moves t into w: unchanged when t is inside, else to the window's next opening plus the entry's spread over
 // the first half of the window (so entries sharing a window don't all start on the minute).
-func Align(stockID string, t time.Time, w *model.TimeWindow, loc *time.Location) time.Time {
+func Align(storeID string, t time.Time, w *model.TimeWindow, loc *time.Location) time.Time {
 	if loc == nil {
 		loc = time.Local
 	}
@@ -174,22 +174,22 @@ func Align(stockID string, t time.Time, w *model.TimeWindow, loc *time.Location)
 		return t
 	}
 	start := NextWindowStart(lt, w)
-	return start.Add(time.Duration(spread(stockID) * float64(windowLength(w)) / 2))
+	return start.Add(time.Duration(spread(storeID) * float64(windowLength(w)) / 2))
 }
 
 // Next is when an entry last checked at from is next due: from plus the interval and the entry's jitter, aligned
 // into its window. ok is false for manual schedules.
-func Next(stockID string, eff model.EffectiveSchedule, from time.Time, loc *time.Location) (time.Time, bool) {
+func Next(storeID string, eff model.EffectiveSchedule, from time.Time, loc *time.Location) (time.Time, bool) {
 	iv, ok := Interval(eff)
 	if !ok {
 		return time.Time{}, false
 	}
-	t := iv.AddTo(from).Add(Jitter(stockID, iv.Approx()))
-	return Align(stockID, t, eff.Window, loc).UTC().Truncate(time.Second), true
+	t := iv.AddTo(from).Add(Jitter(storeID, iv.Approx()))
+	return Align(storeID, t, eff.Window, loc).UTC().Truncate(time.Second), true
 }
 
-// Freshness classifies an entry for the stock list.
-func Freshness(e *model.StockEntry, eff model.EffectiveSchedule, now time.Time) string {
+// Freshness classifies an entry for the store list.
+func Freshness(e *model.StoreEntry, eff model.EffectiveSchedule, now time.Time) string {
 	iv, ok := Interval(eff)
 	if !ok || e.LastCheckedAt == nil {
 		return Unknown
@@ -203,10 +203,10 @@ func Freshness(e *model.StockEntry, eff model.EffectiveSchedule, now time.Time) 
 	return Fresh
 }
 
-// Reschedule recomputes e.Schedule, e.NextCheckAt and e.Freshness at now. With retry (the last check or restock
+// Reschedule recomputes e.Schedule, e.NextCheckAt and e.Freshness at now. With retry (the last check or resupply
 // failed) the next attempt comes after min(interval, MaxRetry); otherwise it follows the last successful check
 // (or now, for an entry never checked).
-func Reschedule(e *model.StockEntry, it *catalog.Item, s model.Settings, now time.Time, loc *time.Location, retry bool) {
+func Reschedule(e *model.StoreEntry, it *manifest.Supply, s model.Settings, now time.Time, loc *time.Location, retry bool) {
 	eff := Effective(e, it, s)
 	e.Schedule = eff
 	iv, ok := Interval(eff)

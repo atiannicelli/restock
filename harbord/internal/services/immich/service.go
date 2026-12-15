@@ -1,7 +1,7 @@
-// Package immich runs the stocked Immich photo server in Apple's container runtime, through harbord's containers
-// agent (internal/containers). It builds the four-container stack from the stocked images, completes Immich's setup
+// Package immich runs the stowed Immich photo server in Apple's container runtime, through harbord's containers
+// agent (internal/containers). It builds the four-container stack from the stowed images, completes Immich's setup
 // through its API, points Immich's map at Snug Harbor's own tiles, manages the people's Immich accounts, and dumps the
-// database and copies the Postgres volume before every version switch.
+// database and copies the Postgres dock before every version switch.
 package immich
 
 import (
@@ -27,9 +27,9 @@ import (
 )
 
 const (
-	// ServiceID is the catalog serve.service and admin ServiceId of Immich.
+	// ServiceID is the manifest serve.service and admin ServiceId of Immich.
 	ServiceID = "immich"
-	// ServerItem is the catalog item of Immich's four container images.
+	// ServerItem is the supply of Immich's four container images.
 	ServerItem = "immich"
 	// VMItem is the kernel and init image the container runtime boots its VMs with.
 	VMItem = "runtime-container-vm"
@@ -46,7 +46,7 @@ const (
 
 	stateKey = "immich"
 
-	reasonNotStocked   = "Immich is not stocked"
+	reasonNotStowed    = "Immich is not stowed"
 	reasonNoRuntime    = "Apple's container runtime isn't installed. Install it from the Snug Harbor app."
 	reasonNoVM         = "Waiting for the container VM files"
 	reasonDriveOffline = "The media drive is offline"
@@ -67,8 +67,8 @@ type Agent interface {
 	Status(ctx context.Context) (containers.Status, error)
 	SetStack(ctx context.Context, s *containers.Stack) (containers.Status, error)
 	Exec(ctx context.Context, r containers.ExecRequest) error
-	BackupVolume(ctx context.Context, volume, path string) error
-	RestoreVolume(ctx context.Context, volume, path string) error
+	BackupVolume(ctx context.Context, dock, path string) error
+	RestoreVolume(ctx context.Context, dock, path string) error
 }
 
 // Launcher loads and unloads the containers agent (containers.Launcher).
@@ -81,16 +81,16 @@ type Launcher interface {
 type Options struct {
 	Config *config.Config
 	KV     KV
-	// VolumeRoot returns the Snug Harbor folder of an online volume.
-	VolumeRoot func(id string) (string, bool)
-	// Volume returns a known volume.
-	Volume func(id string) (model.Volume, bool)
+	// DockRoot returns the Snug Harbor folder of an online dock.
+	DockRoot func(id string) (string, bool)
+	// Dock returns a known dock.
+	Dock   func(id string) (model.Dock, bool)
 	Alerts alerts.Raiser
-	// Snug Harbor restocks one entry (an approved upgrade). Optional.
-	Restock func(ctx context.Context, stockID string) error
+	// Snug Harbor resupplies one entry (an approved upgrade). Optional.
+	Resupply func(ctx context.Context, storeID string) error
 	// LanURLs returns the gateway's home-network addresses, such as http://harbor.local/. Optional.
 	LanURLs func() []string
-	// MapStyle returns the URLs of Snug Harbor's light and dark map styles, or false while no map is stocked. Optional.
+	// MapStyle returns the URLs of Snug Harbor's light and dark map styles, or false while no map is stowed. Optional.
 	MapStyle func() (light, dark string, ok bool)
 	// TimeMachine checks whether Time Machine backs up paths (jellyfin.Service.CheckTimeMachine). Optional.
 	TimeMachine func(ctx context.Context, paths []string) TimeMachine
@@ -111,9 +111,9 @@ type Service struct {
 	cfg         *config.Config
 	kv          KV
 	root        func(string) (string, bool)
-	volume      func(string) (model.Volume, bool)
+	dock        func(string) (model.Dock, bool)
 	alerts      alerts.Raiser
-	restock     func(context.Context, string) error
+	resupply    func(context.Context, string) error
 	lanURLs     func() []string
 	mapStyle    func() (string, string, bool)
 	timeMachine func(context.Context, []string) TimeMachine
@@ -153,10 +153,10 @@ type Service struct {
 	tm        tmCache
 }
 
-// serverEntry is the stocked immich item: its images.tar and the image of each part.
+// serverEntry is the stowed immich item: its images.tar and the image of each part.
 type serverEntry struct {
-	stockID, dir, version, volumeID string
-	images                          Images
+	storeID, dir, version, dockID string
+	images                        Images
 }
 
 // Images are the image names of Immich's four parts.
@@ -206,17 +206,17 @@ func New(o Options) *Service {
 			return exec.CommandContext(ctx, name, args...).CombinedOutput()
 		}
 	}
-	if o.VolumeRoot == nil {
-		o.VolumeRoot = func(string) (string, bool) { return "", false }
+	if o.DockRoot == nil {
+		o.DockRoot = func(string) (string, bool) { return "", false }
 	}
-	if o.Volume == nil {
-		o.Volume = func(string) (model.Volume, bool) { return model.Volume{}, false }
+	if o.Dock == nil {
+		o.Dock = func(string) (model.Dock, bool) { return model.Dock{}, false }
 	}
 	if o.TZ == "" {
 		o.TZ = localTZ()
 	}
 	return &Service{
-		cfg: o.Config, kv: o.KV, root: o.VolumeRoot, volume: o.Volume, alerts: o.Alerts, restock: o.Restock,
+		cfg: o.Config, kv: o.KV, root: o.DockRoot, dock: o.Dock, alerts: o.Alerts, resupply: o.Resupply,
 		lanURLs: o.LanURLs, mapStyle: o.MapStyle, timeMachine: o.TimeMachine, agent: o.Agent, launcher: o.Launcher,
 		run: o.Run, base: strings.TrimRight(o.BaseURL, "/"), tz: o.TZ,
 		client: &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 4,
@@ -242,26 +242,26 @@ func (s *Service) ID() string { return ServiceID }
 // minutes migrating its database.
 func (s *Service) HealthTimeout() time.Duration { return 30 * time.Minute }
 
-func itemID(sv core.Served) string {
+func supplyID(sv core.Served) string {
 	if sv.Item != nil {
 		return sv.Item.ID
 	}
 	if sv.Entry != nil {
-		return sv.Entry.ItemID
+		return sv.Entry.SupplyID
 	}
 	return ""
 }
 
-func entryVersion(e *model.StockEntry) string {
+func entryVersion(e *model.StoreEntry) string {
 	if e == nil || e.Version == nil {
 		return ""
 	}
 	return *e.Version
 }
 
-// modelsRevision is the folder Immich's machine learning reads the stocked models under. It is the revision the
+// modelsRevision is the folder Immich's machine learning reads the stowed models under. It is the revision the
 // hf-models adapter recorded on the entry (the same value that named the folder when the models were written), or,
-// for an entry without it, the one folder name the stocked models carry.
+// for an entry without it, the one folder name the stowed models carry.
 func modelsRevision(sv core.Served) string {
 	if sv.Entry != nil {
 		if r := sv.Entry.Internal.Meta["revision"]; r != "" {
@@ -271,7 +271,7 @@ func modelsRevision(sv core.Served) string {
 	return revisionFromDir(sv.Dir)
 }
 
-// revisionFromDir finds the revision folder in a stocked models tree, <dir>/<task>/<model>/<revision>.
+// revisionFromDir finds the revision folder in a stowed models tree, <dir>/<task>/<model>/<revision>.
 func revisionFromDir(dir string) string {
 	tasks, err := os.ReadDir(dir)
 	if err != nil {
@@ -334,7 +334,7 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
 		return fmt.Errorf("immich: activate without an entry: %w", core.ErrFormat)
 	}
-	switch itemID(sv) {
+	switch supplyID(sv) {
 	case RuntimeItem:
 		pkg := ""
 		for _, f := range sv.Files {
@@ -375,14 +375,14 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 		return nil
 	case ServerItem:
 	default:
-		return fmt.Errorf("immich: unknown item %s: %w", itemID(sv), core.ErrFormat)
+		return fmt.Errorf("immich: unknown item %s: %w", supplyID(sv), core.ErrFormat)
 	}
 	im, err := readImages(filepath.Join(sv.Dir, containerimage.ImagesFile))
 	if err != nil {
 		return err
 	}
-	next := &serverEntry{stockID: sv.Entry.ID, dir: sv.Dir, version: entryVersion(sv.Entry),
-		volumeID: sv.Entry.VolumeID, images: im}
+	next := &serverEntry{storeID: sv.Entry.ID, dir: sv.Dir, version: entryVersion(sv.Entry),
+		dockID: sv.Entry.DockID, images: im}
 	s.switchMu.Lock()
 	defer s.switchMu.Unlock()
 	if err := s.prepareData(ctx, next); err != nil {
@@ -396,14 +396,14 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	return nil
 }
 
-// Deactivate implements core.Service. The database and photos stay, so stocking Immich again picks up where it left
-// off. Unstocking the server stops the stack and unloads the containers agent.
+// Deactivate implements core.Service. The database and photos stay, so stowing Immich again picks up where it left
+// off. Unstowing the server stops the stack and unloads the containers agent.
 func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
 		return nil
 	}
 	s.mu.Lock()
-	switch itemID(sv) {
+	switch supplyID(sv) {
 	case RuntimeItem:
 		s.runtime, s.runtimePk = "", ""
 	case VMItem:
@@ -415,7 +415,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 			s.models = nil
 		}
 	case ServerItem:
-		if s.server != nil && s.server.stockID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.server.dir) {
+		if s.server != nil && s.server.storeID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.server.dir) {
 			s.server = nil
 		}
 	}
@@ -427,7 +427,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 // Health implements core.Service. The server must come up with the version just activated. While it can't run yet
 // (no runtime, VM files or drive, or nobody logged in when the runtime needs a login), there's nothing to check.
 func (s *Service) Health(ctx context.Context, sv core.Served) error {
-	if itemID(sv) != ServerItem {
+	if supplyID(sv) != ServerItem {
 		return nil
 	}
 	s.mu.Lock()
@@ -526,7 +526,7 @@ func (s *Service) blocked(ctx context.Context) string {
 	s.mu.Unlock()
 	switch {
 	case srv == nil:
-		return reasonNotStocked
+		return reasonNotStowed
 	case switching:
 		return reasonSwitching
 	case !s.runtimeInstalled():
@@ -534,7 +534,7 @@ func (s *Service) blocked(ctx context.Context) string {
 	case vm == nil:
 		return reasonNoVM
 	}
-	if _, ok := s.root(srv.volumeID); !ok {
+	if _, ok := s.root(srv.dockID); !ok {
 		return reasonDriveOffline
 	}
 	if s.state(ctx).UserStopped {
@@ -543,8 +543,8 @@ func (s *Service) blocked(ctx context.Context) string {
 	return ""
 }
 
-// Refresh re-applies what is stocked, the media drive and the wanted state: it loads the containers agent and
-// hands it the stack, or stops the stack, or unloads the agent once Immich isn't stocked.
+// Refresh re-applies what is stowed, the media drive and the wanted state: it loads the containers agent and
+// hands it the stack, or stops the stack, or unloads the agent once Immich isn't stowed.
 func (s *Service) Refresh(ctx context.Context) {
 	s.mu.Lock()
 	srv, vm, switching := s.server, s.vm, s.switching
@@ -590,7 +590,7 @@ func (s *Service) Refresh(ctx context.Context) {
 
 // stack builds the stack for srv, creating the library folder, model cache and secrets it needs.
 func (s *Service) stack(ctx context.Context, srv *serverEntry, vm *vmEntry, revision string) (*containers.Stack, error) {
-	root, _ := s.root(srv.volumeID)
+	root, _ := s.root(srv.dockID)
 	library := filepath.Join(root, "Media", "Photos")
 	if err := s.ensureLibrary(ctx, library); err != nil {
 		return nil, fmt.Errorf("photo library %s: %w", library, err)
@@ -605,7 +605,7 @@ func (s *Service) stack(ctx context.Context, srv *serverEntry, vm *vmEntry, revi
 	images := srv.images
 	archive := filepath.Join(srv.dir, containerimage.ImagesFile)
 	if rb := st.RolledBack; rb != nil && rb.Images.complete() {
-		// A rollback runs the previous images, which the runtime still has, until the next version is stocked.
+		// A rollback runs the previous images, which the runtime still has, until the next version is stowed.
 		images, archive = rb.Images, ""
 	}
 	return buildStack(stackInput{Images: images, Archive: archive, VM: vm, Library: library, MLCache: s.mlCache(),
@@ -628,7 +628,7 @@ func (s *Service) setStack(ctx context.Context, stack *containers.Stack) {
 	}
 }
 
-// stopAgent stops the stack and unloads the agent: Immich isn't stocked.
+// stopAgent stops the stack and unloads the agent: Immich isn't stowed.
 func (s *Service) stopAgent(ctx context.Context) {
 	if s.launcher == nil {
 		return
@@ -708,8 +708,8 @@ func (s *Service) ensureLibrary(ctx context.Context, dir string) error {
 	return nil
 }
 
-// installModels copies the stocked models into Immich's model cache, which the machine-learning container mounts
-// at /cache. Copies are clones on the same APFS volume. A marker skips the copy when the version is already there.
+// installModels copies the stowed models into Immich's model cache, which the machine-learning container mounts
+// at /cache. Copies are clones on the same APFS dock. A marker skips the copy when the version is already there.
 func (s *Service) installModels(ctx context.Context, m *modelsEntry) error {
 	cache := s.mlCache()
 	marker := filepath.Join(cache, ".harbor-models")

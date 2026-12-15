@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The subset of RFC 9535 JSONPath the catalog uses: $, .name, ['name'], [n], [*], .*, ..name, ..[*], and filters
+// The subset of RFC 9535 JSONPath the manifest uses: $, .name, ['name'], [n], [*], .*, ..name, ..[*], and filters
 // [?@.path op literal] with op one of == != < <= > >=, [?@.path] existence tests, and && / || between them.
 
 type selector struct {

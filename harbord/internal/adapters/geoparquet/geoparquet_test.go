@@ -26,10 +26,10 @@ const release = "2026-11-18.0"
 
 type stac struct {
 	*httptest.Server
-	catalog, index atomic.Int32
+	manifest, index atomic.Int32
 }
 
-// newSTAC serves a STAC catalog whose latest release's item index lists the local fixture GeoParquet files.
+// newSTAC serves a STAC manifest whose latest release's item index lists the local fixture GeoParquet files.
 func newSTAC(t *testing.T) *stac {
 	t.Helper()
 	dir := t.TempDir()
@@ -37,7 +37,7 @@ func newSTAC(t *testing.T) *stac {
 	s := &stac{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /catalog.json", func(w http.ResponseWriter, r *http.Request) {
-		s.catalog.Add(1)
+		s.manifest.Add(1)
 		fmt.Fprintf(w, `{"id": "overture", "links": [{"rel": "root", "href": "./catalog.json"},
 			{"rel": "child", "href": "./2026-10-22.0/catalog.json"}, {"rel": "child", "href": "./%s/catalog.json", "latest": true}]}`, release)
 	})
@@ -145,8 +145,8 @@ func TestAdapterPinnedRelease(t *testing.T) {
 	if err != nil || v.ID != "2026-10-22.0" {
 		t.Fatalf("version = %+v, %v", v, err)
 	}
-	if n := s.catalog.Load(); n != 0 {
-		t.Errorf("pinned release read the catalog %d times", n)
+	if n := s.manifest.Load(); n != 0 {
+		t.Errorf("pinned release read the manifest %d times", n)
 	}
 }
 

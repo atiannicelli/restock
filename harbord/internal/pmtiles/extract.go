@@ -173,7 +173,7 @@ func mergeRanges(ranges []srcDstRange, overfetch float64) ([]overfetchRange, uin
 	return out, transfer
 }
 
-type plan struct {
+type stowPlan struct {
 	src       RangeReader
 	srcHeader HeaderV3
 	header    HeaderV3
@@ -191,7 +191,7 @@ func formatErr(err error) error {
 	return fmt.Errorf("%w: %w", core.ErrFormat, err)
 }
 
-func makePlan(ctx context.Context, src RangeReader, opts ExtractOptions) (*plan, error) {
+func makeStowPlan(ctx context.Context, src RangeReader, opts ExtractOptions) (*stowPlan, error) {
 	first, err := readRange(ctx, src, 0, 16384)
 	if err != nil {
 		return nil, err
@@ -222,7 +222,7 @@ func makePlan(ctx context.Context, src RangeReader, opts ExtractOptions) (*plan,
 		}
 	}
 	set := Cover(region, uint8(minZ), uint8(maxZ))
-	p := &plan{src: src, srcHeader: h}
+	p := &stowPlan{src: src, srcHeader: h}
 	p.stats.Requests = 1
 
 	var rootBytes []byte
@@ -360,7 +360,7 @@ func setBounds(nh *HeaderV3, src HeaderV3, g orb.Geometry, region orb.MultiPolyg
 
 // DryRun computes an extract's exact output size and tile counts, reading only the source's directories.
 func DryRun(ctx context.Context, src RangeReader, opts ExtractOptions) (Stats, error) {
-	p, err := makePlan(ctx, src, opts)
+	p, err := makeStowPlan(ctx, src, opts)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -370,7 +370,7 @@ func DryRun(ctx context.Context, src RangeReader, opts ExtractOptions) (Stats, e
 // Extract copies the tiles of src selected by opts into dst as a new clustered archive. The header is written last,
 // so an interrupted extract never looks valid. progress, when set, gets tile bytes transferred so far and the total.
 func Extract(ctx context.Context, src RangeReader, opts ExtractOptions, dst io.WriterAt, progress func(done, total int64)) (Stats, error) {
-	p, err := makePlan(ctx, src, opts)
+	p, err := makeStowPlan(ctx, src, opts)
 	if err != nil {
 		return Stats{}, err
 	}

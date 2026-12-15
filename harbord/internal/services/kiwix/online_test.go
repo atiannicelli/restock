@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/supervisor"
 )
@@ -63,13 +63,13 @@ func TestOnlineKiwixServe(t *testing.T) {
 	}()
 	svc := New(Options{Config: cfg, Supervisor: sup})
 	rt := core.Served{
-		Entry: &model.StockEntry{ID: stockRuntime, ItemID: "runtime-kiwix-tools", State: model.StockReady},
-		Item:  &catalog.Item{ID: "runtime-kiwix-tools", Category: "runtime"},
+		Entry: &model.StoreEntry{ID: storeRuntime, SupplyID: "runtime-kiwix-tools", State: model.StoreReady},
+		Item:  &manifest.Supply{ID: "runtime-kiwix-tools", Category: "runtime"},
 		Dir:   rtDir,
 	}
 	bk := core.Served{
-		Entry: &model.StockEntry{ID: stockWiki, ItemID: "devdocs-en-bash", State: model.StockReady},
-		Item:  &catalog.Item{ID: "devdocs-en-bash", Category: "computing", Languages: []string{"en"}},
+		Entry: &model.StoreEntry{ID: storeWiki, SupplyID: "devdocs-en-bash", State: model.StoreReady},
+		Item:  &manifest.Supply{ID: "devdocs-en-bash", Category: "computing", Languages: []string{"en"}},
 		Dir:   bookDir,
 		Files: []string{zimName},
 	}

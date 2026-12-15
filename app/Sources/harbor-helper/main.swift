@@ -5,9 +5,9 @@ import HarborHelperShared
 let usage = """
     usage: harbor-helper                          run as the XPC service (launchd starts it on demand)
            harbor-helper [--dry-run] prepare-service
-           harbor-helper [--dry-run] adopt-volume <mount point>
+           harbor-helper [--dry-run] adopt-dock <mount point>
            harbor-helper [--dry-run] install-container-runtime <container-*.pkg>
-           harbor-helper [--dry-run] apply <\(ReadinessSetting.allCases.map(\.rawValue).joined(separator: "|"))>
+           harbor-helper [--dry-run] apply <\(SeaworthySetting.allCases.map(\.rawValue).joined(separator: "|"))>
            harbor-helper --ping                   call the installed helper as a client; it should refuse
            harbor-helper --version
 
@@ -97,13 +97,13 @@ do {
     switch (command, arguments.count) {
     case ("prepare-service", 1):
         try actions.prepareService()
-    case ("adopt-volume", 2):
-        try actions.prepareVolume(mountPoint: arguments[1])
+    case ("adopt-dock", 2):
+        try actions.prepareDock(mountPoint: arguments[1])
     case ("install-container-runtime", 2):
         let version = try actions.installContainerRuntime(package: arguments[1])
         print(dryRun ? "would install container \(version)" : "installed container \(version)")
     case ("apply", 2):
-        guard let setting = ReadinessSetting(rawValue: arguments[1]) else { fail(usage, status: 64) }
+        guard let setting = SeaworthySetting(rawValue: arguments[1]) else { fail(usage, status: 64) }
         try actions.apply(setting)
     default:
         fail(usage, status: 64)

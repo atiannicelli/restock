@@ -29,14 +29,14 @@ public struct PhotosSettings: View {
                 }
             }
             if let status = model.status {
-                if model.isStocked {
+                if model.isStowed {
                     runtime(status)
                     server(status)
                     upgrades(status)
                     storage(status)
                     backups(status)
                 } else {
-                    notStocked
+                    notStowed
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -51,9 +51,9 @@ public struct PhotosSettings: View {
         }
     }
 
-    // MARK: Not stocked
+    // MARK: Not stowed
 
-    private var notStocked: some View {
+    private var notStowed: some View {
         Section {
             Text("Immich keeps your family's photos and videos on this Mac. The Immich apps back up phones over your home network, with faces, places and search that work offline.")
             Text("Immich runs in Apple's container runtime and needs about 6.3 GB of memory while it runs.")
@@ -62,15 +62,15 @@ public struct PhotosSettings: View {
                 Text("Snug Harbor has no drive to keep photos on yet. Add one under Storage.").foregroundStyle(.secondary)
             } else {
                 Picker("Keep photos on", selection: $drive) {
-                    ForEach(env.media.drives) { volume in
-                        Text("\(volume.name) — \(Format.bytes(volume.freeBytes)) free").tag(Optional(volume.id))
+                    ForEach(env.media.drives) { dock in
+                        Text("\(dock.name) — \(Format.bytes(dock.freeBytes)) free").tag(Optional(dock.id))
                     }
                 }
             }
             HStack {
                 Spacer()
                 Button("Add Immich…") {
-                    env.review(PhotosModel.addRequest(volumeId: drive))
+                    env.review(PhotosModel.addRequest(dockId: drive))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(env.media.drives.isEmpty)
@@ -89,20 +89,20 @@ public struct PhotosSettings: View {
             Section("Container runtime") {
                 switch action {
                 case .install(let version):
-                    Text("Immich runs in Apple's container runtime, which isn't on this Mac yet. Snug Harbor stocked version \(version); installing it needs an administrator's approval.")
+                    Text("Immich runs in Apple's container runtime, which isn't on this Mac yet. Snug Harbor stowed version \(version); installing it needs an administrator's approval.")
                     HStack {
                         Spacer()
                         Button("Install Container Runtime") { Task { await model.installRuntime() } }
                             .buttonStyle(.borderedProminent)
                     }
                 case .update(let from, let to):
-                    Text("Snug Harbor stocked version \(to) of Apple's container runtime; this Mac has \(from). Updating stops Photos for a minute.")
+                    Text("Snug Harbor stowed version \(to) of Apple's container runtime; this Mac has \(from). Updating stops Photos for a minute.")
                     HStack {
                         Spacer()
                         Button("Update to \(to)") { Task { await model.installRuntime() } }
                     }
-                case .waitForStock:
-                    Text("Snug Harbor installs Apple's container runtime once it has downloaded it. Check Snug Harbor's progress on the Stock tab.")
+                case .waitForStore:
+                    Text("Snug Harbor installs Apple's container runtime once it has downloaded it. Check Snug Harbor's progress on the Store tab.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -165,16 +165,16 @@ public struct PhotosSettings: View {
                 } else {
                     HStack {
                         Text("Waiting for the models").foregroundStyle(.secondary)
-                        Button("Stock Models") {
-                            env.review(Schemas.PlanRequest(changes: [
-                                .add(.init(op: .add, itemId: PhotosModel.modelsItem)),
+                        Button("Stow Models") {
+                            env.review(Schemas.StowPlanRequest(changes: [
+                                .add(.init(op: .add, supplyId: PhotosModel.modelsItem)),
                             ]))
                         }
                         .controlSize(.small)
                     }
                 }
             }
-            LabeledContent("Map", value: status.mapStyle != nil ? "Snug Harbor's offline map" : "Stock a map to see photos on one")
+            LabeledContent("Map", value: status.mapStyle != nil ? "Snug Harbor's offline map" : "Stow a map to see photos on one")
             LabeledContent("Memory", value: Format.bytes(status.memoryBytes))
         }
     }

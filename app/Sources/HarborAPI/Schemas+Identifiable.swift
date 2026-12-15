@@ -2,32 +2,32 @@ import Foundation
 
 public typealias Schemas = Components.Schemas
 
-extension Schemas.StockEntry: Identifiable {}
+extension Schemas.StoreEntry: Identifiable {}
 extension Schemas.Job: Identifiable {}
 extension Schemas.Alert: Identifiable {}
-extension Schemas.Volume: Identifiable {}
-extension Schemas.Kit: Identifiable {}
-extension Schemas.CatalogItemSummary: Identifiable {}
+extension Schemas.Dock: Identifiable {}
+extension Schemas.Loadout: Identifiable {}
+extension Schemas.SupplySummary: Identifiable {}
 extension Schemas.CategoryInfo: Identifiable {}
-extension Schemas.ReadinessCheck: Identifiable {}
-extension Schemas.ReadinessRun: Identifiable {}
+extension Schemas.SeaworthyCheck: Identifiable {}
+extension Schemas.SeaworthyRun: Identifiable {}
 extension Schemas.Suggestion: Identifiable {}
 extension Schemas.RegionEntry: Identifiable {}
-extension Schemas.Plan: Identifiable {}
-extension Schemas.AiModel: Identifiable { public var id: String { stockId } }
+extension Schemas.StowPlan: Identifiable {}
+extension Schemas.AiModel: Identifiable { public var id: String { storeId } }
 extension Schemas.Service: Identifiable {}
 extension Schemas.PlannedChange: Identifiable { public var id: String { changeId } }
-extension Schemas.VolumePlan: Identifiable { public var id: String { volumeId } }
-extension Schemas.VolumeUsage: Identifiable { public var id: String { volumeId } }
+extension Schemas.DockPlan: Identifiable { public var id: String { dockId } }
+extension Schemas.DockUsage: Identifiable { public var id: String { dockId } }
 extension Schemas.CategoryBytes: Identifiable { public var id: Schemas.CatalogCategory { category } }
-extension Schemas.PlanIssue: Identifiable { public var id: String { "\(code.rawValue):\(volumeId ?? ""):\(changeId ?? "")" } }
-extension Schemas.PlanModel: Identifiable { public var id: String { changeId ?? "\(itemId):\(variant)" } }
+extension Schemas.StowPlanIssue: Identifiable { public var id: String { "\(code.rawValue):\(dockId ?? ""):\(changeId ?? "")" } }
+extension Schemas.StowPlanModel: Identifiable { public var id: String { changeId ?? "\(supplyId):\(variant)" } }
 extension Schemas.LanState.InterfacesPayloadPayload: Identifiable { public var id: String { name } }
 extension Schemas.Variant: Identifiable {}
 extension Schemas.Person: Identifiable {}
 extension Schemas.MediaFolder: Identifiable { public var id: String { path } }
 extension Schemas.MediaLibraryCount: Identifiable {}
-extension Schemas.CatalogItemSummary.VariantsPayloadPayload: Identifiable {}
+extension Schemas.SupplySummary.VariantsPayloadPayload: Identifiable {}
 
 extension Schemas.CatalogCategory: Identifiable {
     public var id: String { rawValue }

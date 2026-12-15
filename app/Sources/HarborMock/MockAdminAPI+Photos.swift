@@ -2,7 +2,7 @@ import Foundation
 import OpenAPIRuntime
 import HarborAPI
 
-/// The mock's Immich: running once stocked, with the runtime installed and no backup yet.
+/// The mock's Immich: running once stowed, with the runtime installed and no backup yet.
 struct MockPhotos: Sendable {
     var pending: Schemas.MediaUpgrade.PendingPayload?
     var rolledBack: Schemas.MediaUpgrade.RolledBackPayload?
@@ -10,22 +10,22 @@ struct MockPhotos: Sendable {
 }
 
 extension MockAdminAPI {
-    var photosEntry: Schemas.StockEntry? { state.stock.first { $0.itemId == "immich" } }
+    var photosEntry: Schemas.StoreEntry? { state.stores.first { $0.supplyId == "immich" } }
 
     func photosNotReady() -> Components.Responses.MediaNotReady {
         .init(body: .applicationProblemJson(Self.problem(
-            "media_not_ready", 503, "Immich isn't ready", detail: "Immich isn't stocked and set up yet.")))
+            "media_not_ready", 503, "Immich isn't ready", detail: "Immich isn't stowed and set up yet.")))
     }
 
     var photosStatus: Schemas.PhotosStatus {
         guard let entry = photosEntry else {
             return Schemas.PhotosStatus(
-                state: .unavailable, stateReason: "Immich is not stocked", runtime: ._empty_, serverUrls: [],
+                state: .unavailable, stateReason: "Immich is not stowed", runtime: ._empty_, serverUrls: [],
                 setup: .init(done: false), upgrade: .init(), models: false, containers: [], memoryBytes: 0)
         }
-        let volume = state.volumes.first { $0.id == entry.volumeId }
-        let online = volume?.state != .offline
-        let root = volume?.kind == ._internal ? "/Users/Shared/SnugHarbor/Media" : "\(volume?.mountPoint ?? "/Volumes/Media")/SnugHarbor/Media"
+        let dock = state.docks.first { $0.id == entry.dockId }
+        let online = dock?.state != .offline
+        let root = dock?.kind == ._internal ? "/Users/Shared/SnugHarbor/Media" : "\(dock?.mountPoint ?? "/Volumes/Media")/SnugHarbor/Media"
         let service = state.services.first { $0.id == .immich }
         let running = online && service?.state == .running
         let urls = state.lan.urls.compactMap { URL(string: $0)?.host() }.map { "http://\($0):2283" }
@@ -34,11 +34,11 @@ extension MockAdminAPI {
             state: running ? .running : online ? (service?.state ?? .stopped) : .unavailable,
             stateReason: online ? service?.stateReason : "The media drive is offline",
             runtime: running ? .running : .stopped, runtimeVersion: "1.7.1",
-            runtimePackage: "\(volume?.mountPoint ?? "/Volumes/Media")/SnugHarbor/runtimes/runtime-container/container-1.7.1-installer-signed.pkg",
-            runtimeInstalled: photos.runtimeInstalled, stockId: entry.id, version: photos.rolledBack?.to ?? entry.version, serverUrls: urls,
+            runtimePackage: "\(dock?.mountPoint ?? "/Volumes/Media")/SnugHarbor/runtimes/runtime-container/container-1.7.1-installer-signed.pkg",
+            runtimeInstalled: photos.runtimeInstalled, storeId: entry.id, version: photos.rolledBack?.to ?? entry.version, serverUrls: urls,
             library: online ? "\(root)/Photos" : nil, libraryBytes: online ? 184_300_000_000 : nil,
-            drive: volume.map {
-                .init(volumeId: $0.id, name: $0.name, online: online, capacityBytes: $0.capacityBytes, freeBytes: $0.freeBytes)
+            drive: dock.map {
+                .init(dockId: $0.id, name: $0.name, online: online, capacityBytes: $0.capacityBytes, freeBytes: $0.freeBytes)
             },
             setup: .init(done: true, at: Date().addingTimeInterval(-6 * 86400), adminEmail: "harbor@harbor.local"),
             upgrade: .init(pending: photos.pending, rolledBack: photos.rolledBack),
@@ -50,15 +50,15 @@ extension MockAdminAPI {
             memoryBytes: 6_300_000_000)
     }
 
-    /// Stocks Immich on the media drive, for tests and previews: the fixture has Jellyfin but not Immich.
-    public func stockPhotos(runtimeInstalled: String? = "1.7.1") {
+    /// Stows Immich on the media drive, for tests and previews: the fixture has Jellyfin but not Immich.
+    public func storePhotos(runtimeInstalled: String? = "1.7.1") {
         photos.runtimeInstalled = runtimeInstalled
-        guard photosEntry == nil, var entry = state.stock.first(where: { $0.itemId == "jellyfin" }) else { return }
+        guard photosEntry == nil, var entry = state.stores.first(where: { $0.supplyId == "jellyfin" }) else { return }
         entry.id = "stk_01JEB7Q4M2JF8YFNM4V8QDW3KF"
-        entry.itemId = "immich"
+        entry.supplyId = "immich"
         entry.title = "Immich photo server"
         entry.version = "3.4.2"
-        state.stock.append(entry)
+        state.stores.append(entry)
         if let i = state.services.firstIndex(where: { $0.id == .immich }) {
             state.services[i].state = runtimeInstalled == nil ? .stopped : .running
             state.services[i].stateReason = nil

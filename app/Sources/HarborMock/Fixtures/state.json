@@ -19,7 +19,7 @@
       "port": 80,
       "loopback_url": "http://127.0.0.1/"
     },
-    "catalog_version": "20261201T060000Z",
+    "manifest_version": "20261201T060000Z",
     "setup_completed_at": "2026-11-20T15:04:10Z",
     "state_dir": "/Library/Application Support/SnugHarbor"
   },
@@ -35,13 +35,13 @@
       "reserve_percent": 10,
       "reserve_min_bytes": 20000000000
     },
-    "catalog": {
+    "manifest": {
       "url": "https://atiannicelli.github.io/snug-harbor/catalog/v1/catalog.json",
       "auto_sync": true
     },
     "setup_completed_at": "2026-11-20T15:04:10Z"
   },
-  "volumes": [
+  "docks": [
     {
       "id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
       "name": "Macintosh HD",
@@ -56,15 +56,15 @@
       "fast": true,
       "capacity_bytes": 994662584320,
       "free_bytes": 402118254592,
-      "restock_used_bytes": 0,
+      "stores_used_bytes": 0,
       "reserve_bytes": 99466258432,
       "entry_count": 0,
       "issues": []
     },
     {
       "id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
-      "name": "Stockpile",
-      "mount_point": "/Volumes/Stockpile",
+      "name": "Stores",
+      "mount_point": "/Volumes/Stores",
       "kind": "external",
       "filesystem": "apfs",
       "state": "online",
@@ -75,7 +75,7 @@
       "fast": false,
       "capacity_bytes": 4000787030016,
       "free_bytes": 3841265119232,
-      "restock_used_bytes": 0,
+      "stores_used_bytes": 0,
       "reserve_bytes": 400078703002,
       "entry_count": 0,
       "issues": []
@@ -94,7 +94,7 @@
       "fast": true,
       "capacity_bytes": 1000204886016,
       "free_bytes": 612884211712,
-      "restock_used_bytes": 0,
+      "stores_used_bytes": 0,
       "reserve_bytes": 100020488601,
       "entry_count": 0,
       "issues": [
@@ -103,15 +103,15 @@
       ]
     }
   ],
-  "stock": [
+  "stores": [
     {
       "id": "stk_01JEB7Q4M2P5SV42B749953NHN",
-      "item_id": "wikipedia-en",
+      "supply_id": "wikipedia-en",
       "title": "Wikipedia (English)",
       "category": "reference",
       "variant": "maxi",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
@@ -119,7 +119,7 @@
           "start": "01:00",
           "end": "06:00"
         },
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -128,7 +128,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T01:10:00Z",
       "next_check_at": "2026-12-12T01:00:00Z",
-      "last_restocked_at": "2026-11-21T03:42:10Z",
+      "last_resupplied_at": "2026-11-21T03:42:10Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -138,16 +138,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2EFGR1X2140PVS58V",
-      "item_id": "wikipedia-en-simple",
+      "supply_id": "wikipedia-en-simple",
       "title": "Simple English Wikipedia",
       "category": "reference",
       "variant": "maxi",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -156,7 +156,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-04T09:00:00Z",
       "next_check_at": "2026-12-11T09:00:00Z",
-      "last_restocked_at": "2026-11-20T16:10:00Z",
+      "last_resupplied_at": "2026-11-20T16:10:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -166,16 +166,16 @@
     },
     {
       "id": "stk_01JEB7Q4M28NSSDNPVNS3XX0CZ",
-      "item_id": "mdwiki-en",
+      "supply_id": "mdwiki-en",
       "title": "WikiProjectMed medical encyclopedia (MDWiki)",
       "category": "medical",
       "variant": "maxi",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -184,7 +184,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-04T09:00:00Z",
       "next_check_at": "2026-12-11T09:00:00Z",
-      "last_restocked_at": "2026-11-20T16:40:00Z",
+      "last_resupplied_at": "2026-11-20T16:40:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -194,16 +194,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2DGZP8K0W0CJR7SX2",
-      "item_id": "medlineplus",
+      "supply_id": "medlineplus",
       "title": "MedlinePlus",
       "category": "medical",
       "variant": "all",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1M",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "updating",
@@ -212,7 +212,7 @@
       "freshness": "due",
       "last_checked_at": "2026-12-05T17:52:00Z",
       "next_check_at": "2027-01-05T17:52:00Z",
-      "last_restocked_at": "2026-11-20T17:02:00Z",
+      "last_resupplied_at": "2026-11-20T17:02:00Z",
       "last_result": "succeeded",
       "current_job_id": "job_01JEB7Q4M2R3QQSY2QBMRTVWCK",
       "retired": false,
@@ -223,16 +223,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2WQYY11SA4NZYCAW7",
-      "item_id": "ifixit",
+      "supply_id": "ifixit",
       "title": "iFixit repair guides",
       "category": "repair-diy",
       "variant": "all",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1M",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -241,7 +241,7 @@
       "freshness": "due",
       "last_checked_at": "2026-12-05T17:30:00Z",
       "next_check_at": "2026-12-05T19:00:00Z",
-      "last_restocked_at": "2026-11-20T17:20:00Z",
+      "last_resupplied_at": "2026-11-20T17:20:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -251,12 +251,12 @@
     },
     {
       "id": "stk_01JEB7Q4M2FFWJ08N9BJ9MJ4D4",
-      "item_id": "gutenberg",
+      "supply_id": "gutenberg",
       "title": "Project Gutenberg (English)",
       "category": "books",
       "variant": "practical-science",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "interval",
         "every": "P3M",
@@ -267,7 +267,7 @@
         "source": "user",
         "paused": false
       },
-      "state": "stocking",
+      "state": "stowing",
       "freshness": "unknown",
       "current_job_id": "job_01JEB7Q4M23A6H69NJ3QYVEAZR",
       "retired": false,
@@ -277,7 +277,7 @@
     },
     {
       "id": "stk_01JEB7Q4M2KJFYDS0QRFJ7B0V6",
-      "item_id": "overture-region",
+      "supply_id": "overture-region",
       "title": "Regional map (Overture) · Massachusetts",
       "label": "Massachusetts",
       "category": "maps",
@@ -294,7 +294,7 @@
           ]
         }
       },
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
@@ -302,7 +302,7 @@
           "start": "01:00",
           "end": "06:00"
         },
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -311,7 +311,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T01:20:00Z",
       "next_check_at": "2026-12-12T01:00:00Z",
-      "last_restocked_at": "2026-11-21T04:30:00Z",
+      "last_resupplied_at": "2026-11-21T04:30:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -321,7 +321,7 @@
     },
     {
       "id": "stk_01JEB7Q4M25S26930JYMRA546T",
-      "item_id": "overture-search",
+      "supply_id": "overture-search",
       "title": "Offline place and address search (Overture) · Massachusetts",
       "label": "Massachusetts",
       "category": "maps",
@@ -337,7 +337,7 @@
           ]
         }
       },
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
@@ -345,7 +345,7 @@
           "start": "01:00",
           "end": "06:00"
         },
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -354,7 +354,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T01:25:00Z",
       "next_check_at": "2026-12-12T01:00:00Z",
-      "last_restocked_at": "2026-11-21T05:02:00Z",
+      "last_resupplied_at": "2026-11-21T05:02:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -364,12 +364,12 @@
     },
     {
       "id": "stk_01JEB7Q4M274CF3XY6R8S5XWJB",
-      "item_id": "overture-overview",
+      "supply_id": "overture-overview",
       "title": "World overview map (Overture)",
       "category": "maps",
       "variant": "z6",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
@@ -377,7 +377,7 @@
           "start": "01:00",
           "end": "06:00"
         },
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -386,7 +386,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T01:15:00Z",
       "next_check_at": "2026-12-12T01:00:00Z",
-      "last_restocked_at": "2026-11-21T04:00:00Z",
+      "last_resupplied_at": "2026-11-21T04:00:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -396,16 +396,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2ZP76TJ6951484WPK",
-      "item_id": "ollama-qwen3",
+      "supply_id": "ollama-qwen3",
       "title": "Qwen3 chat model",
       "category": "ai",
       "variant": "8b",
       "params": {},
-      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "dock_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1W",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -414,7 +414,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-04T09:00:00Z",
       "next_check_at": "2026-12-11T09:00:00Z",
-      "last_restocked_at": "2026-11-20T15:40:00Z",
+      "last_resupplied_at": "2026-11-20T15:40:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -424,16 +424,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
-      "item_id": "stackexchange-computing",
+      "supply_id": "stackexchange-computing",
       "title": "Computing Q&A (Stack Exchange)",
       "category": "computing",
       "variant": "standard",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1M",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "failed",
@@ -442,7 +442,7 @@
       "freshness": "overdue",
       "last_checked_at": "2026-12-05T03:10:00Z",
       "next_check_at": "2026-12-06T01:00:00Z",
-      "last_restocked_at": "2026-11-20T18:10:00Z",
+      "last_resupplied_at": "2026-11-20T18:10:00Z",
       "last_result": "failed",
       "last_error": {
         "type": "https://atiannicelli.github.io/snug-harbor/problems/download_failed",
@@ -460,12 +460,12 @@
     },
     {
       "id": "stk_01JEB7Q4M23EH0AFVQFYZF108B",
-      "item_id": "khan-academy",
+      "supply_id": "khan-academy",
       "title": "Khan Academy (Kiwix)",
       "category": "education",
       "variant": "all",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1M",
@@ -473,7 +473,7 @@
           "start": "01:00",
           "end": "06:00"
         },
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "pending",
@@ -487,16 +487,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2C53FY3Q3WT7R2C2N",
-      "item_id": "runtime-kiwix-tools",
+      "supply_id": "runtime-kiwix-tools",
       "title": "kiwix-serve",
       "category": "runtime",
       "variant": "macos-arm64",
       "params": {},
-      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "dock_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1D",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -505,7 +505,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T09:00:00Z",
       "next_check_at": "2026-12-06T09:00:00Z",
-      "last_restocked_at": "2026-11-20T15:05:00Z",
+      "last_resupplied_at": "2026-11-20T15:05:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": false,
@@ -514,16 +514,16 @@
     },
     {
       "id": "stk_01JEB7Q4M262Q51RKGB2YB5ZRN",
-      "item_id": "runtime-ollama",
+      "supply_id": "runtime-ollama",
       "title": "Ollama",
       "category": "runtime",
       "variant": "macos-arm64",
       "params": {},
-      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "dock_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1D",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -532,7 +532,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T09:00:00Z",
       "next_check_at": "2026-12-06T09:00:00Z",
-      "last_restocked_at": "2026-11-20T15:06:00Z",
+      "last_resupplied_at": "2026-11-20T15:06:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": false,
@@ -541,16 +541,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2XNNBRYM2T03WX8Y8",
-      "item_id": "runtime-map-assets",
+      "supply_id": "runtime-map-assets",
       "title": "Map fonts and icons",
       "category": "runtime",
       "variant": "macos-arm64",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1D",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -559,7 +559,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T09:00:00Z",
       "next_check_at": "2026-12-06T09:00:00Z",
-      "last_restocked_at": "2026-11-20T15:05:30Z",
+      "last_resupplied_at": "2026-11-20T15:05:30Z",
       "last_result": "succeeded",
       "retired": false,
       "served": false,
@@ -568,16 +568,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2JF8YFNM4V8QDW3KE",
-      "item_id": "jellyfin",
+      "supply_id": "jellyfin",
       "title": "Jellyfin media server",
       "category": "media",
       "variant": "macos-arm64",
       "params": {},
-      "volume_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
+      "dock_id": "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1D",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -586,7 +586,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T09:00:00Z",
       "next_check_at": "2026-12-06T09:00:00Z",
-      "last_restocked_at": "2026-11-22T10:12:00Z",
+      "last_resupplied_at": "2026-11-22T10:12:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": true,
@@ -596,16 +596,16 @@
     },
     {
       "id": "stk_01JEB7Q4M2JF8YFNM4V8QDW3KF",
-      "item_id": "runtime-jellyfin-ffmpeg",
+      "supply_id": "runtime-jellyfin-ffmpeg",
       "title": "jellyfin-ffmpeg",
       "category": "runtime",
       "variant": "macos-arm64",
       "params": {},
-      "volume_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
+      "dock_id": "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10",
       "schedule": {
         "kind": "on_release",
         "check_every": "P1D",
-        "source": "catalog",
+        "source": "manifest",
         "paused": false
       },
       "state": "ready",
@@ -614,7 +614,7 @@
       "freshness": "fresh",
       "last_checked_at": "2026-12-05T09:00:00Z",
       "next_check_at": "2026-12-06T09:00:00Z",
-      "last_restocked_at": "2026-11-22T10:12:00Z",
+      "last_resupplied_at": "2026-11-22T10:12:00Z",
       "last_result": "succeeded",
       "retired": false,
       "served": false,
@@ -625,10 +625,10 @@
   "jobs": [
     {
       "id": "job_01JEB7Q4M2R3QQSY2QBMRTVWCK",
-      "stock_id": "stk_01JEB7Q4M2DGZP8K0W0CJR7SX2",
-      "item_id": "medlineplus",
+      "store_id": "stk_01JEB7Q4M2DGZP8K0W0CJR7SX2",
+      "supply_id": "medlineplus",
       "title": "MedlinePlus",
-      "kind": "restock",
+      "kind": "resupply",
       "trigger": "schedule",
       "state": "running",
       "phase": "download",
@@ -640,7 +640,7 @@
           "finished_at": "2026-12-05T17:52:02Z"
         },
         {
-          "phase": "preflight",
+          "phase": "stow_plan",
           "state": "done",
           "started_at": "2026-12-05T17:52:02Z",
           "finished_at": "2026-12-05T17:52:03Z"
@@ -683,11 +683,11 @@
     },
     {
       "id": "job_01JEB7Q4M23A6H69NJ3QYVEAZR",
-      "stock_id": "stk_01JEB7Q4M2FFWJ08N9BJ9MJ4D4",
-      "item_id": "gutenberg",
+      "store_id": "stk_01JEB7Q4M2FFWJ08N9BJ9MJ4D4",
+      "supply_id": "gutenberg",
       "title": "Project Gutenberg (English)",
-      "kind": "stock",
-      "trigger": "plan",
+      "kind": "stow",
+      "trigger": "stow_plan",
       "state": "running",
       "phase": "download",
       "phases": [
@@ -698,7 +698,7 @@
           "finished_at": "2026-12-05T16:58:12Z"
         },
         {
-          "phase": "preflight",
+          "phase": "stow_plan",
           "state": "done",
           "started_at": "2026-12-05T16:58:12Z",
           "finished_at": "2026-12-05T16:58:13Z"
@@ -735,17 +735,17 @@
       },
       "attempt": 1,
       "to_version": "2026-11",
-      "plan_id": "pln_01JEB7Q4M2XF6HA2NYZBHB6T00",
+      "stow_plan_id": "pln_01JEB7Q4M2XF6HA2NYZBHB6T00",
       "created_at": "2026-12-05T16:58:00Z",
       "started_at": "2026-12-05T16:58:10Z"
     },
     {
       "id": "job_01JEB7Q4M28WPKPWY0EG1X8JD9",
-      "stock_id": "stk_01JEB7Q4M23EH0AFVQFYZF108B",
-      "item_id": "khan-academy",
+      "store_id": "stk_01JEB7Q4M23EH0AFVQFYZF108B",
+      "supply_id": "khan-academy",
       "title": "Khan Academy (Kiwix)",
-      "kind": "stock",
-      "trigger": "plan",
+      "kind": "stow",
+      "trigger": "stow_plan",
       "state": "queued",
       "phases": [],
       "progress": {
@@ -753,13 +753,13 @@
         "bytes_total": 180007048192
       },
       "waiting_reason": "window",
-      "plan_id": "pln_01JEB7Q4M2XF6HA2NYZBHB6T00",
+      "stow_plan_id": "pln_01JEB7Q4M2XF6HA2NYZBHB6T00",
       "created_at": "2026-12-05T16:58:00Z"
     },
     {
       "id": "job_01JEB7Q4M2HW7PMKZTRQHS9NDP",
-      "stock_id": "stk_01JEB7Q4M2WQYY11SA4NZYCAW7",
-      "item_id": "ifixit",
+      "store_id": "stk_01JEB7Q4M2WQYY11SA4NZYCAW7",
+      "supply_id": "ifixit",
       "title": "iFixit repair guides",
       "kind": "verify",
       "trigger": "manual",
@@ -784,10 +784,10 @@
     },
     {
       "id": "job_01JEB7Q4M2WA7MK5R5WY111ZDR",
-      "stock_id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
-      "item_id": "stackexchange-computing",
+      "store_id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
+      "supply_id": "stackexchange-computing",
       "title": "Computing Q&A (Stack Exchange)",
-      "kind": "restock",
+      "kind": "resupply",
       "trigger": "schedule",
       "state": "failed",
       "phases": [
@@ -798,7 +798,7 @@
           "finished_at": "2026-12-05T01:00:02Z"
         },
         {
-          "phase": "preflight",
+          "phase": "stow_plan",
           "state": "done",
           "started_at": "2026-12-05T01:00:02Z",
           "finished_at": "2026-12-05T01:00:03Z"
@@ -831,10 +831,10 @@
     },
     {
       "id": "job_01JEB7Q4M2990JY2PPGMNFCK97",
-      "stock_id": "stk_01JEB7Q4M2P5SV42B749953NHN",
-      "item_id": "wikipedia-en",
+      "store_id": "stk_01JEB7Q4M2P5SV42B749953NHN",
+      "supply_id": "wikipedia-en",
       "title": "Wikipedia (English)",
-      "kind": "restock",
+      "kind": "resupply",
       "trigger": "schedule",
       "state": "skipped",
       "phases": [
@@ -959,7 +959,7 @@
       "kind": "container",
       "phase": "3",
       "state": "unavailable",
-      "state_reason": "Immich is not stocked",
+      "state_reason": "Immich is not stowed",
       "port": 8706,
       "restarts": 0
     }
@@ -967,16 +967,16 @@
   "alerts": [
     {
       "id": "alr_01JEB7Q4M2M2CDFA3CYHGV96F2",
-      "code": "restock_failed",
+      "code": "resupply_failed",
       "severity": "warning",
-      "title": "Couldn't restock Stack Exchange (computing)",
+      "title": "Couldn't resupply Stack Exchange (computing)",
       "message": "The download stopped at 38% after 3 attempts. Snug Harbor keeps serving the copy from August and tries again tonight.",
       "state": "open",
       "created_at": "2026-12-05T03:10:00Z",
       "last_seen_at": "2026-12-05T03:10:00Z",
       "count": 1,
       "subject": {
-        "stock_id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
+        "store_id": "stk_01JEB7Q4M2M21QVZ14E0FVQ2Y1",
         "job_id": "job_01JEB7Q4M2WA7MK5R5WY111ZDR"
       }
     },
@@ -1002,7 +1002,7 @@
       "http://192.168.1.20/"
     ],
     "bonjour": {
-      "name": "restock",
+      "name": "resupply",
       "registered": false
     },
     "interfaces": [
@@ -1056,7 +1056,7 @@
         "latency_ms": 21
       },
       {
-        "id": "catalog",
+        "id": "manifest",
         "url": "https://atiannicelli.github.io/snug-harbor/catalog/v1/catalog.json",
         "ok": true,
         "status_code": 200,
@@ -1069,7 +1069,7 @@
       "reachable": true
     }
   },
-  "readiness_runs": [
+  "seaworthy_runs": [
     {
       "id": "rdy_01JEB7Q4M29Y1Y59XC5SWC1XM9",
       "level": "full",
@@ -1104,7 +1104,7 @@
           "group": "server",
           "title": "Drives mount before login",
           "result": "warn",
-          "message": "AutomountDisksWithoutUserLogin isn't set, so Stockpile mounts only after someone logs in.",
+          "message": "AutomountDisksWithoutUserLogin isn't set, so Stores mounts only after someone logs in.",
           "fix": "sudo defaults write /Library/Preferences/SystemConfiguration/autodiskmount AutomountDisksWithoutUserLogin -bool true",
           "fix_action": "automount"
         },
@@ -1132,11 +1132,11 @@
           "message": "harbord is not blocked."
         },
         {
-          "id": "volumes",
+          "id": "docks",
           "group": "server",
-          "title": "Stockpile drives mounted",
+          "title": "Stores drives mounted",
           "result": "pass",
-          "message": "Macintosh HD and Stockpile are mounted with ownership on."
+          "message": "Macintosh HD and Stores are mounted with ownership on."
         },
         {
           "id": "server.fixed_address",
@@ -1184,7 +1184,7 @@
         {
           "id": "content-files",
           "group": "content",
-          "title": "Stocked files present",
+          "title": "Stowed files present",
           "result": "pass",
           "message": "13 entries, sizes match."
         },

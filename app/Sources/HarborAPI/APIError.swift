@@ -11,7 +11,7 @@ public struct APIError: Error, Sendable, Equatable, LocalizedError {
         self.problem = problem
     }
 
-    /// The stable `code` from the contract's problem codes, such as `plan_stale`.
+    /// The stable `code` from the contract's problem codes, such as `stowPlan_stale`.
     public var code: String? { problem?.code }
 
     public var errorDescription: String? {
@@ -35,7 +35,7 @@ public struct APIError: Error, Sendable, Equatable, LocalizedError {
 
     /// Returns the success value of an operation output, or throws an `APIError` carrying the daemon's problem.
     ///
-    ///     let stock = try await APIError.unwrap(api.listStock()) { try $0.ok.body.json }
+    ///     let stow = try await APIError.unwrap(api.listStores()) { try $0.ok.body.json }
     public static func unwrap<Output: Sendable, Value>(
         _ output: Output,
         isolation: isolated (any Actor)? = #isolation,

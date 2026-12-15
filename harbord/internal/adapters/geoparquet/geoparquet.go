@@ -21,9 +21,9 @@ import (
 )
 
 const (
-	// Name is the adapter name in the catalog.
+	// Name is the adapter name in the manifest.
 	Name = "overture-geoparquet"
-	// ResolverName is the size resolver name in the catalog.
+	// ResolverName is the size resolver name in the manifest.
 	ResolverName = "geoparquet-estimate"
 
 	indexFile            = "collections.parquet"

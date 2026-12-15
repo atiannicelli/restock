@@ -1,4 +1,4 @@
-// Package maps serves stocked Overture PMTiles: it tracks the world overview and regional extracts, builds the
+// Package maps serves stowed Overture PMTiles: it tracks the world overview and regional extracts, builds the
 // MapLibre styles the portal draws them with, answers the portal's /maps operations and tells the gateway which file
 // is behind each /maps/data and /maps/assets URL.
 package maps
@@ -23,11 +23,11 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// ServiceID is the catalog serve.service of maps.
+// ServiceID is the manifest serve.service of maps.
 const ServiceID = "maps"
 
 const (
-	// DataPath is the gateway path PMTiles archives are served under: DataPath + "<stock_id>/<theme>.pmtiles".
+	// DataPath is the gateway path PMTiles archives are served under: DataPath + "<store_id>/<theme>.pmtiles".
 	DataPath = "/maps/data/"
 	// AssetsPath is the gateway path the runtime-map-assets fonts and sprites are served under.
 	AssetsPath = "/maps/assets/"
@@ -42,8 +42,8 @@ const (
 // Options configure the maps service.
 type Options struct {
 	Config *config.Config
-	// Stock returns current stock entries, so maps show updating and offline states. Optional.
-	Stock func(ctx context.Context) ([]model.StockEntry, error)
+	// Stow returns current store entries, so maps show updating and offline states. Optional.
+	Stores func(ctx context.Context) ([]model.StoreEntry, error)
 	// Search reports the place search index for GET /maps. Optional: without it search is unavailable.
 	Search func(ctx context.Context) SearchInfo
 	Log    *slog.Logger
@@ -52,7 +52,7 @@ type Options struct {
 // Service is the maps core.Service: Overture overview and region entries, and the runtime-map-assets entry.
 type Service struct {
 	cfg    *config.Config
-	stock  func(ctx context.Context) ([]model.StockEntry, error)
+	stores func(ctx context.Context) ([]model.StoreEntry, error)
 	search func(ctx context.Context) SearchInfo
 	log    *slog.Logger
 
@@ -64,12 +64,12 @@ type Service struct {
 }
 
 type mapEntry struct {
-	stockID, itemID, kind, name, release, dir, attribution string
-	bbox                                                   [4]float64
-	minZoom, maxZoom                                       int
-	files                                                  []mapFile
-	lastRestocked                                          *time.Time
-	added                                                  time.Time
+	storeID, supplyID, kind, name, release, dir, attribution string
+	bbox                                                     [4]float64
+	minZoom, maxZoom                                         int
+	files                                                    []mapFile
+	lastResupplied                                           *time.Time
+	added                                                    time.Time
 }
 
 type mapFile struct {
@@ -78,7 +78,7 @@ type mapFile struct {
 }
 
 type assetsEntry struct {
-	stockID, dir string
+	storeID, dir string
 }
 
 var _ core.Service = (*Service)(nil)
@@ -90,7 +90,7 @@ func New(o Options) *Service {
 	}
 	return &Service{
 		cfg:    o.Config,
-		stock:  o.Stock,
+		stores: o.Stores,
 		search: o.Search,
 		log:    o.Log.With("service", ServiceID),
 		maps:   map[string]*mapEntry{},
@@ -112,7 +112,7 @@ func isOverture(sv core.Served) bool {
 // the styles. Entries from other adapters, such as the Phase 2 basemap and terrain, are not served yet.
 func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	if sv.Entry == nil {
-		return errors.New("maps: activate without a stock entry")
+		return errors.New("maps: activate without a store entry")
 	}
 	switch {
 	case isAssets(sv):
@@ -121,7 +121,7 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 			return err
 		}
 		s.mu.Lock()
-		s.assets = &assetsEntry{stockID: sv.Entry.ID, dir: dir}
+		s.assets = &assetsEntry{storeID: sv.Entry.ID, dir: dir}
 		s.mu.Unlock()
 	case isOverture(sv):
 		e, err := s.load(sv)
@@ -129,10 +129,10 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 			return err
 		}
 		s.mu.Lock()
-		s.maps[e.stockID] = e
+		s.maps[e.storeID] = e
 		s.mu.Unlock()
 	default:
-		s.log.Info("maps: not serving this kind of map yet", "stock_id", sv.Entry.ID, "item", itemID(sv))
+		s.log.Info("maps: not serving this kind of map yet", "store_id", sv.Entry.ID, "item", supplyID(sv))
 		return nil
 	}
 	s.writeStyles(ctx)
@@ -147,7 +147,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 	s.mu.Lock()
 	_, had := s.maps[sv.Entry.ID]
 	delete(s.maps, sv.Entry.ID)
-	if s.assets != nil && s.assets.stockID == sv.Entry.ID {
+	if s.assets != nil && s.assets.storeID == sv.Entry.ID {
 		s.assets, had = nil, true
 	}
 	s.mu.Unlock()
@@ -161,14 +161,14 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 // fonts and sprites styles point at.
 func (s *Service) Health(_ context.Context, sv core.Served) error {
 	if sv.Entry == nil {
-		return errors.New("maps: health without a stock entry")
+		return errors.New("maps: health without a store entry")
 	}
 	switch {
 	case isAssets(sv):
 		s.mu.Lock()
 		a := s.assets
 		s.mu.Unlock()
-		if a == nil || a.stockID != sv.Entry.ID {
+		if a == nil || a.storeID != sv.Entry.ID {
 			return fmt.Errorf("maps: %s is not active", sv.Entry.ID)
 		}
 		return checkAssets(a.dir)
@@ -189,14 +189,14 @@ func (s *Service) Health(_ context.Context, sv core.Served) error {
 	return nil
 }
 
-// Refresh rewrites the style files, for example after a volume comes back.
+// Refresh rewrites the style files, for example after a dock comes back.
 func (s *Service) Refresh(ctx context.Context) { s.writeStyles(ctx) }
 
-func itemID(sv core.Served) string {
+func supplyID(sv core.Served) string {
 	if sv.Item != nil {
 		return sv.Item.ID
 	}
-	return sv.Entry.ItemID
+	return sv.Entry.SupplyID
 }
 
 // load reads an Overture entry's archives: one <theme>.pmtiles per theme.
@@ -212,8 +212,8 @@ func (s *Service) load(sv core.Served) (*mapEntry, error) {
 		}
 	}
 	e := &mapEntry{
-		stockID: sv.Entry.ID, itemID: itemID(sv), dir: sv.Dir, kind: kindOf(sv), release: releaseOf(sv.Entry),
-		lastRestocked: sv.Entry.LastRestockedAt, added: sv.Entry.AddedAt, attribution: sv.Item.Attribution,
+		storeID: sv.Entry.ID, supplyID: supplyID(sv), dir: sv.Dir, kind: kindOf(sv), release: releaseOf(sv.Entry),
+		lastResupplied: sv.Entry.LastResuppliedAt, added: sv.Entry.AddedAt, attribution: sv.Item.Attribution,
 		minZoom: 99,
 	}
 	var boxes [][4]float64
@@ -284,7 +284,7 @@ func kindOf(sv core.Served) string {
 	return "region"
 }
 
-func releaseOf(e *model.StockEntry) string {
+func releaseOf(e *model.StoreEntry) string {
 	m := e.Internal.Meta
 	return cmp.Or(m["overture_release"], m["release"], deref(e.Version), "unknown")
 }
@@ -348,11 +348,11 @@ func glyphFonts(dir string) fonts {
 	return fonts{pick("Noto Sans Regular"), pick("Noto Sans Bold", "Noto Sans Medium"), pick("Noto Sans Italic")}
 }
 
-// MapFile resolves /maps/data/{stock_id}/{theme}.pmtiles to the active version's archive, for the gateway.
-func (s *Service) MapFile(stockID, theme string) (string, bool) {
+// MapFile resolves /maps/data/{store_id}/{theme}.pmtiles to the active version's archive, for the gateway.
+func (s *Service) MapFile(storeID, theme string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e := s.maps[stockID]; e != nil {
+	if e := s.maps[storeID]; e != nil {
 		for _, f := range e.files {
 			if f.theme == theme {
 				return f.path, true
@@ -363,7 +363,7 @@ func (s *Service) MapFile(stockID, theme string) (string, bool) {
 }
 
 // AssetsDir is the folder behind /maps/assets/ (holding fonts/ and sprites/), or "" when runtime-map-assets isn't
-// stocked or its volume is offline. For the gateway.
+// stowed or its dock is offline. For the gateway.
 func (s *Service) AssetsDir() string {
 	s.mu.Lock()
 	a := s.assets
@@ -382,9 +382,9 @@ type snapshot struct {
 	overview *MapSource
 	regions  []MapSource
 	attrib   []string
-	// stocked counts the Overture entries; visible counts those that can serve.
-	stocked, visible int
-	glyphs           *fonts
+	// stowed counts the Overture entries; visible counts those that can serve.
+	stowed, visible int
+	glyphs          *fonts
 }
 
 func (s *Service) snapshot(ctx context.Context) snapshot {
@@ -396,21 +396,21 @@ func (s *Service) snapshot(ctx context.Context) snapshot {
 	assets := s.assets
 	s.mu.Unlock()
 	slices.SortFunc(entries, func(a, b *mapEntry) int {
-		return cmp.Or(a.added.Compare(b.added), strings.Compare(a.stockID, b.stockID))
+		return cmp.Or(a.added.Compare(b.added), strings.Compare(a.storeID, b.storeID))
 	})
 	states := map[string]string{}
-	if s.stock != nil {
-		if es, err := s.stock(ctx); err == nil {
+	if s.stores != nil {
+		if es, err := s.stores(ctx); err == nil {
 			for _, e := range es {
 				states[e.ID] = e.State
 			}
 		}
 	}
 	var out snapshot
-	out.stocked = len(entries)
+	out.stowed = len(entries)
 	for _, e := range entries {
-		src := e.source(states[e.stockID])
-		if src.State != model.StockOffline {
+		src := e.source(states[e.storeID])
+		if src.State != model.StoreOffline {
 			out.visible++
 			if !slices.Contains(out.attrib, e.attribution) && e.attribution != "" {
 				out.attrib = append(out.attrib, e.attribution)
@@ -418,14 +418,14 @@ func (s *Service) snapshot(ctx context.Context) snapshot {
 		}
 		if e.kind == "overview" {
 			// One overview is drawn; prefer one that can serve.
-			if out.overview == nil || (out.overview.State == model.StockOffline && src.State != model.StockOffline) {
+			if out.overview == nil || (out.overview.State == model.StoreOffline && src.State != model.StoreOffline) {
 				out.overview = &src
 			}
 			continue
 		}
 		out.regions = append(out.regions, src)
 	}
-	if assets != nil && states[assets.stockID] != model.StockOffline && checkAssets(assets.dir) == nil {
+	if assets != nil && states[assets.storeID] != model.StoreOffline && checkAssets(assets.dir) == nil {
 		f := glyphFonts(assets.dir)
 		out.glyphs = &f
 	}
@@ -439,25 +439,25 @@ func (s *Service) snapshot(ctx context.Context) snapshot {
 	return out
 }
 
-func (e *mapEntry) source(stockState string) MapSource {
-	state := model.StockReady
-	switch stockState {
-	case model.StockUpdating:
-		state = model.StockUpdating
-	case model.StockOffline:
-		state = model.StockOffline
+func (e *mapEntry) source(storeState string) MapSource {
+	state := model.StoreReady
+	switch storeState {
+	case model.StoreUpdating:
+		state = model.StoreUpdating
+	case model.StoreOffline:
+		state = model.StoreOffline
 	}
 	src := MapSource{
-		StockID: e.stockID, ItemID: e.itemID, Kind: e.kind, Name: e.name, BBox: e.bbox, MinZoom: e.minZoom,
+		StoreID: e.storeID, SupplyID: e.supplyID, Kind: e.kind, Name: e.name, BBox: e.bbox, MinZoom: e.minZoom,
 		MaxZoom: e.maxZoom, Release: e.release, Themes: []string{}, Files: []SourceFile{}, State: state,
-		LastRestockedAt: e.lastRestocked,
+		LastResuppliedAt: e.lastResupplied,
 	}
 	for _, f := range e.files {
 		if _, err := os.Stat(f.path); err != nil {
-			src.State = model.StockOffline
+			src.State = model.StoreOffline
 		}
 		src.Themes = append(src.Themes, f.theme)
-		src.Files = append(src.Files, SourceFile{Theme: f.theme, URL: DataPath + e.stockID + "/" + f.theme + ".pmtiles", Bytes: f.bytes})
+		src.Files = append(src.Files, SourceFile{Theme: f.theme, URL: DataPath + e.storeID + "/" + f.theme + ".pmtiles", Bytes: f.bytes})
 	}
 	return src
 }
@@ -465,16 +465,16 @@ func (e *mapEntry) source(stockState string) MapSource {
 // unavailableReason is why maps can't serve, or "" when they can.
 func (sn snapshot) unavailableReason() string {
 	switch {
-	case sn.stocked == 0:
-		return "not_stocked"
+	case sn.stowed == 0:
+		return "not_stowed"
 	case sn.visible == 0:
-		return "volume_offline"
+		return "dock_offline"
 	}
 	return ""
 }
 
 // SectionState reports whether maps can serve, for the portal's section list. reason is an UnavailableReason.
-func (s *Service) SectionState(ctx context.Context, _ []model.StockEntry) (bool, string) {
+func (s *Service) SectionState(ctx context.Context, _ []model.StoreEntry) (bool, string) {
 	r := s.snapshot(ctx).unavailableReason()
 	return r == "", r
 }
@@ -508,7 +508,7 @@ func (s *Service) Info(ctx context.Context, prefix string) Info {
 		info.Bounds = &b
 		first := sn.regions[0]
 		for _, r := range sn.regions {
-			if r.State != model.StockOffline {
+			if r.State != model.StoreOffline {
 				first = r
 				break
 			}
@@ -518,7 +518,7 @@ func (s *Service) Info(ctx context.Context, prefix string) Info {
 	if s.search != nil {
 		info.Search = s.search(ctx)
 	} else {
-		r := "not_stocked"
+		r := "not_stowed"
 		if info.Available {
 			r = "no_search_index"
 		}

@@ -16,8 +16,8 @@ import (
 // Handlers serves the portal's Places operations from an Index.
 type Handlers struct {
 	Index *Index
-	// Reason, when set, gives the section_unavailable reason while no index is open (for example not_stocked or
-	// volume_offline). An empty answer means no_search_index.
+	// Reason, when set, gives the section_unavailable reason while no index is open (for example not_stowed or
+	// dock_offline). An empty answer means no_search_index.
 	Reason func() string
 }
 
@@ -47,9 +47,9 @@ func (h *Handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		if reason == "" {
 			reason = "no_search_index"
 		}
-		err = Unavailable(reason, "No offline search index is stocked.")
+		err = Unavailable(reason, "No offline search index is stowed.")
 	case errors.Is(err, ErrNoAddresses):
-		err = Unavailable("no_address_index", "The stocked search index has no street addresses.")
+		err = Unavailable("no_address_index", "The stowed search index has no street addresses.")
 	case errors.Is(err, ErrNotFound):
 		err = problem.NotFound("No place with this id.")
 	}

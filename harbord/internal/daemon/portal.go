@@ -7,22 +7,22 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/portalapi"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/readiness"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/search"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/seaworthy"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/kiwix"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
 )
 
 func (d *Daemon) openPortal() {
 	d.portal = portalapi.New(portalapi.Deps{
-		Config:     d.cfg,
-		Log:        d.log.With("component", "portal"),
-		Catalog:    d.cat.Snapshot,
-		Stock:      d.stockList,
-		VolumeRoot: d.vols.Root,
+		Config:   d.cfg,
+		Log:      d.log.With("component", "portal"),
+		Manifest: d.cat.Snapshot,
+		Stores:   d.storeList,
+		DockRoot: d.vols.Root,
 		Lan: func() portalapi.Lan {
 			st := d.lan.State(context.Background())
 			return portalapi.Lan{Sharing: st.Sharing, EnabledBy: st.EnabledBy, EnabledAt: st.EnabledAt, URLs: st.URLs}
@@ -31,13 +31,13 @@ func (d *Daemon) openPortal() {
 			st := d.mon.Status()
 			return portalapi.Connectivity{State: st.State, Since: st.Since}
 		},
-		Readiness: d.portalReadiness,
+		Seaworthy: d.portalSeaworthy,
 		Sections: map[string]portalapi.SectionState{
 			"library": d.kiwix.SectionState,
 			"maps":    d.maps.SectionState,
 			"media":   d.media.SectionState,
 			"photos":  d.photos.SectionState,
-			"ask": func(ctx context.Context, _ []model.StockEntry) (bool, string) {
+			"ask": func(ctx context.Context, _ []model.StoreEntry) (bool, string) {
 				ok, reason, _, _ := d.ask.AskStatus(ctx)
 				if ok || reason == nil {
 					return ok, ""
@@ -74,17 +74,17 @@ func (d *Daemon) mountAdminExtras(mux *http.ServeMux) {
 	d.docs.MountAdmin(mux, "/api/v1")
 }
 
-// portalReadiness is the newest finished full or offline drill run.
-func (d *Daemon) portalReadiness(ctx context.Context) portalapi.Readiness {
+// portalSeaworthy is the newest finished full or offline drill run.
+func (d *Daemon) portalSeaworthy(ctx context.Context) portalapi.Seaworthy {
 	if d.rdy == nil {
-		return portalapi.Readiness{}
+		return portalapi.Seaworthy{}
 	}
 	o, err := d.rdy.Overview(ctx)
 	if err != nil || o == nil {
-		return portalapi.Readiness{}
+		return portalapi.Seaworthy{}
 	}
-	var best *readiness.Run
-	for _, r := range []*readiness.Run{o.Full, o.OfflineDrill} {
+	var best *seaworthy.Run
+	for _, r := range []*seaworthy.Run{o.Full, o.OfflineDrill} {
 		if r == nil || r.FinishedAt == nil {
 			continue
 		}
@@ -93,10 +93,10 @@ func (d *Daemon) portalReadiness(ctx context.Context) portalapi.Readiness {
 		}
 	}
 	if best == nil {
-		return portalapi.Readiness{}
+		return portalapi.Seaworthy{}
 	}
 	state, level := best.State, best.Level
-	return portalapi.Readiness{Result: &state, Level: &level, FinishedAt: best.FinishedAt}
+	return portalapi.Seaworthy{Result: &state, Level: &level, FinishedAt: best.FinishedAt}
 }
 
 func (d *Daemon) searchLibrary(ctx context.Context, q portalapi.Query) (portalapi.Group, error) {
@@ -181,7 +181,7 @@ func (d *Daemon) searchError(err error) (portalapi.Group, error) {
 
 func (d *Daemon) searchDocuments(ctx context.Context, q portalapi.Query) (portalapi.Group, error) {
 	if !d.docs.HasDocuments(ctx, "") {
-		return portalapi.Group{Reason: "not_stocked"}, nil
+		return portalapi.Group{Reason: "not_stowed"}, nil
 	}
 	hits, total, err := d.docs.KeywordSearch(ctx, q.Q, q.Limit)
 	if err != nil {
@@ -193,25 +193,25 @@ func (d *Daemon) searchDocuments(ctx context.Context, q portalapi.Query) (portal
 	return portalapi.Group{Available: true, Total: total, Results: hits}, nil
 }
 
-// searchReason explains why no search index is open: nothing stocked, its drive is offline, or maps are stocked
+// searchReason explains why no search index is open: nothing stowed, its drive is offline, or maps are stowed
 // without the search index.
 func (d *Daemon) searchReason() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	entries, err := d.stockList(ctx)
+	entries, err := d.storeList(ctx)
 	if err != nil {
 		return "service_down"
 	}
 	snap := d.cat.Snapshot()
 	maps, offline := false, false
 	for _, e := range entries {
-		it, ok := snapItem(snap, e.ItemID)
+		it, ok := snapItem(snap, e.SupplyID)
 		if !ok || !servingState(e.State) {
 			continue
 		}
 		switch it.Serve.Service {
 		case "search":
-			if e.State == model.StockOffline {
+			if e.State == model.StoreOffline {
 				offline = true
 			}
 		case "maps":
@@ -220,84 +220,84 @@ func (d *Daemon) searchReason() string {
 	}
 	switch {
 	case offline:
-		return "volume_offline"
+		return "dock_offline"
 	case maps:
 		return "no_search_index"
 	}
-	return "not_stocked"
+	return "not_stowed"
 }
 
-func snapItem(snap *catalog.Snapshot, id string) (*catalog.Item, bool) {
+func snapItem(snap *manifest.Snapshot, id string) (*manifest.Supply, bool) {
 	if snap == nil {
 		return nil, false
 	}
-	return snap.Item(id)
+	return snap.Supply(id)
 }
 
 func servingState(s string) bool {
-	return s == model.StockReady || s == model.StockUpdating || s == model.StockOffline
+	return s == model.StoreReady || s == model.StoreUpdating || s == model.StoreOffline
 }
 
-// entryDir is the active directory of a stock entry, when its volume is mounted.
-func (d *Daemon) entryDir(e *model.StockEntry) (string, bool) {
+// entryDir is the active directory of a store entry, when its dock is mounted.
+func (d *Daemon) entryDir(e *model.StoreEntry) (string, bool) {
 	if e.Internal.Path == "" {
 		return "", false
 	}
-	root, ok := d.vols.Root(e.VolumeID)
+	root, ok := d.vols.Root(e.DockID)
 	if !ok {
 		return "", false
 	}
 	return filepath.Join(root, filepath.FromSlash(e.Internal.Path)), true
 }
 
-// servedEntry returns a ready or updating stock entry whose item is served by service.
-func (d *Daemon) servedEntry(stockID, service string) (*model.StockEntry, bool) {
+// servedEntry returns a ready or updating store entry whose item is served by service.
+func (d *Daemon) servedEntry(storeID, service string) (*model.StoreEntry, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	var e model.StockEntry
-	if err := d.db.Get(ctx, store.KindStock, stockID, &e); err != nil {
+	var e model.StoreEntry
+	if err := d.db.Get(ctx, store.KindStore, storeID, &e); err != nil {
 		return nil, false
 	}
-	if e.State != model.StockReady && e.State != model.StockUpdating {
+	if e.State != model.StoreReady && e.State != model.StoreUpdating {
 		return nil, false
 	}
-	it, ok := snapItem(d.cat.Snapshot(), e.ItemID)
+	it, ok := snapItem(d.cat.Snapshot(), e.SupplyID)
 	if !ok || it.Serve.Service != service {
 		return nil, false
 	}
 	return &e, true
 }
 
-// mapFile is the PMTiles archive behind /maps/data/{stock_id}/{theme}.pmtiles.
-func (d *Daemon) mapFile(stockID, theme string) (string, bool) { return d.maps.MapFile(stockID, theme) }
+// mapFile is the PMTiles archive behind /maps/data/{store_id}/{theme}.pmtiles.
+func (d *Daemon) mapFile(storeID, theme string) (string, bool) { return d.maps.MapFile(storeID, theme) }
 
-// mapAssetsDir holds the stocked glyphs and sprites, or "" when runtime-map-assets isn't stocked.
+// mapAssetsDir holds the stowed glyphs and sprites, or "" when runtime-map-assets isn't stowed.
 func (d *Daemon) mapAssetsDir() string { return d.maps.AssetsDir() }
 
-// sourceDir is the directory behind /files/{stock_id}/source/, for items that stock their source code.
-func (d *Daemon) sourceDir(stockID string) (string, bool) {
+// sourceDir is the directory behind /files/{store_id}/source/, for items that stow their source code.
+func (d *Daemon) sourceDir(storeID string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	var e model.StockEntry
-	if err := d.db.Get(ctx, store.KindStock, stockID, &e); err != nil {
+	var e model.StoreEntry
+	if err := d.db.Get(ctx, store.KindStore, storeID, &e); err != nil {
 		return "", false
 	}
-	if e.State != model.StockReady && e.State != model.StockUpdating {
+	if e.State != model.StoreReady && e.State != model.StoreUpdating {
 		return "", false
 	}
-	if it, ok := snapItem(d.cat.Snapshot(), e.ItemID); !ok || it.SourceCode == nil {
+	if it, ok := snapItem(d.cat.Snapshot(), e.SupplyID); !ok || it.SourceCode == nil {
 		return "", false
 	}
 	dir, ok := d.entryDir(&e)
 	if !ok {
 		return "", false
 	}
-	return filepath.Join(dir, catalog.SourceDir), true
+	return filepath.Join(dir, manifest.SourceDir), true
 }
 
-// filesDir is the directory behind /files/{stock_id}/.
-func (d *Daemon) filesDir(stockID string) (string, bool) {
-	e, ok := d.servedEntry(stockID, "files")
+// filesDir is the directory behind /files/{store_id}/.
+func (d *Daemon) filesDir(storeID string) (string, bool) {
+	e, ok := d.servedEntry(storeID, "files")
 	if !ok {
 		return "", false
 	}

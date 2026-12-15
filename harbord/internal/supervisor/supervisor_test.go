@@ -123,7 +123,7 @@ func TestLifecycle(t *testing.T) {
 	p := s.Register(Info{ID: "kiwix", Title: "Kiwix", Path: "/library", Port: 8701})
 
 	st := p.Status()
-	if st.State != Unavailable || st.StateReason == nil || *st.StateReason != "Runtime not stocked" {
+	if st.State != Unavailable || st.StateReason == nil || *st.StateReason != "Runtime not stowed" {
 		t.Fatalf("initial status %+v", st)
 	}
 	var pe *problem.Error
@@ -132,9 +132,9 @@ func TestLifecycle(t *testing.T) {
 	}
 
 	p.SetSpec(helperSpec("sleep", func(context.Context) error { return nil }), "")
-	p.Want(false, "No books stocked")
+	p.Want(false, "No books stowed")
 	st = p.Status()
-	if st.State != Stopped || *st.StateReason != "No books stocked" {
+	if st.State != Stopped || *st.StateReason != "No books stowed" {
 		t.Fatalf("stopped status %+v", st)
 	}
 	if err := p.Start(context.Background()); !errors.As(err, &pe) {

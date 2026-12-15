@@ -19,7 +19,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// Index serves queries over the open search.sqlite files, one per stocked region. Queries fan out to every open
+// Index serves queries over the open search.sqlite files, one per stowed region. Queries fan out to every open
 // file and merge results by GERS id. Files can be swapped while queries run.
 type Index struct {
 	log    *slog.Logger
@@ -58,7 +58,7 @@ func NewIndex(log *slog.Logger) *Index {
 	return &Index{log: log, shards: map[string]*shard{}}
 }
 
-// Open opens the search.sqlite at path under key (normally the stock entry id), replacing any file already open
+// Open opens the search.sqlite at path under key (normally the store entry id), replacing any file already open
 // under that key without interrupting queries.
 func (ix *Index) Open(key, path string) error {
 	s, err := openShard(key, path)
@@ -150,7 +150,7 @@ func (ix *Index) HasAddresses() bool {
 	return false
 }
 
-// Covers reports whether a point is inside a stocked region.
+// Covers reports whether a point is inside a stowed region.
 func (ix *Index) Covers(lat, lon float64) bool {
 	ix.mu.RLock()
 	defer ix.mu.RUnlock()

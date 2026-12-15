@@ -23,12 +23,12 @@ public final class HelperService: NSObject, HarborHelperProtocol, @unchecked Sen
         reply(perform("prepare-service") { try actions.prepareService() })
     }
 
-    public func prepareVolume(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void) {
-        reply(perform("adopt-volume \(path)") { try actions.prepareVolume(mountPoint: path) })
+    public func prepareDock(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void) {
+        reply(perform("adopt-dock \(path)") { try actions.prepareDock(mountPoint: path) })
     }
 
     public func applySetting(_ setting: String, withReply reply: @escaping @Sendable (String?) -> Void) {
-        guard let parsed = ReadinessSetting(rawValue: setting) else {
+        guard let parsed = SeaworthySetting(rawValue: setting) else {
             reply(HelperError.unsupportedSetting(setting).localizedDescription)
             return
         }

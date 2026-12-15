@@ -20,7 +20,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// Name is the adapter name in the catalog.
+// Name is the adapter name in the manifest.
 const Name = "ollama-registry"
 
 // DefaultRegistry is the public Ollama registry.

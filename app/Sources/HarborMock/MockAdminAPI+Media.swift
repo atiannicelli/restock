@@ -19,22 +19,22 @@ extension MockAdminAPI {
         ("Movies", "movies", 214), ("TV", "tvshows", 38), ("Music", "music", 1520), ("Audiobooks", "books", 71),
     ]
 
-    var mediaEntry: Schemas.StockEntry? { state.stock.first { $0.itemId == "jellyfin" } }
+    var mediaEntry: Schemas.StoreEntry? { state.stores.first { $0.supplyId == "jellyfin" } }
 
     func mediaNotReady() -> Components.Responses.MediaNotReady {
         .init(body: .applicationProblemJson(Self.problem(
-            "media_not_ready", 503, "Jellyfin isn't ready", detail: "Jellyfin isn't stocked and set up yet.")))
+            "media_not_ready", 503, "Jellyfin isn't ready", detail: "Jellyfin isn't stowed and set up yet.")))
     }
 
     var mediaStatus: Schemas.MediaStatus {
         guard let entry = mediaEntry else {
             return Schemas.MediaStatus(
-                state: .unavailable, stateReason: "Jellyfin is not stocked", path: "/media/", serverUrls: [],
+                state: .unavailable, stateReason: "Jellyfin is not stowed", path: "/media/", serverUrls: [],
                 folders: [], setup: .init(done: false), upgrade: .init(), libraries: [])
         }
-        let volume = state.volumes.first { $0.id == entry.volumeId }
-        let online = volume?.state != .offline
-        let root = volume?.kind == ._internal ? "/Users/Shared/SnugHarbor/Media" : "\(volume?.mountPoint ?? "/Volumes/Media")/SnugHarbor/Media"
+        let dock = state.docks.first { $0.id == entry.dockId }
+        let online = dock?.state != .offline
+        let root = dock?.kind == ._internal ? "/Users/Shared/SnugHarbor/Media" : "\(dock?.mountPoint ?? "/Volumes/Media")/SnugHarbor/Media"
         let service = state.services.first { $0.id == .jellyfin }
         let running = online && service?.state == .running
         let base = state.lan.urls.map { ($0.hasSuffix("/") ? String($0.dropLast()) : $0) + "/media" }
@@ -43,10 +43,10 @@ extension MockAdminAPI {
             message: "Time Machine isn't set up, so your media and Jellyfin's data aren't backed up.", checkedAt: Date())
         return Schemas.MediaStatus(
             state: running ? .running : online ? (service?.state ?? .stopped) : .unavailable,
-            stateReason: online ? nil : "The media drive is offline", stockId: entry.id,
+            stateReason: online ? nil : "The media drive is offline", storeId: entry.id,
             version: media.rolledBack?.to ?? entry.version, path: "/media/", serverUrls: base,
-            drive: volume.map {
-                .init(volumeId: $0.id, name: $0.name, kind: $0.kind == ._internal ? ._internal : .external, online: online,
+            drive: dock.map {
+                .init(dockId: $0.id, name: $0.name, kind: $0.kind == ._internal ? ._internal : .external, online: online,
                       capacityBytes: $0.capacityBytes, freeBytes: $0.freeBytes, mediaBytes: 612_400_000_000, mediaFiles: 1843)
             },
             folders: online ? Self.mediaLibraries.map { .init(library: $0.name, path: "\(root)/\($0.name)") } : [],
@@ -137,7 +137,7 @@ extension MockAdminAPI {
 
     public func rollBackMedia(_ input: Operations.RollBackMedia.Input) async throws -> Operations.RollBackMedia.Output {
         guard let entry = mediaEntry, let version = entry.version else {
-            return .conflict(Self.conflict(Self.problem("media_not_stocked", 409, "Jellyfin isn't stocked")))
+            return .conflict(Self.conflict(Self.problem("media_not_stowed", 409, "Jellyfin isn't stowed")))
         }
         guard media.rolledBack == nil else {
             return .conflict(Self.conflict(Self.problem("media_rolled_back", 409, "Already rolled back")))

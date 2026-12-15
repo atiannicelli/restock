@@ -1,6 +1,6 @@
 // Package containerimage implements the container-image adapter and the oci-manifest size resolver. It downloads OCI
 // images by digest straight from their registries, with no container runtime, and saves them as one OCI image-layout
-// archive (images.tar) that Apple's `container image load` reads with no internet. It can also stock the Linux
+// archive (images.tar) that Apple's `container image load` reads with no internet. It can also stow the Linux
 // kernel the runtime boots its virtual machines with.
 package containerimage
 
@@ -28,7 +28,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/download"
 )
 
-// Name is the adapter name in the catalog.
+// Name is the adapter name in the manifest.
 const Name = "container-image"
 
 // Files a built version holds.
@@ -307,7 +307,7 @@ func (Adapter) Name() string { return Name }
 
 // Check reads each image's manifests. The version's files are every blob of the linux/arm64 images, named
 // blobs/sha256/<hex> as in an OCI image layout, plus the kernel archive. The pinned digests make the version
-// fixed, so the ID is the catalog's version or a hash of the digests.
+// fixed, so the ID is the manifest's version or a hash of the digests.
 func (Adapter) Check(ctx context.Context, env *core.Env, req core.Request) (*core.Version, error) {
 	c, refs, err := decode(req)
 	if err != nil {

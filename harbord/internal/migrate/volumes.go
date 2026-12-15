@@ -3,7 +3,6 @@ package migrate
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -65,6 +64,9 @@ func migrateVolumeRoots(opts Options, r *Report) error {
 func migrateOneVolumeRoot(opts Options, r *Report, oldRoot, newRoot string) error {
 	oldInfo, err := os.Lstat(oldRoot)
 	if errors.Is(err, fs.ErrNotExist) {
+		if exists(newRoot) { // renamed by an earlier run
+			migrateInventory(opts, r, newRoot)
+		}
 		return nil
 	}
 	if err != nil {
@@ -101,46 +103,55 @@ func migrateOneVolumeRoot(opts Options, r *Report, oldRoot, newRoot string) erro
 		return fmt.Errorf("%s changed during the rename: %d files/%d bytes before, %d/%d after", newRoot, files, bytes, nf, nb)
 	}
 	r.VolumeRoots = append(r.VolumeRoots, VolumeRootResult{Old: oldRoot, New: newRoot, Files: files, Bytes: bytes})
-	rewriteVolumeManifest(opts, r, newRoot)
+	migrateInventory(opts, r, newRoot)
 	return nil
 }
 
-// rewriteVolumeManifest keeps a copy of stockpile.json and rewrites any absolute Restock paths in it. Entry paths are
-// relative to the root, so normally nothing changes.
-func rewriteVolumeManifest(opts Options, r *Report, root string) {
-	manifest := filepath.Join(root, "stockpile.json")
-	b, err := os.ReadFile(manifest)
+// migrateInventory turns a dock's stockpile.json into stores.json: it keeps the original as stockpile.json.pre-snugharbor,
+// rewrites absolute Restock paths and renames the keys the domain rename changed (stock_id, item_id, volume_id).
+// Entry paths are relative to the root, so normally only keys change. It is safe to run twice.
+func migrateInventory(opts Options, r *Report, root string) {
+	oldName, newName := filepath.Join(root, "stockpile.json"), filepath.Join(root, "stores.json")
+	b, err := os.ReadFile(oldName)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			r.warnf("read %s: %v", manifest, err)
+			r.warnf("read %s: %v", oldName, err)
 		}
 		return
 	}
-	backup := manifest + ".pre-snugharbor"
-	if _, err := os.Stat(backup); errors.Is(err, fs.ErrNotExist) {
+	if exists(newName) {
+		r.warnf("both %s and %s exist; left them as they are", oldName, newName)
+		return
+	}
+	r.stepf("migrate inventory %s -> %s", oldName, newName)
+	if opts.DryRun {
+		return
+	}
+	backup := oldName + ".pre-snugharbor"
+	if !exists(backup) {
 		if err := os.WriteFile(backup, b, 0o644); err != nil {
-			r.warnf("back up %s: %v", manifest, err)
+			r.warnf("back up %s: %v", oldName, err)
 			return
 		}
 	}
-	ns, changed := applyRepls(string(b), pathReplacements(opts))
-	if !changed {
+	text, _ := applyRepls(string(b), pathReplacements(opts))
+	out, _, err := transformJSON([]byte(text))
+	if err != nil {
+		r.warnf("inventory %s is not valid JSON, left unchanged: %v", oldName, err)
 		return
 	}
-	if !json.Valid([]byte(ns)) {
-		r.warnf("manifest %s not valid JSON after rewrite; left unchanged", manifest)
+	tmp := newName + ".tmp"
+	if err := os.WriteFile(tmp, append(out, '\n'), 0o644); err != nil {
+		r.warnf("write %s: %v", newName, err)
 		return
 	}
-	tmp := manifest + ".tmp"
-	if err := os.WriteFile(tmp, []byte(ns), 0o644); err != nil {
-		r.warnf("rewrite %s: %v", manifest, err)
+	if err := os.Rename(tmp, newName); err != nil {
+		r.warnf("write %s: %v", newName, err)
 		return
 	}
-	if err := os.Rename(tmp, manifest); err != nil {
-		r.warnf("rewrite %s: %v", manifest, err)
-		return
+	if err := os.Remove(oldName); err != nil {
+		r.warnf("remove %s: %v", oldName, err)
 	}
-	r.stepf("rewrote manifest %s", manifest)
 }
 
 // countTree counts regular files and their bytes under root without following symlinks.

@@ -1,6 +1,6 @@
 // Package hfmodels implements the hf-models adapter and the hf-tree size resolver: model repositories on Hugging
 // Face at one revision, saved as <dir>/<revision>/<path in the repository>. That is the layout Immich's machine
-// learning reads its model cache in, so a stocked copy works with no internet.
+// learning reads its model cache in, so a stowed copy works with no internet.
 package hfmodels
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/download"
 )
 
-// Name is the adapter name in the catalog.
+// Name is the adapter name in the manifest.
 const Name = "hf-models"
 
 // DefaultEndpoint is Hugging Face.

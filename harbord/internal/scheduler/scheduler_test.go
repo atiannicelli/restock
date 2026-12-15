@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
 )
@@ -82,13 +82,13 @@ func TestJitter(t *testing.T) {
 }
 
 func TestEffective(t *testing.T) {
-	it := &catalog.Item{ID: "wiki", Schedule: model.Schedule{Kind: KindOnRelease, CheckEvery: "P1W"}}
+	it := &manifest.Supply{ID: "wiki", Schedule: model.Schedule{Kind: KindOnRelease, CheckEvery: "P1W"}}
 	s := model.DefaultSettings("")
-	e := &model.StockEntry{ID: "stk_1", ItemID: "wiki", Schedule: model.EffectiveSchedule{Paused: true}}
+	e := &model.StoreEntry{ID: "stk_1", SupplyID: "wiki", Schedule: model.EffectiveSchedule{Paused: true}}
 
 	eff := Effective(e, it, s)
-	if eff.Kind != KindOnRelease || eff.CheckEvery != "P1W" || eff.Source != SourceCatalog || !eff.Paused || eff.Window != nil {
-		t.Errorf("catalog default: %+v", eff)
+	if eff.Kind != KindOnRelease || eff.CheckEvery != "P1W" || eff.Source != SourceManifest || !eff.Paused || eff.Window != nil {
+		t.Errorf("manifest default: %+v", eff)
 	}
 	s.Downloads.DefaultWindow = win("01:00", "05:00")
 	if eff := Effective(e, it, s); eff.Window == nil || eff.Window.Start != "01:00" {
@@ -103,8 +103,8 @@ func TestEffective(t *testing.T) {
 	if eff := Effective(e, it, s); eff.Kind != KindManual || eff.Window != nil {
 		t.Errorf("manual: %+v", eff)
 	}
-	// An entry whose item left the catalog keeps its stored schedule.
-	e = &model.StockEntry{ID: "stk_2", Schedule: model.EffectiveSchedule{Kind: KindOnRelease, CheckEvery: "P1M", Source: SourceCatalog}}
+	// An entry whose item left the manifest keeps its stored schedule.
+	e = &model.StoreEntry{ID: "stk_2", Schedule: model.EffectiveSchedule{Kind: KindOnRelease, CheckEvery: "P1M", Source: SourceManifest}}
 	if eff := Effective(e, nil, model.DefaultSettings("")); eff.Kind != KindOnRelease || eff.CheckEvery != "P1M" {
 		t.Errorf("retired: %+v", eff)
 	}
@@ -142,7 +142,7 @@ func TestNextAndFreshness(t *testing.T) {
 		t.Errorf("calendar month: %v", n)
 	}
 
-	e := &model.StockEntry{ID: "stk_a"}
+	e := &model.StoreEntry{ID: "stk_a"}
 	now := at("2026-03-10T00:00:00Z")
 	if f := Freshness(e, eff, now); f != Unknown {
 		t.Errorf("never checked: %s", f)
@@ -166,13 +166,13 @@ func TestNextAndFreshness(t *testing.T) {
 
 func TestRescheduleRetry(t *testing.T) {
 	now := at("2026-03-01T12:00:00Z")
-	daily := &catalog.Item{ID: "rt", Schedule: model.Schedule{Kind: KindOnRelease, CheckEvery: "P1D"}}
-	e := &model.StockEntry{ID: "stk_r", ItemID: "rt", LastCheckedAt: &now}
+	daily := &manifest.Supply{ID: "rt", Schedule: model.Schedule{Kind: KindOnRelease, CheckEvery: "P1D"}}
+	e := &model.StoreEntry{ID: "stk_r", SupplyID: "rt", LastCheckedAt: &now}
 	Reschedule(e, daily, model.DefaultSettings(""), now, time.UTC, true)
 	if want := now.Add(MaxRetry); !e.NextCheckAt.Equal(want) {
 		t.Errorf("daily retry at %v, want %v", e.NextCheckAt, want)
 	}
-	hourly := &catalog.Item{ID: "rt", Schedule: model.Schedule{Kind: KindInterval, Every: "PT2H"}}
+	hourly := &manifest.Supply{ID: "rt", Schedule: model.Schedule{Kind: KindInterval, Every: "PT2H"}}
 	Reschedule(e, hourly, model.DefaultSettings(""), now, time.UTC, true)
 	if want := now.Add(2 * time.Hour); !e.NextCheckAt.Equal(want) {
 		t.Errorf("2h retry at %v, want %v", e.NextCheckAt, want)
@@ -181,7 +181,7 @@ func TestRescheduleRetry(t *testing.T) {
 	if !e.NextCheckAt.After(now.Add(24*time.Hour-time.Second)) || e.Freshness != Fresh {
 		t.Errorf("success: next %v freshness %s", e.NextCheckAt, e.Freshness)
 	}
-	Reschedule(e, &catalog.Item{Schedule: model.Schedule{Kind: KindManual}}, model.DefaultSettings(""), now, time.UTC, false)
+	Reschedule(e, &manifest.Supply{Schedule: model.Schedule{Kind: KindManual}}, model.DefaultSettings(""), now, time.UTC, false)
 	if e.NextCheckAt != nil || e.Freshness != Unknown {
 		t.Errorf("manual: %v %s", e.NextCheckAt, e.Freshness)
 	}
@@ -215,8 +215,8 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// fakeStock stands in for the pipeline: it updates entries in the store and records queued jobs.
-type fakeStock struct {
+// fakeStore stands in for the pipeline: it updates entries in the store and records queued jobs.
+type fakeStore struct {
 	db     *store.DB
 	mu     sync.Mutex
 	queued []string
@@ -224,45 +224,45 @@ type fakeStock struct {
 	busy   error
 }
 
-func (f *fakeStock) UpdateEntry(ctx context.Context, id string, fn func(*model.StockEntry) error) (*model.StockEntry, error) {
+func (f *fakeStore) UpdateEntry(ctx context.Context, id string, fn func(*model.StoreEntry) error) (*model.StoreEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var e model.StockEntry
-	if err := f.db.Get(ctx, store.KindStock, id, &e); err != nil {
+	var e model.StoreEntry
+	if err := f.db.Get(ctx, store.KindStore, id, &e); err != nil {
 		return nil, err
 	}
 	if err := fn(&e); err != nil {
 		return &e, err
 	}
-	return &e, f.db.Put(ctx, store.KindStock, id, &e)
+	return &e, f.db.Put(ctx, store.KindStore, id, &e)
 }
 
-func (f *fakeStock) EnqueueScheduled(ctx context.Context, id, trigger string) (*model.Job, error) {
+func (f *fakeStore) EnqueueScheduled(ctx context.Context, id, trigger string) (*model.Job, error) {
 	if f.busy != nil {
 		return nil, f.busy
 	}
 	job := "job_" + id
-	if _, err := f.UpdateEntry(ctx, id, func(e *model.StockEntry) error { e.CurrentJobID = &job; return nil }); err != nil {
+	if _, err := f.UpdateEntry(ctx, id, func(e *model.StoreEntry) error { e.CurrentJobID = &job; return nil }); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
 	f.queued = append(f.queued, id)
 	f.trig = append(f.trig, trigger)
 	f.mu.Unlock()
-	return &model.Job{ID: job, StockID: id, Trigger: trigger}, nil
+	return &model.Job{ID: job, StoreID: id, Trigger: trigger}, nil
 }
 
 type harness struct {
 	t        *testing.T
 	db       *store.DB
-	stock    *fakeStock
+	stores   *fakeStore
 	s        *Scheduler
 	mu       sync.Mutex
 	now      time.Time
 	online   bool
 	volOn    bool
 	settings model.Settings
-	snap     *catalog.Snapshot
+	snap     *manifest.Snapshot
 }
 
 func newHarness(t *testing.T) *harness {
@@ -271,20 +271,20 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	h := &harness{t: t, db: db, stock: &fakeStock{db: db}, now: at("2026-03-01T12:00:00Z"), online: true, volOn: true,
+	h := &harness{t: t, db: db, stores: &fakeStore{db: db}, now: at("2026-03-01T12:00:00Z"), online: true, volOn: true,
 		settings: model.DefaultSettings("")}
-	h.snap = catalog.NewSnapshot(catalog.File{Version: "1", Items: []catalog.Item{
+	h.snap = manifest.NewSnapshot(manifest.File{Version: "1", Supplies: []manifest.Supply{
 		{ID: "wiki", Title: "Wikipedia", Schedule: model.Schedule{Kind: KindOnRelease, CheckEvery: "P1W"}},
 		{ID: "night", Title: "Nightly", Schedule: model.Schedule{Kind: KindOnRelease, CheckEvery: "P1D", Window: win("01:00", "06:00")}},
 		{ID: "hand", Title: "By hand", Schedule: model.Schedule{Kind: KindManual}},
 	}}, nil, "bundled")
-	h.s = New(Config{DB: db, Stock: h.stock, Location: time.UTC,
-		Catalog:      func() *catalog.Snapshot { return h.snap },
-		Settings:     func() model.Settings { h.mu.Lock(); defer h.mu.Unlock(); return h.settings },
-		Online:       func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.online },
-		VolumeOnline: func(string) bool { h.mu.Lock(); defer h.mu.Unlock(); return h.volOn },
-		QueuePaused:  func() bool { return true },
-		Now:          func() time.Time { h.mu.Lock(); defer h.mu.Unlock(); return h.now }})
+	h.s = New(Config{DB: db, Stores: h.stores, Location: time.UTC,
+		Manifest:    func() *manifest.Snapshot { return h.snap },
+		Settings:    func() model.Settings { h.mu.Lock(); defer h.mu.Unlock(); return h.settings },
+		Online:      func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.online },
+		DockOnline:  func(string) bool { h.mu.Lock(); defer h.mu.Unlock(); return h.volOn },
+		QueuePaused: func() bool { return true },
+		Now:         func() time.Time { h.mu.Lock(); defer h.mu.Unlock(); return h.now }})
 	return h
 }
 
@@ -298,16 +298,16 @@ func (h *harness) advance(d time.Duration) { h.set(func(h *harness) { h.now = h.
 
 func (h *harness) add(id, item string, lastChecked *time.Time) {
 	h.t.Helper()
-	e := &model.StockEntry{ID: id, ItemID: item, Title: item, State: model.StockReady, VolumeID: "v1", LastCheckedAt: lastChecked}
-	if err := h.db.Put(context.Background(), store.KindStock, id, e); err != nil {
+	e := &model.StoreEntry{ID: id, SupplyID: item, Title: item, State: model.StoreReady, DockID: "v1", LastCheckedAt: lastChecked}
+	if err := h.db.Put(context.Background(), store.KindStore, id, e); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
-func (h *harness) get(id string) *model.StockEntry {
+func (h *harness) get(id string) *model.StoreEntry {
 	h.t.Helper()
-	var e model.StockEntry
-	if err := h.db.Get(context.Background(), store.KindStock, id, &e); err != nil {
+	var e model.StoreEntry
+	if err := h.db.Get(context.Background(), store.KindStore, id, &e); err != nil {
 		h.t.Fatal(err)
 	}
 	return &e
@@ -325,7 +325,7 @@ func (h *harness) tick() []string {
 // finish simulates the pipeline finishing the entry's job: a successful check now, rescheduled.
 func (h *harness) finish(id string, failed bool) {
 	h.t.Helper()
-	_, err := h.stock.UpdateEntry(context.Background(), id, func(e *model.StockEntry) error {
+	_, err := h.stores.UpdateEntry(context.Background(), id, func(e *model.StoreEntry) error {
 		e.CurrentJobID = nil
 		if !failed {
 			now := h.s.cfg.Now()
@@ -339,7 +339,7 @@ func (h *harness) finish(id string, failed bool) {
 	}
 }
 
-func waiting(e *model.StockEntry) string {
+func waiting(e *model.StoreEntry) string {
 	if e.WaitingReason == nil {
 		return ""
 	}
@@ -355,7 +355,7 @@ func TestTickSchedulesAndQueuesWhenDue(t *testing.T) {
 		t.Fatalf("queued before due: %v", q)
 	}
 	e := h.get("stk_w")
-	if e.NextCheckAt == nil || e.Schedule.Kind != KindOnRelease || e.Schedule.Source != SourceCatalog {
+	if e.NextCheckAt == nil || e.Schedule.Kind != KindOnRelease || e.Schedule.Source != SourceManifest {
 		t.Fatalf("not scheduled: %+v", e.Schedule)
 	}
 	if m := h.get("stk_m"); m.NextCheckAt != nil || m.Freshness != Unknown || m.Schedule.Kind != KindManual {
@@ -367,8 +367,8 @@ func TestTickSchedulesAndQueuesWhenDue(t *testing.T) {
 		t.Fatalf("queued a minute early: %v", q)
 	}
 	h.advance(time.Minute)
-	if q := h.tick(); len(q) != 1 || q[0] != "stk_w" || h.stock.trig[0] != model.TriggerSchedule {
-		t.Fatalf("queued %v (%v)", q, h.stock.trig)
+	if q := h.tick(); len(q) != 1 || q[0] != "stk_w" || h.stores.trig[0] != model.TriggerSchedule {
+		t.Fatalf("queued %v (%v)", q, h.stores.trig)
 	}
 	// While its job runs the entry is left alone.
 	h.advance(time.Hour)
@@ -388,8 +388,8 @@ func TestTickCatchUpRunsOnce(t *testing.T) {
 	h.add("stk_w", "wiki", &long)
 
 	q := h.tick()
-	if len(q) != 1 || h.stock.trig[0] != model.TriggerCatchUp {
-		t.Fatalf("catch-up: %v %v", q, h.stock.trig)
+	if len(q) != 1 || h.stores.trig[0] != model.TriggerCatchUp {
+		t.Fatalf("catch-up: %v %v", q, h.stores.trig)
 	}
 	if e := h.get("stk_w"); e.Freshness != Overdue {
 		t.Errorf("freshness %s, want overdue", e.Freshness)
@@ -411,10 +411,10 @@ func TestTickHoldsWhileOfflineAndOutsideWindow(t *testing.T) {
 	past := h.s.cfg.Now().Add(-25 * time.Hour) // noon; the nightly item's window is 01:00-06:00
 	h.add("stk_n", "night", &past)
 	h.add("stk_w", "wiki", nil)
-	_, _ = h.stock.UpdateEntry(context.Background(), "stk_w", func(e *model.StockEntry) error {
+	_, _ = h.stores.UpdateEntry(context.Background(), "stk_w", func(e *model.StoreEntry) error {
 		d := h.s.cfg.Now().Add(-time.Minute)
 		e.NextCheckAt = &d
-		e.Schedule = model.EffectiveSchedule{Kind: KindOnRelease, CheckEvery: "P1W", Source: SourceCatalog}
+		e.Schedule = model.EffectiveSchedule{Kind: KindOnRelease, CheckEvery: "P1W", Source: SourceManifest}
 		return nil
 	})
 
@@ -436,7 +436,7 @@ func TestTickHoldsWhileOfflineAndOutsideWindow(t *testing.T) {
 	}
 
 	// Due outside the window: waits for it.
-	_, _ = h.stock.UpdateEntry(context.Background(), "stk_n", func(e *model.StockEntry) error {
+	_, _ = h.stores.UpdateEntry(context.Background(), "stk_n", func(e *model.StoreEntry) error {
 		d := h.s.cfg.Now().Add(-time.Minute)
 		e.NextCheckAt = &d
 		return nil
@@ -452,7 +452,7 @@ func TestTickHoldsWhileOfflineAndOutsideWindow(t *testing.T) {
 	}
 }
 
-func TestTickSkipsPausedBusyAndOfflineVolume(t *testing.T) {
+func TestTickSkipsPausedBusyAndOfflineDock(t *testing.T) {
 	h := newHarness(t)
 	long := h.s.cfg.Now().Add(-30 * 24 * time.Hour)
 	h.add("stk_p", "wiki", &long)
@@ -460,16 +460,16 @@ func TestTickSkipsPausedBusyAndOfflineVolume(t *testing.T) {
 	h.add("stk_v", "wiki", &long)
 	h.add("stk_r", "wiki", &long)
 	ctx := context.Background()
-	_, _ = h.stock.UpdateEntry(ctx, "stk_p", func(e *model.StockEntry) error { e.Schedule.Paused = true; return nil })
-	_, _ = h.stock.UpdateEntry(ctx, "stk_b", func(e *model.StockEntry) error { j := "job_x"; e.CurrentJobID = &j; return nil })
-	_, _ = h.stock.UpdateEntry(ctx, "stk_r", func(e *model.StockEntry) error { e.Retired = true; return nil })
+	_, _ = h.stores.UpdateEntry(ctx, "stk_p", func(e *model.StoreEntry) error { e.Schedule.Paused = true; return nil })
+	_, _ = h.stores.UpdateEntry(ctx, "stk_b", func(e *model.StoreEntry) error { j := "job_x"; e.CurrentJobID = &j; return nil })
+	_, _ = h.stores.UpdateEntry(ctx, "stk_r", func(e *model.StoreEntry) error { e.Retired = true; return nil })
 
 	h.set(func(h *harness) { h.volOn = false })
 	if q := h.tick(); len(q) != 0 {
 		t.Fatalf("queued %v", q)
 	}
-	if w := waiting(h.get("stk_v")); w != WaitVolumeOffline {
-		t.Errorf("volume offline waiting %q", w)
+	if w := waiting(h.get("stk_v")); w != WaitDockOffline {
+		t.Errorf("dock offline waiting %q", w)
 	}
 	if p := h.get("stk_p"); waiting(p) != "" || !p.Schedule.Paused || p.NextCheckAt == nil {
 		t.Errorf("paused entry: %+v waiting %q", p.Schedule, waiting(p))
@@ -482,7 +482,7 @@ func TestTickSkipsPausedBusyAndOfflineVolume(t *testing.T) {
 	if q := h.tick(); len(q) != 1 || q[0] != "stk_v" {
 		t.Fatalf("queued %v", q)
 	}
-	h.stock.busy = errors.New("job_already_running")
+	h.stores.busy = errors.New("job_already_running")
 	h.finish("stk_v", true)
 	h.advance(MaxRetry)
 	if q := h.tick(); len(q) != 0 {
@@ -495,7 +495,7 @@ func TestRefreshAppliesUserOverride(t *testing.T) {
 	h.add("stk_w", "wiki", nil)
 	h.tick()
 	before := *h.get("stk_w").NextCheckAt
-	e, err := h.stock.UpdateEntry(context.Background(), "stk_w", func(e *model.StockEntry) error {
+	e, err := h.stores.UpdateEntry(context.Background(), "stk_w", func(e *model.StoreEntry) error {
 		e.Internal.UserSchedule = &model.Schedule{Kind: KindInterval, Every: "P1D"}
 		h.s.Refresh(e)
 		return nil
@@ -522,7 +522,7 @@ func TestUpcoming(t *testing.T) {
 	h.add("stk_00000000000000000000000003", "hand", nil)
 	h.add("stk_00000000000000000000000004", "wiki", nil)
 	h.tick()
-	_, _ = h.stock.UpdateEntry(context.Background(), "stk_00000000000000000000000004", func(e *model.StockEntry) error {
+	_, _ = h.stores.UpdateEntry(context.Background(), "stk_00000000000000000000000004", func(e *model.StoreEntry) error {
 		d := h.s.cfg.Now().Add(30 * 24 * time.Hour)
 		e.NextCheckAt = &d
 		return nil
@@ -533,7 +533,7 @@ func TestUpcoming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(o.Upcoming) != 2 || o.Upcoming[0].StockID != "stk_00000000000000000000000001" || o.Upcoming[1].StockID != "stk_00000000000000000000000002" {
+	if len(o.Upcoming) != 2 || o.Upcoming[0].StoreID != "stk_00000000000000000000000001" || o.Upcoming[1].StoreID != "stk_00000000000000000000000002" {
 		t.Fatalf("upcoming %+v", o.Upcoming)
 	}
 	if !o.QueuePaused || !o.WaitingForInternet || o.Upcoming[1].Window == nil {

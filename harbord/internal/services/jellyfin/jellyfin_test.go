@@ -18,9 +18,9 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/supervisor"
@@ -164,7 +164,7 @@ func (f *fakeJellyfin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case route == "POST /Library/VirtualFolders":
 		q := r.URL.Query()
 		f.folders = append(f.folders, virtualFolder{Name: q.Get("name"), CollectionType: q.Get("collectionType"),
-			Locations: q["paths"], ItemID: "lib-" + q.Get("name")})
+			Locations: q["paths"], SupplyID: "lib-" + q.Get("name")})
 		w.WriteHeader(http.StatusNoContent)
 	case route == "POST /Library/VirtualFolders/Paths":
 		name, _ := body["Name"].(string)
@@ -252,16 +252,16 @@ func (k *mapKV) PutKV(_ context.Context, key string, v any) error {
 }
 
 type harness struct {
-	t        *testing.T
-	dir      string
-	cfg      *config.Config
-	fake     *fakeJellyfin
-	svc      *Service
-	sup      *supervisor.Supervisor
-	mu       sync.Mutex
-	online   bool
-	tmutil   map[string]string
-	restocks []string
+	t          *testing.T
+	dir        string
+	cfg        *config.Config
+	fake       *fakeJellyfin
+	svc        *Service
+	sup        *supervisor.Supervisor
+	mu         sync.Mutex
+	online     bool
+	tmutil     map[string]string
+	resupplies []string
 }
 
 func newHarness(t *testing.T) *harness {
@@ -280,17 +280,17 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{t: t, dir: dir, cfg: cfg, fake: fake, sup: sup, online: true, tmutil: map[string]string{}}
 	h.svc = New(Options{
 		Config: cfg, Supervisor: sup, KV: &mapKV{m: map[string][]byte{}}, BaseURL: srv.URL,
-		VolumeRoot: func(id string) (string, bool) {
+		DockRoot: func(id string) (string, bool) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			return filepath.Join(dir, "vol", id, "Snug Harbor"), h.online
 		},
-		Volume: func(id string) (model.Volume, bool) {
-			return model.Volume{ID: id, Name: "Media", Kind: "external", State: "online", CapacityBytes: 4e12, FreeBytes: 3e12}, true
+		Dock: func(id string) (model.Dock, bool) {
+			return model.Dock{ID: id, Name: "Media", Kind: "external", State: "online", CapacityBytes: 4e12, FreeBytes: 3e12}, true
 		},
-		Restock: func(_ context.Context, id string) error {
+		Resupply: func(_ context.Context, id string) error {
 			h.mu.Lock()
-			h.restocks = append(h.restocks, id)
+			h.resupplies = append(h.resupplies, id)
 			h.mu.Unlock()
 			return nil
 		},
@@ -314,7 +314,7 @@ func defaultRun(ctx context.Context, name string, args ...string) ([]byte, error
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
 
-// server makes a stocked jellyfin version folder whose binary is a script that sleeps.
+// server makes a stowed jellyfin version folder whose binary is a script that sleeps.
 func (h *harness) server(version string) core.Served {
 	h.t.Helper()
 	dir := filepath.Join(h.dir, "vol", "vol_a", "Snug Harbor", "services", "jellyfin", version)
@@ -325,9 +325,9 @@ func (h *harness) server(version string) core.Served {
 		h.t.Fatal(err)
 	}
 	return core.Served{
-		Entry: &model.StockEntry{ID: "stk_jf" + strings.ReplaceAll(version, ".", ""), ItemID: ServerItem, State: model.StockReady,
-			Version: &version, VolumeID: "vol_a"},
-		Item: &catalog.Item{ID: ServerItem, Serve: catalog.Serve{Service: ServiceID}},
+		Entry: &model.StoreEntry{ID: "stk_jf" + strings.ReplaceAll(version, ".", ""), SupplyID: ServerItem, State: model.StoreReady,
+			Version: &version, DockID: "vol_a"},
+		Item: &manifest.Supply{ID: ServerItem, Serve: manifest.Serve{Service: ServiceID}},
 		Dir:  dir,
 	}
 }
@@ -343,8 +343,8 @@ func (h *harness) ffmpeg() core.Served {
 	}
 	v := "8.1.3-2"
 	return core.Served{
-		Entry: &model.StockEntry{ID: "stk_ff", ItemID: FFmpegItem, State: model.StockReady, Version: &v, VolumeID: "vol_a"},
-		Item:  &catalog.Item{ID: FFmpegItem, Serve: catalog.Serve{Service: ServiceID}},
+		Entry: &model.StoreEntry{ID: "stk_ff", SupplyID: FFmpegItem, State: model.StoreReady, Version: &v, DockID: "vol_a"},
+		Item:  &manifest.Supply{ID: FFmpegItem, Serve: manifest.Serve{Service: ServiceID}},
 		Dir:   dir,
 	}
 }
@@ -364,7 +364,7 @@ func (h *harness) waitState(want string) {
 	}
 }
 
-// start stocks FFmpeg and the server, waits for it to run, and completes setup.
+// start stows FFmpeg and the server, waits for it to run, and completes setup.
 func (h *harness) start() {
 	h.t.Helper()
 	ctx := context.Background()
@@ -538,7 +538,7 @@ func TestLibrariesFollowTheMediaDrive(t *testing.T) {
 	ctx := context.Background()
 	old := filepath.Join(h.dir, "vol", "vol_a", "Snug Harbor", "Media")
 	sv := h.server("12.4")
-	sv.Entry.VolumeID = "vol_b"
+	sv.Entry.DockID = "vol_b"
 	if err := h.svc.Activate(ctx, sv); err != nil {
 		t.Fatal(err)
 	}
@@ -561,8 +561,8 @@ func TestLibrariesFollowTheMediaDrive(t *testing.T) {
 func TestPeople(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	if _, _, err := h.svc.AddPerson(ctx, "Sam"); !isProblem(err, "media_not_stocked") {
-		t.Fatalf("add before anything is stocked: %v", err)
+	if _, _, err := h.svc.AddPerson(ctx, "Sam"); !isProblem(err, "media_not_stowed") {
+		t.Fatalf("add before anything is stowed: %v", err)
 	}
 	h.start()
 	f := h.fake
@@ -601,7 +601,7 @@ func TestPeople(t *testing.T) {
 	if ps, _ := h.svc.People(ctx); len(ps) != 0 {
 		t.Fatalf("people = %+v", ps)
 	}
-	// Adding them back enables the same account, keeping their history.
+	// Adding them back enables the same account, keeping their logbook.
 	p2, pw3, err := h.svc.AddPerson(ctx, "Sam Smith")
 	if err != nil || p2.Accounts.Jellyfin.UserID != u.ID || u.Policy["IsDisabled"] != false || u.Password != pw3 {
 		t.Fatalf("add again: %v, %+v, user %+v", err, p2, u)
@@ -629,7 +629,7 @@ func TestAdminAPI(t *testing.T) {
 	}
 	h.svc.Refresh(context.Background())
 	if code, out := do("GET", "/v1/media", ""); code != 200 || out["state"] != supervisor.Unavailable || out["state_reason"] != reasonNoServer {
-		t.Fatalf("GET /media before stocking: %d %v", code, out)
+		t.Fatalf("GET /media before stowing: %d %v", code, out)
 	}
 	if code, _ := do("GET", "/v1/media/admin", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("GET /media/admin before setup: %d", code)
@@ -734,8 +734,8 @@ func readFile(t *testing.T, p string) string {
 
 func entry(sv core.Served) *serverEntry {
 	bin, _ := findBinary(sv.Dir, "jellyfin")
-	return &serverEntry{stockID: sv.Entry.ID, dir: sv.Dir, binary: bin, web: filepath.Join(filepath.Dir(bin), "jellyfin-web"),
-		version: *sv.Entry.Version, volumeID: sv.Entry.VolumeID}
+	return &serverEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: bin, web: filepath.Join(filepath.Dir(bin), "jellyfin-web"),
+		version: *sv.Entry.Version, dockID: sv.Entry.DockID}
 }
 
 func TestBackupAndRollback(t *testing.T) {
@@ -781,7 +781,7 @@ func TestBackupAndRollback(t *testing.T) {
 	if err := h.svc.Rollback(ctx); !isProblem(err, "media_rolled_back") {
 		t.Fatalf("second rollback: %v", err)
 	}
-	// While rolled back, every version waits, and re-activating the stocked one changes nothing.
+	// While rolled back, every version waits, and re-activating the stowed one changes nothing.
 	if why := h.svc.HoldUpgrade(h.server("12.6"), "12.5", "12.6"); why == "" {
 		t.Fatal("a minor upgrade went ahead while rolled back")
 	}
@@ -789,7 +789,7 @@ func TestBackupAndRollback(t *testing.T) {
 		t.Fatalf("re-activate while rolled back: %v, db %q", err, readFile(t, db))
 	}
 
-	// Approving the stocked version again backs up the rolled-back data, keeping the old server.
+	// Approving the stowed version again backs up the rolled-back data, keeping the old server.
 	if err := h.svc.ApproveUpgrade(ctx, "12.5"); err != nil {
 		t.Fatal(err)
 	}
@@ -826,8 +826,8 @@ func TestBackupAndRollback(t *testing.T) {
 func TestRollbackNeedsBackup(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	if err := h.svc.Rollback(ctx); !isProblem(err, "media_not_stocked") {
-		t.Fatalf("rollback before stocking: %v", err)
+	if err := h.svc.Rollback(ctx); !isProblem(err, "media_not_stowed") {
+		t.Fatalf("rollback before stowing: %v", err)
 	}
 	if err := h.svc.Activate(ctx, h.server("12.4")); err != nil {
 		t.Fatal(err)
@@ -850,7 +850,7 @@ func TestMajorUpgradeWaitsForApproval(t *testing.T) {
 	if why := h.svc.HoldUpgrade(next, "12.4", "13.0"); why == "" {
 		t.Fatal("major upgrade went ahead")
 	}
-	if p := h.svc.state(ctx).Pending; p == nil || p.From != "12.4" || p.To != "13.0" || p.StockID != next.Entry.ID {
+	if p := h.svc.state(ctx).Pending; p == nil || p.From != "12.4" || p.To != "13.0" || p.StoreID != next.Entry.ID {
 		t.Fatalf("pending = %+v", p)
 	}
 	if err := h.svc.ApproveUpgrade(ctx, "14.0"); !isProblem(err, "media_no_upgrade") {
@@ -859,8 +859,8 @@ func TestMajorUpgradeWaitsForApproval(t *testing.T) {
 	if err := h.svc.ApproveUpgrade(ctx, "13.0"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(h.restocks, []string{next.Entry.ID}) || h.svc.state(ctx).Pending != nil {
-		t.Fatalf("restocks = %v", h.restocks)
+	if !slices.Equal(h.resupplies, []string{next.Entry.ID}) || h.svc.state(ctx).Pending != nil {
+		t.Fatalf("resupplies = %v", h.resupplies)
 	}
 	if why := h.svc.HoldUpgrade(next, "12.4", "13.0"); why != "" {
 		t.Fatalf("approved upgrade held: %s", why)
@@ -911,13 +911,13 @@ func TestTimeMachine(t *testing.T) {
 }
 
 type fakePhotos struct {
-	stocked  bool
+	stowed   bool
 	fail     error
 	accounts map[string]string // user id → password
 	disabled map[string]bool
 }
 
-func (f *fakePhotos) Stocked() bool { return f.stocked }
+func (f *fakePhotos) Stowed() bool { return f.stowed }
 
 func (f *fakePhotos) CreateAccount(_ context.Context, name, password string) (Account, error) {
 	if f.fail != nil {
@@ -941,10 +941,10 @@ func (f *fakePhotos) SetPassword(_ context.Context, id, password string) error {
 func TestPeopleWithPhotos(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	photos := &fakePhotos{stocked: true, accounts: map[string]string{}, disabled: map[string]bool{}}
+	photos := &fakePhotos{stowed: true, accounts: map[string]string{}, disabled: map[string]bool{}}
 	h.svc.SetPhotos(photos)
 
-	// Only Immich is stocked: the person gets just an Immich account.
+	// Only Immich is stowed: the person gets just an Immich account.
 	p, pw, err := h.svc.AddPerson(ctx, "Sam")
 	if err != nil || p.Accounts.Jellyfin != nil || p.Accounts.Immich == nil || photos.accounts[p.Accounts.Immich.UserID] != pw {
 		t.Fatalf("add with only Immich: %v %+v", err, p)

@@ -8,14 +8,14 @@ import HarborAPI
 @Observable
 public final class PhotosModel {
     public static let serverItem = "immich"
-    /// Immich's machine-learning models, stocked so search and faces work offline.
+    /// Immich's machine-learning models, stowed so search and faces work offline.
     public static let modelsItem = "immich-ml-models"
 
-    /// A plan that adds Immich, with its photo library on `volumeId`, and its machine-learning models.
-    public static func addRequest(volumeId: String?) -> Schemas.PlanRequest {
+    /// A stow plan that adds Immich, with its photo library on `dockId`, and its machine-learning models.
+    public static func addRequest(dockId: String?) -> Schemas.StowPlanRequest {
         .init(changes: [
-            .add(.init(op: .add, itemId: serverItem, volumeId: volumeId)),
-            .add(.init(op: .add, itemId: modelsItem)),
+            .add(.init(op: .add, supplyId: serverItem, dockId: dockId)),
+            .add(.init(op: .add, supplyId: modelsItem)),
         ])
     }
     /// Immich listens on its own port, as it can't run under a path.
@@ -36,8 +36,8 @@ public final class PhotosModel {
 
     var api: any APIProtocol { store.api }
 
-    /// Whether Immich is in the stock.
-    public var isStocked: Bool { status?.stockId != nil }
+    /// Whether Immich is in the stores.
+    public var isStowed: Bool { status?.storeId != nil }
 
     /// The address for the Mac's browser and the Immich apps, such as `http://harbor.local:2283`.
     public var serverURL: String? { status?.serverUrls.first }
@@ -55,19 +55,19 @@ public final class PhotosModel {
 
     /// What the app should do about Apple's container runtime, if anything.
     public enum RuntimeAction: Equatable, Sendable {
-        /// The runtime isn't installed and the stocked package can be.
+        /// The runtime isn't installed and the stowed package can be.
         case install(version: String)
-        /// The stocked package is a different version from the one installed.
+        /// The stowed package is a different version from the one installed.
         case update(from: String, to: String)
-        /// The runtime is missing and its package isn't stocked yet.
-        case waitForStock
+        /// The runtime is missing and its package isn't stowed yet.
+        case waitForStore
     }
 
     public var runtimeAction: RuntimeAction? {
-        guard let status, isStocked else { return nil }
-        let stocked = status.runtimePackage != nil ? status.runtimeVersion : nil
-        switch (status.runtimeInstalled, stocked) {
-        case (nil, nil): return .waitForStock
+        guard let status, isStowed else { return nil }
+        let stowed = status.runtimePackage != nil ? status.runtimeVersion : nil
+        switch (status.runtimeInstalled, stowed) {
+        case (nil, nil): return .waitForStore
         case (nil, let to?): return .install(version: to)
         case (let from?, let to?) where from != to: return .update(from: from, to: to)
         default: return nil
@@ -104,7 +104,7 @@ public final class PhotosModel {
         }
     }
 
-    /// Has harbor-helper install the stocked runtime package. An update stops Immich and the runtime first, as
+    /// Has harbor-helper install the stowed runtime package. An update stops Immich and the runtime first, as
     /// Apple's installer won't replace a running runtime, and starts them again afterwards.
     public func installRuntime() async {
         guard let action = runtimeAction, let package = status?.runtimePackage else { return }

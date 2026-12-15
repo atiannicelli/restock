@@ -23,13 +23,13 @@ test('shows the medical notice once, then keeps a short one under the box', { ta
   await expect(note).toContainText('a professional');
 
   await page.reload();
-  await expect(page.getByRole('heading', { level: 2, name: 'Ask the stockpile' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ask the stores' })).toBeVisible();
   await expect(notice).toBeHidden();
 });
 
 test('streams an answer with thinking, tool calls and citations', async ({ page }) => {
   await page.goto('/#/ask');
-  await expect(page.getByRole('heading', { level: 2, name: 'Ask the stockpile' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ask the stores' })).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole('textbox', { name: 'Your question' }).fill('Someone is very cold and shivering. Is it hypothermia?');
@@ -106,8 +106,8 @@ test('stops an answer', async ({ page }) => {
   await expect(answer).toContainText(/Stopped/i);
 });
 
-test('explains when Ask is not stocked', async ({ page }) => {
+test('explains when Ask is not stowed', async ({ page }) => {
   await resetMock(page, { askAvailable: false });
   await page.goto('/#/ask');
-  await expect(page.getByText(/not stocked|isn't available|unavailable/i).first()).toBeVisible();
+  await expect(page.getByText(/not stowed|isn't available|unavailable/i).first()).toBeVisible();
 });

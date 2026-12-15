@@ -14,12 +14,12 @@ import (
 )
 
 type mapArchive struct {
-	stockID, itemID, theme, title string
+	storeID, supplyID, theme, title string
 }
 
 // mapArchives lists the PMTiles archives of every ready map entry.
 func (d *Daemon) mapArchives(ctx context.Context) []mapArchive {
-	entries, err := d.stockList(ctx)
+	entries, err := d.storeList(ctx)
 	if err != nil {
 		return nil
 	}
@@ -27,7 +27,7 @@ func (d *Daemon) mapArchives(ctx context.Context) []mapArchive {
 	var out []mapArchive
 	for i := range entries {
 		e := &entries[i]
-		it, ok := snapItem(snap, e.ItemID)
+		it, ok := snapItem(snap, e.SupplyID)
 		if !ok || it.Serve.Service != "maps" || (e.State != "ready" && e.State != "updating") {
 			continue
 		}
@@ -39,7 +39,7 @@ func (d *Daemon) mapArchives(ctx context.Context) []mapArchive {
 		sort.Strings(files)
 		for _, f := range files {
 			theme := strings.TrimSuffix(filepath.Base(f), ".pmtiles")
-			out = append(out, mapArchive{stockID: e.ID, itemID: e.ItemID, theme: theme, title: e.Title + " (" + theme + ")"})
+			out = append(out, mapArchive{storeID: e.ID, supplyID: e.SupplyID, theme: theme, title: e.Title + " (" + theme + ")"})
 		}
 	}
 	return out

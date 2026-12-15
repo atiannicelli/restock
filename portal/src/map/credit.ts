@@ -3,7 +3,7 @@ const OVERTURE = /overture/i;
 
 /**
  * The credits that stay visible on the map. OpenStreetMap's and Overture's are named explicitly
- * whenever any stocked map credits them; other lines are kept as they are.
+ * whenever any stowed map credits them; other lines are kept as they are.
  */
 export function mapCredits(lines: string[]): string[] {
   const credits: string[] = [];

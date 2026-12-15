@@ -9,7 +9,7 @@ public enum Format {
 
     public static func bytes(_ value: Int) -> String { bytes(Int64(value)) }
 
-    /// A signed size, such as headroom or a plan's net change.
+    /// A signed size, such as headroom or a stow plan's net change.
     public static func signedBytes(_ value: Int64) -> String {
         value < 0 ? "−" + bytes(-value) : "+" + bytes(value)
     }
@@ -33,7 +33,7 @@ public enum Format {
         date.formatted(.relative(presentation: .named, unitsStyle: .wide))
     }
 
-    /// An ISO 8601 duration from the catalog, such as `P7D` or `PT6H`, as words.
+    /// An ISO 8601 duration from the manifest, such as `P7D` or `PT6H`, as words.
     public static func isoDuration(_ text: String) -> String {
         guard let parts = ISODuration(text) else { return text }
         return parts.description
@@ -95,7 +95,7 @@ public enum Format {
         }
     }
 
-    public static func stockState(_ entry: Schemas.StockEntry) -> String {
+    public static func storeState(_ entry: Schemas.StoreEntry) -> String {
         switch entry.state {
         case .pending:
             switch entry.waitingReason {
@@ -103,12 +103,12 @@ public enum Format {
             case .window: "Waiting for its download window"
             case .queuePaused: "Queue paused"
             case .concurrency: "Queued"
-            case .volumeOffline: "Drive offline"
+            case .dockOffline: "Drive offline"
             case nil: "Pending"
             }
-        case .stocking: "Stocking"
+        case .stowing: "Stowing"
         case .ready: entry.freshness == .overdue ? "Overdue" : entry.freshness == .due ? "Due" : "Ready"
-        case .updating: "Restocking"
+        case .updating: "Resupplying"
         case .failed: "Failed"
         case .removing: "Removing"
         case .offline: "Drive offline"
@@ -117,8 +117,8 @@ public enum Format {
 
     public static func jobKind(_ kind: Schemas.JobKind) -> String {
         switch kind {
-        case .stock: "Stock"
-        case .restock: "Restock"
+        case .stow: "Stores"
+        case .resupply: "Resupply"
         case .verify: "Verify"
         case .move: "Move"
         case .remove: "Remove"
@@ -128,7 +128,7 @@ public enum Format {
     public static func phase(_ phase: Schemas.JobPhase) -> String {
         switch phase {
         case .check: "Checking for updates"
-        case .preflight: "Pre-flight"
+        case .stowPlan: "Pre-flight"
         case .download: "Downloading"
         case .verify: "Verifying"
         case .build: "Building"
@@ -160,7 +160,7 @@ public enum Format {
         }
     }
 
-    public static func readinessGroup(_ group: Schemas.ReadinessCheck.GroupPayload) -> String {
+    public static func seaworthyGroup(_ group: Schemas.SeaworthyCheck.GroupPayload) -> String {
         switch group {
         case .server: "Server"
         case .services: "Services"
@@ -176,7 +176,7 @@ public enum Format {
         }
     }
 
-    public static func readinessLevel(_ level: Schemas.ReadinessLevel) -> String {
+    public static func seaworthyLevel(_ level: Schemas.SeaworthyLevel) -> String {
         switch level {
         case .quick: "Quick check"
         case .full: "Full check"
@@ -184,12 +184,12 @@ public enum Format {
         }
     }
 
-    public static func staleReason(_ reason: Schemas.PlanStaleEvent.Value2Payload.DataPayload.ReasonPayload) -> String {
+    public static func staleReason(_ reason: Schemas.StowPlanStaleEvent.Value2Payload.DataPayload.ReasonPayload) -> String {
         switch reason {
-        case .stockChanged: "The stock list changed since this plan was made."
-        case .freeSpaceChanged: "Free space changed since this plan was made."
-        case .catalogChanged: "The catalog was updated since this plan was made."
-        case .volumeChanged: "A drive changed since this plan was made."
+        case .storeChanged: "The store list changed since this stow plan was made."
+        case .freeSpaceChanged: "Free space changed since this stow plan was made."
+        case .manifestChanged: "The manifest was updated since this stow plan was made."
+        case .dockChanged: "A drive changed since this stow plan was made."
         }
     }
 
@@ -200,13 +200,13 @@ public enum Format {
         case .fewerThemes: "square.3.layers.3d.down.right"
         case .smallerRegion: "map"
         case .smallerModel: "cpu"
-        case .moveVolume: "externaldrive"
+        case .moveDock: "externaldrive"
         case .remove: "trash"
         }
     }
 }
 
-/// The subset of ISO 8601 durations the catalog uses: `PnYnMnWnDTnHnMnS`.
+/// The subset of ISO 8601 durations the manifest uses: `PnYnMnWnDTnHnMnS`.
 public struct ISODuration: Equatable, Sendable, CustomStringConvertible {
     public var years = 0, months = 0, weeks = 0, days = 0, hours = 0, minutes = 0, seconds = 0
 

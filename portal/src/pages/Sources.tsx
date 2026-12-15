@@ -39,14 +39,14 @@ function SourceCodeLinks({ code }: { code: NonNullable<Source['source_code']> })
 
 function SourceCard({ source }: { source: Source }) {
   return (
-    <article class="card source" aria-labelledby={`src-${source.stock_id}`}>
-      <h3 id={`src-${source.stock_id}`}>
+    <article class="card source" aria-labelledby={`src-${source.store_id}`}>
+      <h3 id={`src-${source.store_id}`}>
         {source.url ? <a href={appLink(source.url)}>{source.title}</a> : source.title}
       </h3>
       <div class="chips">
         <span class={FRESHNESS_BADGE[source.freshness]}>{FRESHNESS_TITLES[source.freshness]}</span>
         {source.state === 'offline' && <span class="badge badge-warn">Drive not connected</span>}
-        {source.state === 'updating' && <span class="badge">Restocking</span>}
+        {source.state === 'updating' && <span class="badge">Resupplying</span>}
       </div>
       {source.summary && <p class="small">{source.summary}</p>}
       <dl>
@@ -83,8 +83,8 @@ function SourceCard({ source }: { source: Source }) {
         )}
         <dt>Size</dt>
         <dd>{formatBytes(source.bytes)}</dd>
-        <dt>Restocked</dt>
-        <dd>{source.last_restocked_at ? formatDate(source.last_restocked_at) : 'Not yet'}</dd>
+        <dt>Resupplied</dt>
+        <dd>{source.last_resupplied_at ? formatDate(source.last_resupplied_at) : 'Not yet'}</dd>
       </dl>
       <p class="attribution">{source.attribution}</p>
     </article>
@@ -98,7 +98,7 @@ export function Sources(_: PageProps) {
   let body;
   if (error !== undefined) body = <ErrorView error={error} retry={reload} />;
   else if (!data) body = <Loading />;
-  else if (data.sources.length === 0) body = <Empty>Nothing is stocked yet.</Empty>;
+  else if (data.sources.length === 0) body = <Empty>Nothing is stowed yet.</Empty>;
   else {
     const byCategory = new Map<string, Source[]>();
     for (const s of data.sources) byCategory.set(s.category, [...(byCategory.get(s.category) ?? []), s]);
@@ -110,7 +110,7 @@ export function Sources(_: PageProps) {
         <h2 id={`cat-${category}`}>{categoryTitle(category)}</h2>
         <div class="grid">
           {byCategory.get(category)!.map((s) => (
-            <SourceCard key={s.stock_id} source={s} />
+            <SourceCard key={s.store_id} source={s} />
           ))}
         </div>
       </section>

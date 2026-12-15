@@ -279,7 +279,7 @@ The resolver returns the **download size**. Three optional fields turn that into
 For a restock, the old copy stays live while the new one downloads, so the **peak** for an item is the space it already
 uses plus the new download plus its work space. Pre-flight adds up stored sizes, overheads and the largest single peak
 per volume, then keeps a reserve of 10% of the volume or 20 GB, whichever is larger. See
-[architecture.md](architecture.md#storage-pre-flight) for the full model.
+[architecture.md](architecture.md#storage-stow-plan) for the full model.
 
 ## Verification
 

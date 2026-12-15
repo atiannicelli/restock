@@ -17,16 +17,16 @@ import (
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/alerts"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/events"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/ids"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/preflight"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/scheduler"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/stowplan"
 )
 
 // ---------- fakes ----------
@@ -134,8 +134,8 @@ func (a extAdapter) RemoveVersion(ctx context.Context, env *core.Env, req core.R
 
 type fakeService struct {
 	mu            sync.Mutex
-	active        map[string]string // stock id → version
-	dirs          map[string]string // stock id → served dir
+	active        map[string]string // store id → version
+	dirs          map[string]string // store id → served dir
 	activations   []string
 	deactivations int
 	failHealth    string
@@ -195,26 +195,26 @@ func (s *fakeService) counts() (int, int) {
 	return len(s.activations), s.deactivations
 }
 
-func (s *fakeService) get(stockID string) (string, string) {
+func (s *fakeService) get(storeID string) (string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active[stockID], s.dirs[stockID]
+	return s.active[storeID], s.dirs[storeID]
 }
 
-type fakeVolumes struct {
+type fakeDocks struct {
 	mu      sync.Mutex
-	vols    []model.Volume
+	vols    []model.Dock
 	roots   map[string]string
 	offline map[string]bool
 }
 
-func (v *fakeVolumes) List() []model.Volume {
+func (v *fakeDocks) List() []model.Dock {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return append([]model.Volume(nil), v.vols...)
+	return append([]model.Dock(nil), v.vols...)
 }
 
-func (v *fakeVolumes) Get(id string) (model.Volume, bool) {
+func (v *fakeDocks) Get(id string) (model.Dock, bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for _, x := range v.vols {
@@ -222,10 +222,10 @@ func (v *fakeVolumes) Get(id string) (model.Volume, bool) {
 			return x, true
 		}
 	}
-	return model.Volume{}, false
+	return model.Dock{}, false
 }
 
-func (v *fakeVolumes) Root(id string) (string, bool) {
+func (v *fakeDocks) Root(id string) (string, bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	r, ok := v.roots[id]
@@ -234,26 +234,26 @@ func (v *fakeVolumes) Root(id string) (string, bool) {
 
 type fakeAlerts struct {
 	mu   sync.Mutex
-	open map[string]string // code/stock → title
+	open map[string]string // code/stow → title
 }
 
 func (a *fakeAlerts) Raise(ctx context.Context, code, severity, title, message string, s model.Subject) *model.Alert {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.open[code+"/"+s.StockID] = title
+	a.open[code+"/"+s.StoreID] = title
 	return &model.Alert{}
 }
 
 func (a *fakeAlerts) Resolve(ctx context.Context, code string, s model.Subject) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	delete(a.open, code+"/"+s.StockID)
+	delete(a.open, code+"/"+s.StoreID)
 }
 
-func (a *fakeAlerts) isOpen(code, stockID string) bool {
+func (a *fakeAlerts) isOpen(code, storeID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, ok := a.open[code+"/"+stockID]
+	_, ok := a.open[code+"/"+storeID]
 	return ok
 }
 
@@ -263,7 +263,7 @@ type fakePre struct {
 	calls int
 }
 
-func (f *fakePre) Recheck(ctx context.Context, e *model.StockEntry, req core.Request, v *core.Version, inflight int64) (preflight.RecheckResult, error) {
+func (f *fakePre) Recheck(ctx context.Context, e *model.StoreEntry, req core.Request, v *core.Version, inflight int64) (stowplan.RecheckResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -274,10 +274,10 @@ func (f *fakePre) Recheck(ctx context.Context, e *model.StockEntry, req core.Req
 		}
 	}
 	if f.short > 0 {
-		return preflight.RecheckResult{ShortBytes: f.short, DownloadBytes: dl,
-			Reason: "needs " + preflight.FormatBytes(f.short) + " more on Macintosh HD"}, nil
+		return stowplan.RecheckResult{ShortBytes: f.short, DownloadBytes: dl,
+			Reason: "needs " + stowplan.FormatBytes(f.short) + " more on Macintosh HD"}, nil
 	}
-	return preflight.RecheckResult{OK: true, DownloadBytes: dl, NeedBytes: 2 * dl}, nil
+	return stowplan.RecheckResult{OK: true, DownloadBytes: dl, NeedBytes: 2 * dl}, nil
 }
 
 // ---------- harness ----------
@@ -289,7 +289,7 @@ type harness struct {
 	dir      string
 	root     string
 	root2    string
-	vols     *fakeVolumes
+	vols     *fakeDocks
 	ad       *fakeAdapter
 	ext      extAdapter
 	svc      *fakeService
@@ -306,11 +306,11 @@ type harness struct {
 	done     chan struct{}
 }
 
-func item(id, adapter, service, dir string, approx int64) catalog.Item {
-	return catalog.Item{ID: id, Title: strings.ToUpper(id[:1]) + id[1:], Category: "reference",
-		Source: catalog.Source{Adapter: adapter}, Variants: []catalog.Variant{{ID: "std", Title: "Standard", ApproxBytes: approx}},
-		DefaultVariant: "std", Serve: catalog.Serve{Service: service}, Storage: catalog.Storage{Dir: dir},
-		Licence:  catalog.Licence{SPDX: "CC-BY-SA-4.0", Name: "CC BY-SA 4.0"},
+func item(id, adapter, service, dir string, approx int64) manifest.Supply {
+	return manifest.Supply{ID: id, Title: strings.ToUpper(id[:1]) + id[1:], Category: "reference",
+		Source: manifest.Source{Adapter: adapter}, Variants: []manifest.Variant{{ID: "std", Title: "Standard", ApproxBytes: approx}},
+		DefaultVariant: "std", Serve: manifest.Serve{Service: service}, Storage: manifest.Storage{Dir: dir},
+		Licence:  manifest.Licence{SPDX: "CC-BY-SA-4.0", Name: "CC BY-SA 4.0"},
 		Schedule: model.Schedule{Kind: scheduler.KindOnRelease, CheckEvery: "P1W"}}
 }
 
@@ -329,8 +329,8 @@ func newHarness(t *testing.T) *harness {
 			t.Fatal(err)
 		}
 	}
-	h.vols = &fakeVolumes{roots: map[string]string{"vol1": h.root, "vol2": h.root2}, offline: map[string]bool{},
-		vols: []model.Volume{
+	h.vols = &fakeDocks{roots: map[string]string{"vol1": h.root, "vol2": h.root2}, offline: map[string]bool{},
+		vols: []model.Dock{
 			{ID: "vol1", Name: "Macintosh HD", CapacityBytes: 1e12, FreeBytes: 5e11, ReserveBytes: 1e11},
 			{ID: "vol2", Name: "Archive", CapacityBytes: 1e12, FreeBytes: 5e11, ReserveBytes: 1e11},
 		}}
@@ -343,7 +343,7 @@ func newHarness(t *testing.T) *harness {
 	h.al = &fakeAlerts{open: map[string]string{}}
 	h.pre = &fakePre{}
 	h.bus = events.NewBus()
-	snap := catalog.NewSnapshot(catalog.File{Version: "2026.03.1", Items: []catalog.Item{
+	snap := manifest.NewSnapshot(manifest.File{Version: "2026.03.1", Supplies: []manifest.Supply{
 		item("wiki", "fake", "kiwix", "zim", 1000),
 		item("small1", "fake", "kiwix", "zim", 1000),
 		item("small2", "fake", "kiwix", "zim", 1000),
@@ -352,8 +352,8 @@ func newHarness(t *testing.T) *harness {
 		item("big2", "fake", "kiwix", "zim", 5e9),
 		item("llm", "ext", "ollama", "models", 4e9),
 	}}, nil, "bundled")
-	h.cfg = Config{DB: db, Catalog: func() *catalog.Snapshot { return snap }, Registry: reg,
-		Services: core.ServiceSet{"kiwix": h.svc, "ollama": h.llm}, Volumes: h.vols, Prechecker: h.pre, Alerts: h.al, Bus: h.bus,
+	h.cfg = Config{DB: db, Manifest: func() *manifest.Snapshot { return snap }, Registry: reg,
+		Services: core.ServiceSet{"kiwix": h.svc, "ollama": h.llm}, Docks: h.vols, Prechecker: h.pre, Alerts: h.al, Bus: h.bus,
 		Settings: func() model.Settings { h.mu.Lock(); defer h.mu.Unlock(); return h.settings },
 		Online:   func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.online },
 		LogDir:   filepath.Join(dir, "logs"), Location: time.UTC, RetryDelay: time.Millisecond, HealthTimeout: 2 * time.Second,
@@ -391,22 +391,22 @@ func (h *harness) restart() {
 	h.start()
 }
 
-func (h *harness) addEntry(itemID, vol string) string {
+func (h *harness) addEntry(supplyID, vol string) string {
 	h.t.Helper()
-	it, _ := h.cfg.Catalog().Item(itemID)
-	e := &model.StockEntry{ID: ids.New(ids.Stock), ItemID: itemID, Title: it.Title, Category: it.Category, Variant: "std",
-		VolumeID: vol, State: model.StockPending, Freshness: scheduler.Unknown, AddedAt: time.Now().UTC()}
+	it, _ := h.cfg.Manifest().Supply(supplyID)
+	e := &model.StoreEntry{ID: ids.New(ids.Stores), SupplyID: supplyID, Title: it.Title, Category: it.Category, Variant: "std",
+		DockID: vol, State: model.StorePending, Freshness: scheduler.Unknown, AddedAt: time.Now().UTC()}
 	e.Schedule = scheduler.Effective(e, it, h.settings)
-	if err := h.db.Put(h.ctx, store.KindStock, e.ID, e); err != nil {
+	if err := h.db.Put(h.ctx, store.KindStore, e.ID, e); err != nil {
 		h.t.Fatal(err)
 	}
 	return e.ID
 }
 
-func (h *harness) entry(id string) *model.StockEntry {
+func (h *harness) entry(id string) *model.StoreEntry {
 	h.t.Helper()
-	var e model.StockEntry
-	if err := h.db.Get(h.ctx, store.KindStock, id, &e); err != nil {
+	var e model.StoreEntry
+	if err := h.db.Get(h.ctx, store.KindStore, id, &e); err != nil {
 		h.t.Fatalf("entry %s: %v", id, err)
 	}
 	return &e
@@ -425,7 +425,7 @@ func (h *harness) wait(jobID string) model.Job {
 			for time.Now().Before(deadline) && h.inQueue(jobID) {
 				time.Sleep(5 * time.Millisecond)
 			}
-			h.waitSettled(j.StockID, jobID)
+			h.waitSettled(j.StoreID, jobID)
 			return j
 		}
 		if time.Now().After(deadline) {
@@ -446,11 +446,11 @@ func (h *harness) inQueue(jobID string) bool {
 }
 
 // waitSettled waits until the entry no longer points at the job (or is gone).
-func (h *harness) waitSettled(stockID, jobID string) {
+func (h *harness) waitSettled(storeID, jobID string) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		var e model.StockEntry
-		err := h.db.Get(h.ctx, store.KindStock, stockID, &e)
+		var e model.StoreEntry
+		err := h.db.Get(h.ctx, store.KindStore, storeID, &e)
 		if err != nil || e.CurrentJobID == nil || *e.CurrentJobID != jobID {
 			// Give finish a moment to publish and kick after settling.
 			time.Sleep(10 * time.Millisecond)
@@ -471,39 +471,39 @@ func (h *harness) waitFor(what string, cond func() bool) {
 	}
 }
 
-func (h *harness) restock(id string, force bool) model.Job {
+func (h *harness) resupply(id string, force bool) model.Job {
 	h.t.Helper()
-	j, err := h.p.Restock(h.ctx, id, force)
+	j, err := h.p.Resupply(h.ctx, id, force)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	return h.wait(j.ID)
 }
 
-// stocked adds an entry for item and stocks version v1.
-func (h *harness) stocked(itemID string) string {
+// stowed adds an entry for item and stows version v1.
+func (h *harness) stowed(supplyID string) string {
 	h.t.Helper()
-	id := h.addEntry(itemID, "vol1")
-	if j := h.restock(id, false); j.State != model.JobSucceeded {
-		h.t.Fatalf("first stock %s: %+v", j.State, j.Error)
+	id := h.addEntry(supplyID, "vol1")
+	if j := h.resupply(id, false); j.State != model.JobSucceeded {
+		h.t.Fatalf("first stow %s: %+v", j.State, j.Error)
 	}
 	return id
 }
 
-func (h *harness) manifest(root string) *volumes.Manifest {
+func (h *harness) inventory(root string) *docks.Inventory {
 	h.t.Helper()
-	m, err := volumes.ReadManifest(root)
+	m, err := docks.ReadInventory(root)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	return m
 }
 
-func (h *harness) history(stockID, jobID string) model.HistoryEvent {
+func (h *harness) logbook(storeID, jobID string) model.LogbookEvent {
 	h.t.Helper()
-	var ev model.HistoryEvent
-	if err := h.db.Get(h.ctx, store.KindHistory, stockID+"/"+jobID, &ev); err != nil {
-		h.t.Fatalf("history %s/%s: %v", stockID, jobID, err)
+	var ev model.LogbookEvent
+	if err := h.db.Get(h.ctx, store.KindLogbook, storeID+"/"+jobID, &ev); err != nil {
+		h.t.Fatalf("logbook %s/%s: %v", storeID, jobID, err)
 	}
 	return ev
 }
@@ -535,7 +535,7 @@ func phaseStates(j model.Job) string {
 
 // ---------- tests ----------
 
-func TestStockThenRestock(t *testing.T) {
+func TestStowThenResupply(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	contract := apitest.Admin(t)
@@ -544,9 +544,9 @@ func TestStockThenRestock(t *testing.T) {
 
 	id := h.addEntry("wiki", "vol1")
 	h.ad.setVersion("wiki", "2026-01", int64(len(content("wiki", "2026-01"))))
-	j := h.restock(id, false)
-	if j.State != model.JobSucceeded || j.Kind != model.JobStock || j.Attempt != 1 {
-		t.Fatalf("first stock: %s %s attempt %d: %+v", j.Kind, j.State, j.Attempt, j.Error)
+	j := h.resupply(id, false)
+	if j.State != model.JobSucceeded || j.Kind != model.JobStow || j.Attempt != 1 {
+		t.Fatalf("first stow: %s %s attempt %d: %+v", j.Kind, j.State, j.Attempt, j.Error)
 	}
 	if got := phaseStates(j); strings.Contains(got, "pending") || strings.Contains(got, "running") {
 		t.Errorf("phases after success: %s", got)
@@ -559,30 +559,30 @@ func TestStockThenRestock(t *testing.T) {
 	}
 	e := h.entry(id)
 	wantPath := filepath.Join("zim", id, "2026-01")
-	if e.State != model.StockReady || deref(e.Version) != "2026-01" || e.Internal.Path != wantPath || !e.Served ||
-		e.CurrentJobID != nil || e.LastRestockedAt == nil || e.NextCheckAt == nil || deref(e.LastResult) != "succeeded" {
-		t.Fatalf("entry after stock: %+v", e)
+	if e.State != model.StoreReady || deref(e.Version) != "2026-01" || e.Internal.Path != wantPath || !e.Served ||
+		e.CurrentJobID != nil || e.LastResuppliedAt == nil || e.NextCheckAt == nil || deref(e.LastResult) != "succeeded" {
+		t.Fatalf("entry after stow: %+v", e)
 	}
 	if e.Bytes == nil || *e.Bytes != int64(len(content("wiki", "2026-01"))) || e.Internal.ContentHash == "" ||
-		e.Internal.CatalogVersion != "2026.03.1" || len(e.Internal.Files) != 1 || e.Internal.Files[0] != "data.bin" {
+		e.Internal.ManifestVersion != "2026.03.1" || len(e.Internal.Files) != 1 || e.Internal.Files[0] != "data.bin" {
 		t.Errorf("entry internals: bytes %v %+v", e.Bytes, e.Internal)
 	}
 	b, err := os.ReadFile(filepath.Join(h.root, wantPath, "data.bin"))
 	if err != nil || string(b) != content("wiki", "2026-01") {
-		t.Fatalf("stocked file: %q %v", b, err)
+		t.Fatalf("stowed file: %q %v", b, err)
 	}
 	assertExists(t, filepath.Join(h.root, "staging", j.ID), false)
 	assertExists(t, filepath.Join(h.root, "staging", j.ID+".work"), false)
-	me, ok := h.manifest(h.root).Entries[id]
+	me, ok := h.inventory(h.root).Entries[id]
 	if !ok || me.Version != "2026-01" || me.Path != wantPath || len(me.Files) != 1 || len(me.Files[0].SHA256) != 64 ||
 		me.Licence.SPDX != "CC-BY-SA-4.0" {
-		t.Errorf("manifest entry: %+v", me)
+		t.Errorf("inventory entry: %+v", me)
 	}
 	if v, dir := h.svc.get(id); v != "2026-01" || dir != filepath.Join(h.root, wantPath) {
 		t.Errorf("service serves %q from %q", v, dir)
 	}
-	if ev := h.history(id, j.ID); ev.Result != model.JobSucceeded || !ev.Changed || deref(ev.ToVersion) != "2026-01" {
-		t.Errorf("history: %+v", ev)
+	if ev := h.logbook(id, j.ID); ev.Result != model.JobSucceeded || !ev.Changed || deref(ev.ToVersion) != "2026-01" {
+		t.Errorf("logbook: %+v", ev)
 	}
 	if b, err := os.ReadFile(h.p.JobLogPath(j.ID)); err != nil || !strings.Contains(string(b), "Activated version 2026-01") {
 		t.Errorf("job log: %v\n%s", err, b)
@@ -590,19 +590,19 @@ func TestStockThenRestock(t *testing.T) {
 
 	// A new release replaces the old copy, which is deleted once the new one is healthy.
 	h.ad.setVersion("wiki", "2026-02", -1)
-	j = h.restock(id, false)
-	if j.State != model.JobSucceeded || j.Kind != model.JobRestock || deref(j.FromVersion) != "2026-01" || deref(j.ToVersion) != "2026-02" {
-		t.Fatalf("restock: %s %s %v→%v %+v", j.Kind, j.State, deref(j.FromVersion), deref(j.ToVersion), j.Error)
+	j = h.resupply(id, false)
+	if j.State != model.JobSucceeded || j.Kind != model.JobResupply || deref(j.FromVersion) != "2026-01" || deref(j.ToVersion) != "2026-02" {
+		t.Fatalf("resupply: %s %s %v→%v %+v", j.Kind, j.State, deref(j.FromVersion), deref(j.ToVersion), j.Error)
 	}
 	e = h.entry(id)
 	newPath := filepath.Join("zim", id, "2026-02")
-	if deref(e.Version) != "2026-02" || e.Internal.Path != newPath || e.Internal.PreviousPath != "" || e.State != model.StockReady {
-		t.Fatalf("entry after restock: %+v %+v", e, e.Internal)
+	if deref(e.Version) != "2026-02" || e.Internal.Path != newPath || e.Internal.PreviousPath != "" || e.State != model.StoreReady {
+		t.Fatalf("entry after resupply: %+v %+v", e, e.Internal)
 	}
 	assertExists(t, filepath.Join(h.root, newPath, "data.bin"), true)
 	assertExists(t, filepath.Join(h.root, wantPath), false)
-	if me := h.manifest(h.root).Entries[id]; me.Version != "2026-02" || me.Path != newPath {
-		t.Errorf("manifest after restock: %+v", me)
+	if me := h.inventory(h.root).Entries[id]; me.Version != "2026-02" || me.Path != newPath {
+		t.Errorf("inventory after resupply: %+v", me)
 	}
 	if v, _ := h.svc.get(id); v != "2026-02" {
 		t.Errorf("service serves %q", v)
@@ -621,7 +621,7 @@ func TestStockThenRestock(t *testing.T) {
 			done = true
 		}
 	}
-	for _, typ := range []string{events.JobState, events.JobProgress, events.StockUpdated, events.QueueState} {
+	for _, typ := range []string{events.JobState, events.JobProgress, events.StoreUpdated, events.QueueState} {
 		if !seen[typ] {
 			t.Errorf("no %s event", typ)
 		}
@@ -632,9 +632,9 @@ func TestUpToDateAndForce(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobSucceeded || deref(j.ResultMessage) != "Already up to date" {
 		t.Fatalf("up to date: %s %q", j.State, deref(j.ResultMessage))
 	}
@@ -644,12 +644,12 @@ func TestUpToDateAndForce(t *testing.T) {
 	if h.ad.fetches != 1 {
 		t.Errorf("fetches = %d, want 1", h.ad.fetches)
 	}
-	if ev := h.history(id, j.ID); ev.Changed || ev.Result != model.JobSucceeded {
-		t.Errorf("history: %+v", ev)
+	if ev := h.logbook(id, j.ID); ev.Changed || ev.Result != model.JobSucceeded {
+		t.Errorf("logbook: %+v", ev)
 	}
 
 	// Forcing downloads the same version again into a fresh folder and retires the old one.
-	j = h.restock(id, true)
+	j = h.resupply(id, true)
 	if j.State != model.JobSucceeded || h.ad.fetches != 2 {
 		t.Fatalf("forced: %s fetches %d %+v", j.State, h.ad.fetches, j.Error)
 	}
@@ -667,12 +667,12 @@ func TestContentHashUpToDate(t *testing.T) {
 	h.ad.mu.Lock()
 	h.ad.versions["wiki"] = &core.Version{ID: "2026-01-01", ContentHash: "abc"}
 	h.ad.mu.Unlock()
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 	// A new ID with the same content hash (an interval download that didn't change) is up to date.
 	h.ad.mu.Lock()
 	h.ad.versions["wiki"] = &core.Version{ID: "2026-01-08", ContentHash: "abc"}
 	h.ad.mu.Unlock()
-	if j := h.restock(id, false); j.State != model.JobSucceeded || deref(j.ResultMessage) != "Already up to date" {
+	if j := h.resupply(id, false); j.State != model.JobSucceeded || deref(j.ResultMessage) != "Already up to date" {
 		t.Fatalf("same content: %s %q", j.State, deref(j.ResultMessage))
 	}
 	if e := h.entry(id); deref(e.Version) != "2026-01-01" || e.Internal.SourceVersion != "2026-01-08" {
@@ -682,7 +682,7 @@ func TestContentHashUpToDate(t *testing.T) {
 	h.ad.mu.Lock()
 	h.ad.versions["wiki"] = &core.Version{ID: "2026-01-15"}
 	h.ad.mu.Unlock()
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobSucceeded || deref(j.ResultMessage) == "Already up to date" {
 		t.Fatalf("new content: %s %q", j.State, deref(j.ResultMessage))
 	}
@@ -692,19 +692,19 @@ func TestChecksumFailureKeepsOldVersion(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 	oldDir := filepath.Join(h.root, h.entry(id).Internal.Path)
 
 	h.ad.setVersion("wiki", "v2", -1)
 	h.ad.mu.Lock()
 	h.ad.verifyErr = fmt.Errorf("%w: data.bin", core.ErrChecksum)
 	h.ad.mu.Unlock()
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobFailed || j.Error == nil || j.Error.Code != "source_unreachable" {
 		t.Fatalf("checksum failure: %s %+v", j.State, j.Error)
 	}
 	e := h.entry(id)
-	if deref(e.Version) != "v1" || e.State != model.StockReady || deref(e.LastResult) != "failed" || e.LastError == nil || !e.Served {
+	if deref(e.Version) != "v1" || e.State != model.StoreReady || deref(e.LastResult) != "failed" || e.LastError == nil || !e.Served {
 		t.Fatalf("entry: %+v", e)
 	}
 	assertExists(t, filepath.Join(oldDir, "data.bin"), true)
@@ -713,18 +713,18 @@ func TestChecksumFailureKeepsOldVersion(t *testing.T) {
 	if v, _ := h.svc.get(id); v != "v1" {
 		t.Errorf("service serves %q", v)
 	}
-	if !h.al.isOpen(alerts.RestockFailed, id) {
-		t.Error("no restock_failed alert")
+	if !h.al.isOpen(alerts.ResupplyFailed, id) {
+		t.Error("no resupply_failed alert")
 	}
 
 	h.ad.mu.Lock()
 	h.ad.verifyErr = nil
 	h.ad.mu.Unlock()
-	if j := h.restock(id, false); j.State != model.JobSucceeded {
+	if j := h.resupply(id, false); j.State != model.JobSucceeded {
 		t.Fatalf("retry: %s %+v", j.State, j.Error)
 	}
-	if h.al.isOpen(alerts.RestockFailed, id) {
-		t.Error("restock_failed not resolved after a success")
+	if h.al.isOpen(alerts.ResupplyFailed, id) {
+		t.Error("resupply_failed not resolved after a success")
 	}
 }
 
@@ -732,14 +732,14 @@ func TestHealthFailureRollsBack(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 	old := h.entry(id)
 
 	h.ad.setVersion("wiki", "v2", -1)
 	h.svc.mu.Lock()
 	h.svc.failHealth = "v2"
 	h.svc.mu.Unlock()
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobFailed || j.Error == nil || !strings.Contains(j.Error.Detail, "health check") {
 		t.Fatalf("health failure: %s %+v", j.State, j.Error)
 	}
@@ -750,8 +750,8 @@ func TestHealthFailureRollsBack(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, old.Internal.Path, "data.bin"), true)
 	assertExists(t, filepath.Join(h.root, "zim", id, "v2"), false)
-	if me := h.manifest(h.root).Entries[id]; me.Version != "v1" || me.Path != old.Internal.Path {
-		t.Errorf("manifest not rolled back: %+v", me)
+	if me := h.inventory(h.root).Entries[id]; me.Version != "v1" || me.Path != old.Internal.Path {
+		t.Errorf("inventory not rolled back: %+v", me)
 	}
 	h.svc.mu.Lock()
 	acts := strings.Join(h.svc.activations, ",")
@@ -759,8 +759,8 @@ func TestHealthFailureRollsBack(t *testing.T) {
 	if acts != "v1,v2,v1" {
 		t.Errorf("activations = %s, want v1,v2,v1", acts)
 	}
-	if ev := h.history(id, j.ID); ev.Changed || ev.Result != model.JobFailed {
-		t.Errorf("history: %+v", ev)
+	if ev := h.logbook(id, j.ID); ev.Changed || ev.Result != model.JobFailed {
+		t.Errorf("logbook: %+v", ev)
 	}
 }
 
@@ -768,28 +768,28 @@ func TestUpgradeGateHoldsNewVersion(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 	old := h.entry(id)
 
 	h.ad.setVersion("wiki", "v2", -1)
 	h.svc.mu.Lock()
 	h.svc.hold = "Waiting for the admin to approve v2."
 	h.svc.mu.Unlock()
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobSkipped || !strings.Contains(deref(j.ResultMessage), "approve v2") {
-		t.Fatalf("held restock: %s %v %+v", j.State, deref(j.ResultMessage), j.Error)
+		t.Fatalf("held resupply: %s %v %+v", j.State, deref(j.ResultMessage), j.Error)
 	}
 	e := h.entry(id)
-	if deref(e.Version) != "v1" || e.Internal.Path != old.Internal.Path || e.State != model.StockReady || e.CurrentJobID != nil {
-		t.Fatalf("entry after held restock: %+v", e)
+	if deref(e.Version) != "v1" || e.Internal.Path != old.Internal.Path || e.State != model.StoreReady || e.CurrentJobID != nil {
+		t.Fatalf("entry after held resupply: %+v", e)
 	}
 	assertExists(t, filepath.Join(h.root, "zim", id, "v2"), false)
 
 	h.svc.mu.Lock()
 	h.svc.hold = ""
 	h.svc.mu.Unlock()
-	if j = h.restock(id, false); j.State != model.JobSucceeded || deref(h.entry(id).Version) != "v2" {
-		t.Fatalf("approved restock: %s %+v", j.State, j.Error)
+	if j = h.resupply(id, false); j.State != model.JobSucceeded || deref(h.entry(id).Version) != "v2" {
+		t.Fatalf("approved resupply: %s %+v", j.State, j.Error)
 	}
 	h.svc.mu.Lock()
 	held := strings.Join(h.svc.held, ",")
@@ -799,22 +799,22 @@ func TestUpgradeGateHoldsNewVersion(t *testing.T) {
 	}
 }
 
-func TestFirstStockHealthFailureDeactivates(t *testing.T) {
+func TestFirstStowHealthFailureDeactivates(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
 	h.svc.failHealth = "v1"
 	id := h.addEntry("wiki", "vol1")
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobFailed {
 		t.Fatalf("state %s", j.State)
 	}
 	e := h.entry(id)
-	if e.Version != nil || e.State != model.StockFailed || e.Internal.Path != "" || e.Served {
+	if e.Version != nil || e.State != model.StoreFailed || e.Internal.Path != "" || e.Served {
 		t.Fatalf("entry: %+v", e)
 	}
-	if _, ok := h.manifest(h.root).Entries[id]; ok {
-		t.Error("manifest still lists the failed first stock")
+	if _, ok := h.inventory(h.root).Entries[id]; ok {
+		t.Error("inventory still lists the failed first stow")
 	}
 	assertExists(t, filepath.Join(h.root, "zim", id, "v1"), false)
 	if v, _ := h.svc.get(id); v != "" {
@@ -826,18 +826,18 @@ func TestCancelMidDownload(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 
 	h.ad.setVersion("wiki", "v2", -1)
 	h.ad.mu.Lock()
 	h.ad.block, h.ad.started = make(chan struct{}), make(chan string, 1)
 	h.ad.mu.Unlock()
-	job, err := h.p.Restock(h.ctx, id, false)
+	job, err := h.p.Resupply(h.ctx, id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	<-h.ad.started
-	if e := h.entry(id); e.State != model.StockUpdating || deref(e.CurrentJobID) != job.ID {
+	if e := h.entry(id); e.State != model.StoreUpdating || deref(e.CurrentJobID) != job.ID {
 		t.Errorf("entry while running: %s %v", e.State, deref(e.CurrentJobID))
 	}
 	assertExists(t, filepath.Join(h.root, "staging", job.ID, "data.bin.part"), true)
@@ -850,15 +850,15 @@ func TestCancelMidDownload(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, "staging", job.ID), false)
 	e := h.entry(id)
-	if deref(e.Version) != "v1" || e.State != model.StockReady || e.CurrentJobID != nil {
+	if deref(e.Version) != "v1" || e.State != model.StoreReady || e.CurrentJobID != nil {
 		t.Errorf("entry after cancel: %+v", e)
 	}
 	assertExists(t, filepath.Join(h.root, e.Internal.Path, "data.bin"), true)
 	if _, err := h.p.CancelJob(h.ctx, job.ID); problemOf(t, err).Code != "job_finished" {
 		t.Errorf("second cancel: %v", err)
 	}
-	if ev := h.history(id, job.ID); ev.Result != model.JobCancelled {
-		t.Errorf("history: %+v", ev)
+	if ev := h.logbook(id, job.ID); ev.Result != model.JobCancelled {
+		t.Errorf("logbook: %+v", ev)
 	}
 }
 
@@ -874,7 +874,7 @@ func TestResumeAfterRestart(t *testing.T) {
 	h.ad.block, h.ad.started = make(chan struct{}), make(chan string, 1)
 	h.ad.mu.Unlock()
 	id := h.addEntry("wiki", "vol1")
-	job, err := h.p.Restock(h.ctx, id, false)
+	job, err := h.p.Resupply(h.ctx, id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -904,7 +904,7 @@ func TestResumeAfterRestart(t *testing.T) {
 	if checks != 1 || fetches != 2 || !sawPart {
 		t.Errorf("checks %d fetches %d sawPart %v; want 1, 2, true", checks, fetches, sawPart)
 	}
-	if e := h.entry(id); deref(e.Version) != "v1" || e.State != model.StockReady {
+	if e := h.entry(id); deref(e.Version) != "v1" || e.State != model.StoreReady {
 		t.Errorf("entry: %+v", e)
 	}
 }
@@ -936,7 +936,7 @@ func TestQueueLimitsAndPriority(t *testing.T) {
 		jobs = append(jobs, j.ID)
 	}
 	ids["small3"] = h.addEntry("small3", "vol1")
-	manual, err := h.p.Restock(h.ctx, ids["small3"], false)
+	manual, err := h.p.Resupply(h.ctx, ids["small3"], false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -944,7 +944,7 @@ func TestQueueLimitsAndPriority(t *testing.T) {
 
 	q := h.p.Queue()
 	if !q.Paused || len(q.Queued) != 5 || len(q.Running) != 0 || q.Queued[0].ID != manual.ID {
-		t.Fatalf("paused queue: paused %v queued %d running %d first %s", q.Paused, len(q.Queued), len(q.Running), q.Queued[0].ItemID)
+		t.Fatalf("paused queue: paused %v queued %d running %d first %s", q.Paused, len(q.Queued), len(q.Running), q.Queued[0].SupplyID)
 	}
 	h.waitFor("waiting reason queue_paused", func() bool {
 		return deref(h.entry(ids["big1"]).WaitingReason) == WaitQueuePaused
@@ -961,7 +961,7 @@ func TestQueueLimitsAndPriority(t *testing.T) {
 	}
 	running := map[string]bool{}
 	for _, j := range q.Running {
-		running[j.ItemID] = true
+		running[j.SupplyID] = true
 	}
 	if len(q.Running) != 3 || !running["small3"] || !running["big1"] || running["big2"] {
 		t.Fatalf("running = %v, want small3, big1 and one other small", running)
@@ -972,7 +972,7 @@ func TestQueueLimitsAndPriority(t *testing.T) {
 	close(block)
 	for _, id := range jobs {
 		if j := h.wait(id); j.State != model.JobSucceeded {
-			t.Errorf("%s: %s %+v", j.ItemID, j.State, j.Error)
+			t.Errorf("%s: %s %+v", j.SupplyID, j.State, j.Error)
 		}
 	}
 	if e := h.entry(ids["big2"]); e.WaitingReason != nil {
@@ -985,7 +985,7 @@ func TestWaitsWhileOffline(t *testing.T) {
 	h.online = false
 	h.start()
 	id := h.addEntry("wiki", "vol1")
-	job, err := h.p.Restock(h.ctx, id, false)
+	job, err := h.p.Resupply(h.ctx, id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1006,7 +1006,7 @@ func TestDownloadRetries(t *testing.T) {
 	h.start()
 	h.ad.fetchErrs = []error{errors.New("connection reset by peer"), errors.New("timeout")}
 	id := h.addEntry("wiki", "vol1")
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobSucceeded || j.Attempt != 3 {
 		t.Fatalf("state %s attempt %d %+v", j.State, j.Attempt, j.Error)
 	}
@@ -1014,7 +1014,7 @@ func TestDownloadRetries(t *testing.T) {
 	// A permanent error isn't retried.
 	h.ad.setVersion("wiki", "v2", -1)
 	h.ad.fetchErrs = []error{fmt.Errorf("%w: gone", core.ErrNotFound)}
-	j = h.restock(id, false)
+	j = h.resupply(id, false)
 	if j.State != model.JobFailed || j.Attempt != 1 || j.Error.Code != "source_unreachable" {
 		t.Fatalf("permanent: %s attempt %d %+v", j.State, j.Attempt, j.Error)
 	}
@@ -1024,37 +1024,37 @@ func TestSkippedForSpace(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 
 	h.ad.setVersion("wiki", "v2", 3e9)
 	h.pre.short = 2e9
-	j := h.restock(id, false)
+	j := h.resupply(id, false)
 	if j.State != model.JobSkipped || !strings.HasPrefix(deref(j.ResultMessage), "Skipped: needs 2") {
 		t.Fatalf("skip: %s %q", j.State, deref(j.ResultMessage))
 	}
 	if h.ad.fetches != 1 {
 		t.Errorf("fetched %d times", h.ad.fetches)
 	}
-	if !h.al.isOpen(alerts.RestockSkippedSpace, id) {
-		t.Error("no restock_skipped_space alert")
+	if !h.al.isOpen(alerts.ResupplySkippedSpace, id) {
+		t.Error("no resupply_skipped_space alert")
 	}
 	e := h.entry(id)
-	if deref(e.Version) != "v1" || e.State != model.StockReady || deref(e.LastResult) != "skipped" {
+	if deref(e.Version) != "v1" || e.State != model.StoreReady || deref(e.LastResult) != "skipped" {
 		t.Errorf("entry: %+v", e)
 	}
-	if ev := h.history(id, j.ID); ev.Result != model.JobSkipped {
-		t.Errorf("history %+v", ev)
+	if ev := h.logbook(id, j.ID); ev.Result != model.JobSkipped {
+		t.Errorf("logbook %+v", ev)
 	}
 
 	h.pre.mu.Lock()
 	h.pre.short = 0
 	h.pre.mu.Unlock()
 	h.ad.setVersion("wiki", "v2", -1)
-	if j := h.restock(id, false); j.State != model.JobSucceeded {
+	if j := h.resupply(id, false); j.State != model.JobSucceeded {
 		t.Fatalf("after freeing space: %s %+v", j.State, j.Error)
 	}
-	if h.al.isOpen(alerts.RestockSkippedSpace, id) {
-		t.Error("restock_skipped_space not resolved")
+	if h.al.isOpen(alerts.ResupplySkippedSpace, id) {
+		t.Error("resupply_skipped_space not resolved")
 	}
 }
 
@@ -1063,22 +1063,22 @@ func TestExternalStore(t *testing.T) {
 	h.start()
 	h.ext.setVersion("llm", "sha-1", 4e9)
 	id := h.addEntry("llm", "vol1")
-	if j := h.restock(id, false); j.State != model.JobSucceeded {
+	if j := h.resupply(id, false); j.State != model.JobSucceeded {
 		t.Fatalf("pull: %s %+v", j.State, j.Error)
 	}
 	e := h.entry(id)
 	if deref(e.Version) != "sha-1" || e.Internal.Path != "" || e.Bytes == nil || *e.Bytes != 4e9 {
 		t.Fatalf("entry: %+v %+v", e, e.Internal)
 	}
-	if me := h.manifest(h.root).Entries[id]; me.Path != "models" || me.Version != "sha-1" {
-		t.Errorf("manifest: %+v", me)
+	if me := h.inventory(h.root).Entries[id]; me.Path != "models" || me.Version != "sha-1" {
+		t.Errorf("inventory: %+v", me)
 	}
 	if v, dir := h.llm.get(id); v != "sha-1" || dir != "" {
 		t.Errorf("ollama serves %q from %q", v, dir)
 	}
 
 	h.ext.setVersion("llm", "sha-2", 4e9)
-	if j := h.restock(id, false); j.State != model.JobSucceeded {
+	if j := h.resupply(id, false); j.State != model.JobSucceeded {
 		t.Fatalf("update: %s %+v", j.State, j.Error)
 	}
 	h.ext.mu.Lock()
@@ -1106,7 +1106,7 @@ func TestExternalStore(t *testing.T) {
 	}
 }
 
-func TestStocksSmallSourceCode(t *testing.T) {
+func TestStowsSmallSourceCode(t *testing.T) {
 	h := newHarness(t)
 	var mu sync.Mutex
 	hits := map[string]int{}
@@ -1118,37 +1118,37 @@ func TestStocksSmallSourceCode(t *testing.T) {
 		case "/src/1.2.3.tar.gz":
 			fmt.Fprint(w, "source for 1.2.3")
 		case "/huge/1.2.3.tar.gz":
-			w.Header().Set("Content-Length", fmt.Sprint(catalog.MaxStockedSourceBytes+1))
+			w.Header().Set("Content-Length", fmt.Sprint(manifest.MaxStowedSourceBytes+1))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
-	gpl := func(id, path string, approx int64) catalog.Item {
+	gpl := func(id, path string, approx int64) manifest.Supply {
 		it := item(id, "fake", "kiwix", "runtimes", 1000)
-		it.Licence = catalog.Licence{SPDX: "GPL-3.0-or-later", Name: "GPL 3.0"}
-		it.SourceCode = &catalog.SourceCode{URL: srv.URL + path + "/{version}.tar.gz", ApproxBytes: approx}
+		it.Licence = manifest.Licence{SPDX: "GPL-3.0-or-later", Name: "GPL 3.0"}
+		it.SourceCode = &manifest.SourceCode{URL: srv.URL + path + "/{version}.tar.gz", ApproxBytes: approx}
 		return it
 	}
-	snap := catalog.NewSnapshot(catalog.File{Version: "2026.03.1", Items: []catalog.Item{
+	snap := manifest.NewSnapshot(manifest.File{Version: "2026.03.1", Supplies: []manifest.Supply{
 		gpl("gpl", "/src", 100), gpl("gone", "/missing", 100), gpl("huge", "/huge", 100), gpl("linked", "/src", 60e6),
 	}}, nil, "bundled")
-	h.cfg.Catalog = func() *catalog.Snapshot { return snap }
+	h.cfg.Manifest = func() *manifest.Snapshot { return snap }
 	h.cfg.Env = func() *core.Env { return &core.Env{HTTP: srv.Client()} }
 	h.p = New(h.cfg)
 	h.start()
 
-	stock := func(itemID string) *model.StockEntry {
+	stores := func(supplyID string) *model.StoreEntry {
 		t.Helper()
-		h.ad.setVersion(itemID, "1.2.3", int64(len(content(itemID, "1.2.3"))))
-		id := h.addEntry(itemID, "vol1")
-		if j := h.restock(id, false); j.State != model.JobSucceeded {
-			t.Fatalf("%s: %s %+v", itemID, j.State, j.Error)
+		h.ad.setVersion(supplyID, "1.2.3", int64(len(content(supplyID, "1.2.3"))))
+		id := h.addEntry(supplyID, "vol1")
+		if j := h.resupply(id, false); j.State != model.JobSucceeded {
+			t.Fatalf("%s: %s %+v", supplyID, j.State, j.Error)
 		}
 		return h.entry(id)
 	}
 
-	e := stock("gpl")
+	e := stores("gpl")
 	name := "source/gpl-1.2.3-source.tar.gz"
 	if strings.Join(e.Internal.Files, ",") != "data.bin,"+name {
 		t.Fatalf("files = %v", e.Internal.Files)
@@ -1161,10 +1161,10 @@ func TestStocksSmallSourceCode(t *testing.T) {
 		t.Errorf("bytes = %v, want %d", e.Bytes, want)
 	}
 
-	// A missing or oversized archive is only linked, and the item still stocks.
-	for _, itemID := range []string{"gone", "huge"} {
-		if e := stock(itemID); strings.Join(e.Internal.Files, ",") != "data.bin" {
-			t.Errorf("%s files = %v", itemID, e.Internal.Files)
+	// A missing or oversized archive is only linked, and the item still stows.
+	for _, supplyID := range []string{"gone", "huge"} {
+		if e := stores(supplyID); strings.Join(e.Internal.Files, ",") != "data.bin" {
+			t.Errorf("%s files = %v", supplyID, e.Internal.Files)
 		}
 	}
 	matches, _ := filepath.Glob(filepath.Join(h.root, "runtimes", "*", "*", "source", "*.part"))
@@ -1173,7 +1173,7 @@ func TestStocksSmallSourceCode(t *testing.T) {
 	}
 
 	// Archives over the threshold aren't fetched at all.
-	if e := stock("linked"); len(e.Internal.Files) != 1 {
+	if e := stores("linked"); len(e.Internal.Files) != 1 {
 		t.Errorf("linked files = %v", e.Internal.Files)
 	}
 	mu.Lock()
@@ -1190,13 +1190,13 @@ func TestConflictsAndNotFound(t *testing.T) {
 	}
 	h.start()
 	id := h.addEntry("wiki", "vol1")
-	first, err := h.p.Restock(h.ctx, id, false)
+	first, err := h.p.Resupply(h.ctx, id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, f := range map[string]func() error{
-		"restock": func() error { _, err := h.p.Restock(h.ctx, id, true); return err },
-		"verify":  func() error { _, err := h.p.Verify(h.ctx, id); return err },
+		"resupply": func() error { _, err := h.p.Resupply(h.ctx, id, true); return err },
+		"verify":   func() error { _, err := h.p.Verify(h.ctx, id); return err },
 	} {
 		pe := problemOf(t, f())
 		if pe.Status != 409 || pe.Code != "job_already_running" || pe.Extra["job_id"] != first.ID {
@@ -1207,7 +1207,7 @@ func TestConflictsAndNotFound(t *testing.T) {
 	if err != nil || j.State != model.JobCancelled {
 		t.Fatalf("cancel queued: %v %+v", err, j)
 	}
-	if e := h.entry(id); e.CurrentJobID != nil || e.State != model.StockPending {
+	if e := h.entry(id); e.CurrentJobID != nil || e.State != model.StorePending {
 		t.Errorf("entry after cancel: %+v", e)
 	}
 	if _, err := h.p.CancelJob(h.ctx, first.ID); problemOf(t, err).Code != "job_finished" {
@@ -1216,11 +1216,11 @@ func TestConflictsAndNotFound(t *testing.T) {
 	if _, err := h.p.CancelJob(h.ctx, "job_nope"); problemOf(t, err).Status != 404 {
 		t.Errorf("cancel unknown job: %v", err)
 	}
-	_, err = h.p.Restock(h.ctx, "stk_nope", false)
+	_, err = h.p.Resupply(h.ctx, "stk_nope", false)
 	if !errors.Is(err, store.ErrNotFound) || problem.From(err).Status != 404 {
-		t.Errorf("restock unknown entry: %v", err)
+		t.Errorf("resupply unknown entry: %v", err)
 	}
-	if _, err := h.p.UpdateEntry(h.ctx, "stk_nope", func(*model.StockEntry) error { return nil }); !errors.Is(err, store.ErrNotFound) {
+	if _, err := h.p.UpdateEntry(h.ctx, "stk_nope", func(*model.StoreEntry) error { return nil }); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("update unknown entry: %v", err)
 	}
 	if !h.p.Paused() {
@@ -1237,7 +1237,7 @@ func TestVerifyJob(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 
 	j, err := h.p.Verify(h.ctx, id)
 	if err != nil {
@@ -1261,41 +1261,41 @@ func TestVerifyJob(t *testing.T) {
 	if j := h.wait(j.ID); j.State != model.JobFailed || j.Error == nil || !strings.Contains(j.Error.Detail, "checksum") {
 		t.Fatalf("corrupt verify: %s %+v", j.State, j.Error)
 	}
-	if e := h.entry(id); deref(e.Version) != "v1" || e.State != model.StockReady {
+	if e := h.entry(id); deref(e.Version) != "v1" || e.State != model.StoreReady {
 		t.Errorf("entry: %+v", e)
 	}
-	if !h.al.isOpen(alerts.RestockFailed, id) {
+	if !h.al.isOpen(alerts.ResupplyFailed, id) {
 		t.Error("no alert for a failed verification")
 	}
 }
 
-func TestApplyPlanAddMoveRemove(t *testing.T) {
+func TestApplyStowPlanAddMoveRemove(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	plan := &model.Plan{ID: "pln_1", Changes: []model.PlannedChange{{
-		Change: model.PlanChange{Op: "add", ItemID: "wiki"}, ItemID: "wiki", Variant: "std", VolumeID: "vol1",
+	stowPlan := &model.StowPlan{ID: "pln_1", Changes: []model.PlannedChange{{
+		Change: model.StowPlanChange{Op: "add", SupplyID: "wiki"}, SupplyID: "wiki", Variant: "std", DockID: "vol1",
 		Resolution: model.Resolution{DownloadBytes: 100, StoredBytes: 100},
 	}}}
-	jobs, err := h.p.ApplyPlan(h.ctx, plan)
+	jobs, err := h.p.ApplyStowPlan(h.ctx, stowPlan)
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("apply add: %v %d jobs", err, len(jobs))
 	}
-	if jobs[0].Kind != model.JobStock || jobs[0].Trigger != model.TriggerPlan || deref(jobs[0].PlanID) != "pln_1" {
+	if jobs[0].Kind != model.JobStow || jobs[0].Trigger != model.TriggerStowPlan || deref(jobs[0].StowPlanID) != "pln_1" {
 		t.Errorf("job: %+v", jobs[0])
 	}
 	if j := h.wait(jobs[0].ID); j.State != model.JobSucceeded {
 		t.Fatalf("add: %s %+v", j.State, j.Error)
 	}
-	id := jobs[0].StockID
+	id := jobs[0].StoreID
 	e := h.entry(id)
-	if e.ItemID != "wiki" || e.Variant != "std" || e.VolumeID != "vol1" || deref(e.Version) != "v1" || e.Schedule.Kind == "" {
+	if e.SupplyID != "wiki" || e.Variant != "std" || e.DockID != "vol1" || deref(e.Version) != "v1" || e.Schedule.Kind == "" {
 		t.Fatalf("added entry: %+v", e)
 	}
 	oldPath := e.Internal.Path
 
-	plan = &model.Plan{ID: "pln_2", Changes: []model.PlannedChange{{Change: model.PlanChange{Op: "move", StockID: id, VolumeID: "vol2"}}}}
-	jobs, err = h.p.ApplyPlan(h.ctx, plan)
+	stowPlan = &model.StowPlan{ID: "pln_2", Changes: []model.PlannedChange{{Change: model.StowPlanChange{Op: "move", StoreID: id, DockID: "vol2"}}}}
+	jobs, err = h.p.ApplyStowPlan(h.ctx, stowPlan)
 	if err != nil || len(jobs) != 1 || jobs[0].Kind != model.JobMove {
 		t.Fatalf("apply move: %v %+v", err, jobs)
 	}
@@ -1303,7 +1303,7 @@ func TestApplyPlanAddMoveRemove(t *testing.T) {
 		t.Fatalf("move: %s %+v", j.State, j.Error)
 	}
 	e = h.entry(id)
-	if e.VolumeID != "vol2" || deref(e.Version) != "v1" {
+	if e.DockID != "vol2" || deref(e.Version) != "v1" {
 		t.Fatalf("moved entry: %+v", e)
 	}
 	b, err := os.ReadFile(filepath.Join(h.root2, e.Internal.Path, "data.bin"))
@@ -1312,37 +1312,37 @@ func TestApplyPlanAddMoveRemove(t *testing.T) {
 	}
 	assertExists(t, filepath.Join(h.root, oldPath), false)
 	assertExists(t, filepath.Join(h.root, "zim", id), false)
-	if _, ok := h.manifest(h.root).Entries[id]; ok {
-		t.Error("old volume's manifest still lists the entry")
+	if _, ok := h.inventory(h.root).Entries[id]; ok {
+		t.Error("old dock's inventory still lists the entry")
 	}
-	if me := h.manifest(h.root2).Entries[id]; me.Path != e.Internal.Path || len(me.Files) != 1 || len(me.Files[0].SHA256) != 64 {
-		t.Errorf("new manifest: %+v", me)
+	if me := h.inventory(h.root2).Entries[id]; me.Path != e.Internal.Path || len(me.Files) != 1 || len(me.Files[0].SHA256) != 64 {
+		t.Errorf("new inventory: %+v", me)
 	}
 	if _, dir := h.svc.get(id); dir != filepath.Join(h.root2, e.Internal.Path) {
 		t.Errorf("served from %s", dir)
 	}
 
-	plan = &model.Plan{ID: "pln_3", Changes: []model.PlannedChange{{Change: model.PlanChange{Op: "remove", StockID: id}}}}
-	jobs, err = h.p.ApplyPlan(h.ctx, plan)
+	stowPlan = &model.StowPlan{ID: "pln_3", Changes: []model.PlannedChange{{Change: model.StowPlanChange{Op: "remove", StoreID: id}}}}
+	jobs, err = h.p.ApplyStowPlan(h.ctx, stowPlan)
 	if err != nil || len(jobs) != 1 || jobs[0].Kind != model.JobRemove {
 		t.Fatalf("apply remove: %v %+v", err, jobs)
 	}
 	if j := h.wait(jobs[0].ID); j.State != model.JobSucceeded {
 		t.Fatalf("remove: %s %+v", j.State, j.Error)
 	}
-	if err := h.db.Get(h.ctx, store.KindStock, id, &model.StockEntry{}); !errors.Is(err, store.ErrNotFound) {
+	if err := h.db.Get(h.ctx, store.KindStore, id, &model.StoreEntry{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("entry still stored: %v", err)
 	}
 	assertExists(t, filepath.Join(h.root2, "zim", id), false)
-	if _, ok := h.manifest(h.root2).Entries[id]; ok {
-		t.Error("manifest still lists the removed entry")
+	if _, ok := h.inventory(h.root2).Entries[id]; ok {
+		t.Error("inventory still lists the removed entry")
 	}
 	if v, _ := h.svc.get(id); v != "" {
 		t.Errorf("still served: %q", v)
 	}
-	hist, err := store.List[model.HistoryEvent](h.ctx, h.db, store.KindHistory, store.Query{Prefix: id + "/"})
+	hist, err := store.List[model.LogbookEvent](h.ctx, h.db, store.KindLogbook, store.Query{Prefix: id + "/"})
 	if err != nil || len(hist) != 0 {
-		t.Errorf("history left: %d %v", len(hist), err)
+		t.Errorf("logbook left: %d %v", len(hist), err)
 	}
 }
 
@@ -1350,12 +1350,12 @@ func TestRemoveCancelsRunningJob(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 	h.ad.setVersion("wiki", "v2", -1)
 	h.ad.mu.Lock()
 	h.ad.block, h.ad.started = make(chan struct{}), make(chan string, 1)
 	h.ad.mu.Unlock()
-	run, err := h.p.Restock(h.ctx, id, false)
+	run, err := h.p.Resupply(h.ctx, id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1365,12 +1365,12 @@ func TestRemoveCancelsRunningJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	if j := h.wait(run.ID); j.State != model.JobCancelled {
-		t.Errorf("restock: %s", j.State)
+		t.Errorf("resupply: %s", j.State)
 	}
 	if j := h.wait(rm.ID); j.State != model.JobSucceeded {
 		t.Fatalf("remove: %s %+v", j.State, j.Error)
 	}
-	if err := h.db.Get(h.ctx, store.KindStock, id, &model.StockEntry{}); !errors.Is(err, store.ErrNotFound) {
+	if err := h.db.Get(h.ctx, store.KindStore, id, &model.StoreEntry{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("entry still stored: %v", err)
 	}
 	assertExists(t, filepath.Join(h.root, "zim", id), false)
@@ -1383,14 +1383,14 @@ func (h *harness) setOffline(vol string, offline bool) {
 	h.vols.mu.Unlock()
 }
 
-func TestReconcileFollowsVolumes(t *testing.T) {
+func TestReconcileFollowsDocks(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	h.ad.setVersion("wiki", "v1", -1)
-	id := h.stocked("wiki")
+	id := h.stowed("wiki")
 	h.stop()
 
-	// A fresh daemon serves what is stocked before Run starts; a second pass changes nothing.
+	// A fresh daemon serves what is stowed before Run starts; a second pass changes nothing.
 	svc := newService()
 	h.cfg.Services["kiwix"] = svc
 	h.p = New(h.cfg)
@@ -1403,21 +1403,21 @@ func TestReconcileFollowsVolumes(t *testing.T) {
 	if a, d := svc.counts(); a != 1 || d != 0 {
 		t.Errorf("boot: %d activations, %d deactivations", a, d)
 	}
-	if e := h.entry(id); e.State != model.StockReady || !e.Served {
+	if e := h.entry(id); e.State != model.StoreReady || !e.Served {
 		t.Errorf("boot: state %s served %v", e.State, e.Served)
 	}
 
-	// The volume goes away: stop serving, mark offline.
+	// The dock goes away: stop serving, mark offline.
 	h.setOffline("vol1", true)
 	h.p.Reconcile(h.ctx)
 	h.p.Reconcile(h.ctx)
 	if v, _ := svc.get(id); v != "" {
-		t.Errorf("still serving %q from an offline volume", v)
+		t.Errorf("still serving %q from an offline dock", v)
 	}
 	if a, d := svc.counts(); a != 1 || d != 1 {
 		t.Errorf("offline: %d activations, %d deactivations", a, d)
 	}
-	if e := h.entry(id); e.State != model.StockOffline || e.Served {
+	if e := h.entry(id); e.State != model.StoreOffline || e.Served {
 		t.Errorf("offline: state %s served %v", e.State, e.Served)
 	}
 
@@ -1427,18 +1427,18 @@ func TestReconcileFollowsVolumes(t *testing.T) {
 	if v, d := svc.get(id); v != "v1" || d != dir {
 		t.Errorf("online: serving %q from %q", v, d)
 	}
-	if e := h.entry(id); e.State != model.StockReady || !e.Served {
+	if e := h.entry(id); e.State != model.StoreReady || !e.Served {
 		t.Errorf("online: state %s served %v", e.State, e.Served)
 	}
 
-	// Run follows volume.changed events.
+	// Run follows dock.changed events.
 	h.start()
 	h.setOffline("vol1", true)
-	h.bus.Publish(events.VolumeChanged, model.Volume{ID: "vol1", State: "offline"})
-	h.waitFor("entry offline", func() bool { return h.entry(id).State == model.StockOffline })
+	h.bus.Publish(events.DockChanged, model.Dock{ID: "vol1", State: "offline"})
+	h.waitFor("entry offline", func() bool { return h.entry(id).State == model.StoreOffline })
 	h.setOffline("vol1", false)
-	h.bus.Publish(events.VolumeChanged, model.Volume{ID: "vol1", State: "online"})
-	h.waitFor("entry ready", func() bool { e := h.entry(id); return e.State == model.StockReady && e.Served })
+	h.bus.Publish(events.DockChanged, model.Dock{ID: "vol1", State: "online"})
+	h.waitFor("entry ready", func() bool { e := h.entry(id); return e.State == model.StoreReady && e.Served })
 	if a, d := svc.counts(); a != 3 || d != 2 {
 		t.Errorf("events: %d activations, %d deactivations", a, d)
 	}
@@ -1455,7 +1455,7 @@ func TestReconcileFollowsVolumes(t *testing.T) {
 	if !h.al.isOpen(alerts.ServiceFailed, id) {
 		t.Error("no service_failed alert")
 	}
-	if e := h.entry(id); e.State != model.StockReady || e.Served {
+	if e := h.entry(id); e.State != model.StoreReady || e.Served {
 		t.Errorf("failed activation: state %s served %v", e.State, e.Served)
 	}
 	if err := os.Rename(dir+".gone", dir); err != nil {
@@ -1467,10 +1467,10 @@ func TestReconcileFollowsVolumes(t *testing.T) {
 	}
 }
 
-func TestImportManifest(t *testing.T) {
+func TestImportInventory(t *testing.T) {
 	h := newHarness(t)
 	old := item("oldwiki", "fake", "kiwix", "zim", 1000)
-	h.cfg.RetiredItem = func(id string) (*catalog.Item, bool) {
+	h.cfg.RetiredItem = func(id string) (*manifest.Supply, bool) {
 		if id == "oldwiki" {
 			return &old, true
 		}
@@ -1481,9 +1481,9 @@ func TestImportManifest(t *testing.T) {
 	contract := apitest.Admin(t)
 	existing := h.addEntry("wiki", "vol1")
 
-	write := func(stockID, itemID string) volumes.ManifestEntry {
-		rel := filepath.Join("zim", stockID, "2026-01")
-		data := []byte("adopted " + itemID)
+	write := func(storeID, supplyID string) docks.InventoryEntry {
+		rel := filepath.Join("zim", storeID, "2026-01")
+		data := []byte("adopted " + supplyID)
 		if err := os.MkdirAll(filepath.Join(h.root2, rel), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -1491,23 +1491,23 @@ func TestImportManifest(t *testing.T) {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(data)
-		return volumes.ManifestEntry{StockID: stockID, ItemID: itemID, Variant: "std", Version: "2026-01", Path: rel,
-			Bytes: int64(len(data)), Files: []volumes.ManifestFile{{Name: "data.zim", Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}}}
+		return docks.InventoryEntry{StoreID: storeID, SupplyID: supplyID, Variant: "std", Version: "2026-01", Path: rel,
+			Bytes: int64(len(data)), Files: []docks.InventoryFile{{Name: "data.zim", Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}}}
 	}
-	newID, retiredID, unknownID := ids.New(ids.Stock), ids.New(ids.Stock), ids.New(ids.Stock)
-	m := &volumes.Manifest{SchemaVersion: 1, VolumeID: "vol2", Entries: map[string]volumes.ManifestEntry{
+	newID, retiredID, unknownID := ids.New(ids.Stores), ids.New(ids.Stores), ids.New(ids.Stores)
+	m := &docks.Inventory{SchemaVersion: 1, DockID: "vol2", Entries: map[string]docks.InventoryEntry{
 		newID: write(newID, "wiki"), retiredID: write(retiredID, "oldwiki"), unknownID: write(unknownID, "nope"),
 		existing: write(existing, "wiki"),
 	}}
 
-	entries, jobs, err := h.p.ImportManifest(h.ctx, "vol2", m)
+	entries, jobs, err := h.p.ImportInventory(h.ctx, "vol2", m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(entries) != 2 || len(jobs) != 2 {
 		t.Fatalf("adopted %d entries and %d jobs, want 2 and 2", len(entries), len(jobs))
 	}
-	if err := contract.ValidateValue("StockEntry", entries[0]); err != nil {
+	if err := contract.ValidateValue("StoreEntry", entries[0]); err != nil {
 		t.Error(err)
 	}
 	if err := contract.ValidateValue("Job", jobs[0]); err != nil {
@@ -1518,12 +1518,12 @@ func TestImportManifest(t *testing.T) {
 			t.Errorf("job %s/%s, want verify/adopt", j.Kind, j.Trigger)
 		}
 		if j := h.wait(j.ID); j.State != model.JobSucceeded {
-			t.Errorf("verify of %s: %s %+v", j.StockID, j.State, j.Error)
+			t.Errorf("verify of %s: %s %+v", j.StoreID, j.State, j.Error)
 		}
 	}
 	for _, id := range []string{newID, retiredID} {
 		e := h.entry(id)
-		if e.VolumeID != "vol2" || deref(e.Version) != "2026-01" || e.State != model.StockReady || !e.Served || e.Params == nil ||
+		if e.DockID != "vol2" || deref(e.Version) != "2026-01" || e.State != model.StoreReady || !e.Served || e.Params == nil ||
 			e.Bytes == nil || e.Schedule.Kind != scheduler.KindOnRelease || e.Title == "" || len(e.Internal.Files) != 1 {
 			t.Errorf("adopted entry %s: %+v", id, e)
 		}
@@ -1534,15 +1534,15 @@ func TestImportManifest(t *testing.T) {
 	if !h.entry(retiredID).Retired || h.entry(newID).Retired {
 		t.Error("retired flag")
 	}
-	if e := h.entry(existing); e.VolumeID != "vol1" || e.Version != nil {
+	if e := h.entry(existing); e.DockID != "vol1" || e.Version != nil {
 		t.Errorf("existing entry changed: %+v", e)
 	}
-	if err := h.db.Get(h.ctx, store.KindStock, unknownID, &model.StockEntry{}); !errors.Is(err, store.ErrNotFound) {
+	if err := h.db.Get(h.ctx, store.KindStore, unknownID, &model.StoreEntry{}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("unknown item adopted: %v", err)
 	}
 
 	// Adopting again changes nothing, and returns empty lists rather than nil.
-	entries, jobs, err = h.p.ImportManifest(h.ctx, "vol2", m)
+	entries, jobs, err = h.p.ImportInventory(h.ctx, "vol2", m)
 	if err != nil || entries == nil || jobs == nil || len(entries)+len(jobs) != 0 {
 		t.Errorf("second adopt: %v %v %v", entries, jobs, err)
 	}
@@ -1550,14 +1550,14 @@ func TestImportManifest(t *testing.T) {
 
 func TestFilesHelpers(t *testing.T) {
 	dir := t.TempDir()
-	it := &catalog.Item{Storage: catalog.Storage{Dir: "zim"}}
+	it := &manifest.Supply{Storage: manifest.Storage{Dir: "zim"}}
 	if got := versionPath(dir, it, "stk_1", "wikipedia_en_all_maxi_2026-01", ""); got != filepath.Join("zim", "stk_1", "wikipedia_en_all_maxi_2026-01") {
 		t.Errorf("versionPath = %s", got)
 	}
 	if got := versionPath(dir, it, "stk_1", "sha256:ab/cd", ""); got != filepath.Join("zim", "stk_1", "sha256-ab-cd") {
 		t.Errorf("sanitized versionPath = %s", got)
 	}
-	if got := versionPath(dir, &catalog.Item{}, "stk_1", "", ""); got != filepath.Join("library", "stk_1", "v") {
+	if got := versionPath(dir, &manifest.Supply{}, "stk_1", "", ""); got != filepath.Join("library", "stk_1", "v") {
 		t.Errorf("default versionPath = %s", got)
 	}
 	taken := filepath.Join("zim", "stk_1", "v1")

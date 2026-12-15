@@ -1,4 +1,4 @@
-// Package model holds the admin API's resource types, shared by the store, planner, scheduler, pipeline and API.
+// Package model holds the admin API's resource types, shared by the store, stow planner, scheduler, pipeline and API.
 // JSON field names and enums follow api/admin.openapi.yaml exactly.
 package model
 
@@ -49,7 +49,7 @@ type EffectiveSchedule struct {
 	CheckEvery string      `json:"check_every,omitempty"`
 	Every      string      `json:"every,omitempty"`
 	Window     *TimeWindow `json:"window"`
-	Source     string      `json:"source"` // catalog | user
+	Source     string      `json:"source"` // manifest | user
 	Paused     bool        `json:"paused"`
 }
 
@@ -81,53 +81,53 @@ func (p Params) Region() (*Region, bool) {
 	return &r, true
 }
 
-// Stock entry states.
+// Store entry states.
 const (
-	StockPending  = "pending"
-	StockStocking = "stocking"
-	StockReady    = "ready"
-	StockUpdating = "updating"
-	StockFailed   = "failed"
-	StockRemoving = "removing"
-	StockOffline  = "offline"
+	StorePending  = "pending"
+	StoreStowing  = "stowing"
+	StoreReady    = "ready"
+	StoreUpdating = "updating"
+	StoreFailed   = "failed"
+	StoreRemoving = "removing"
+	StoreOffline  = "offline"
 )
 
-// StockEntry is a stocked item. Internal is persisted but never sent over the API.
-type StockEntry struct {
-	ID              string            `json:"id"`
-	ItemID          string            `json:"item_id"`
-	Title           string            `json:"title"`
-	Label           *string           `json:"label"`
-	Category        string            `json:"category"`
-	Variant         string            `json:"variant"`
-	Params          Params            `json:"params"`
-	VolumeID        string            `json:"volume_id"`
-	Schedule        EffectiveSchedule `json:"schedule"`
-	State           string            `json:"state"`
-	Version         *string           `json:"version"`
-	Bytes           *int64            `json:"bytes"`
-	Freshness       string            `json:"freshness"`
-	LastCheckedAt   *time.Time        `json:"last_checked_at"`
-	NextCheckAt     *time.Time        `json:"next_check_at"`
-	LastRestockedAt *time.Time        `json:"last_restocked_at"`
-	LastResult      *string           `json:"last_result"`
-	LastError       *Problem          `json:"last_error"`
-	CurrentJobID    *string           `json:"current_job_id"`
-	WaitingReason   *string           `json:"waiting_reason"`
-	Retired         bool              `json:"retired"`
-	Served          bool              `json:"served"`
-	LicenceReview   bool              `json:"licence_review"`
-	PortalPath      *string           `json:"portal_path"`
-	AddedAt         time.Time         `json:"added_at"`
+// StoreEntry is a stowed item. Internal is persisted but never sent over the API.
+type StoreEntry struct {
+	ID               string            `json:"id"`
+	SupplyID         string            `json:"supply_id"`
+	Title            string            `json:"title"`
+	Label            *string           `json:"label"`
+	Category         string            `json:"category"`
+	Variant          string            `json:"variant"`
+	Params           Params            `json:"params"`
+	DockID           string            `json:"dock_id"`
+	Schedule         EffectiveSchedule `json:"schedule"`
+	State            string            `json:"state"`
+	Version          *string           `json:"version"`
+	Bytes            *int64            `json:"bytes"`
+	Freshness        string            `json:"freshness"`
+	LastCheckedAt    *time.Time        `json:"last_checked_at"`
+	NextCheckAt      *time.Time        `json:"next_check_at"`
+	LastResuppliedAt *time.Time        `json:"last_resupplied_at"`
+	LastResult       *string           `json:"last_result"`
+	LastError        *Problem          `json:"last_error"`
+	CurrentJobID     *string           `json:"current_job_id"`
+	WaitingReason    *string           `json:"waiting_reason"`
+	Retired          bool              `json:"retired"`
+	Served           bool              `json:"served"`
+	LicenceReview    bool              `json:"licence_review"`
+	PortalPath       *string           `json:"portal_path"`
+	AddedAt          time.Time         `json:"added_at"`
 
-	Internal StockInternal `json:"-"`
+	Internal StoreInternal `json:"-"`
 }
 
-// StockInternal is daemon-only state persisted with a stock entry.
-type StockInternal struct {
-	// UserSchedule is the user's override; nil means the catalog schedule applies.
+// StoreInternal is daemon-only state persisted with a store entry.
+type StoreInternal struct {
+	// UserSchedule is the user's override; nil means the manifest schedule applies.
 	UserSchedule *Schedule `json:"user_schedule,omitempty"`
-	// Path is the active version's directory, relative to <volume>/SnugHarbor/ (for example library/stk_.../2026-11).
+	// Path is the active version's directory, relative to <dock>/SnugHarbor/ (for example library/stk_.../2026-11).
 	Path string `json:"path,omitempty"`
 	// Files are the active version's files, relative to Path.
 	Files []string `json:"files,omitempty"`
@@ -137,34 +137,34 @@ type StockInternal struct {
 	PreviousPath string `json:"previous_path,omitempty"`
 	// SourceVersion is the newest version seen at the last check.
 	SourceVersion string `json:"source_version,omitempty"`
-	// CatalogVersion is the catalog version the entry was last stocked from.
-	CatalogVersion string `json:"catalog_version,omitempty"`
+	// ManifestVersion is the manifest version the entry was last stowed from.
+	ManifestVersion string `json:"manifest_version,omitempty"`
 	// ContentHash identifies the content of interval-scheduled downloads, to skip unchanged ones.
 	ContentHash string `json:"content_hash,omitempty"`
 }
 
-type stockEntryDB struct {
-	StockEntry
-	Internal StockInternal `json:"_internal"`
+type storeEntryDB struct {
+	StoreEntry
+	Internal StoreInternal `json:"_internal"`
 }
 
 // MarshalStored encodes the entry with its internal fields, for the store.
-func (s *StockEntry) MarshalStored() ([]byte, error) {
-	return json.Marshal(stockEntryDB{StockEntry: *s, Internal: s.Internal})
+func (s *StoreEntry) MarshalStored() ([]byte, error) {
+	return json.Marshal(storeEntryDB{StoreEntry: *s, Internal: s.Internal})
 }
 
 // UnmarshalStored decodes what MarshalStored wrote.
-func (s *StockEntry) UnmarshalStored(b []byte) error {
-	var d stockEntryDB
+func (s *StoreEntry) UnmarshalStored(b []byte) error {
+	var d storeEntryDB
 	if err := json.Unmarshal(b, &d); err != nil {
 		return err
 	}
-	*s = d.StockEntry
+	*s = d.StoreEntry
 	s.Internal = d.Internal
 	return nil
 }
 
-type HistoryEvent struct {
+type LogbookEvent struct {
 	JobID           string    `json:"job_id"`
 	Kind            string    `json:"kind"`
 	Trigger         string    `json:"trigger"`
@@ -180,13 +180,13 @@ type HistoryEvent struct {
 
 // Job kinds, triggers, states and phases.
 const (
-	JobStock   = "stock"
-	JobRestock = "restock"
-	JobVerify  = "verify"
-	JobMove    = "move"
-	JobRemove  = "remove"
+	JobStow     = "stow"
+	JobResupply = "resupply"
+	JobVerify   = "verify"
+	JobMove     = "move"
+	JobRemove   = "remove"
 
-	TriggerPlan     = "plan"
+	TriggerStowPlan = "stow_plan"
 	TriggerSchedule = "schedule"
 	TriggerCatchUp  = "catch_up"
 	TriggerManual   = "manual"
@@ -199,18 +199,18 @@ const (
 	JobCancelled = "cancelled"
 	JobSkipped   = "skipped"
 
-	PhaseCheck     = "check"
-	PhasePreflight = "preflight"
-	PhaseDownload  = "download"
-	PhaseVerify    = "verify"
-	PhaseBuild     = "build"
-	PhaseActivate  = "activate"
-	PhaseHealth    = "health"
-	PhaseCleanup   = "cleanup"
+	PhaseCheck    = "check"
+	PhaseStowPlan = "stow_plan"
+	PhaseDownload = "download"
+	PhaseVerify   = "verify"
+	PhaseBuild    = "build"
+	PhaseActivate = "activate"
+	PhaseHealth   = "health"
+	PhaseCleanup  = "cleanup"
 )
 
 // AllPhases is the pipeline order.
-var AllPhases = []string{PhaseCheck, PhasePreflight, PhaseDownload, PhaseVerify, PhaseBuild, PhaseActivate, PhaseHealth, PhaseCleanup}
+var AllPhases = []string{PhaseCheck, PhaseStowPlan, PhaseDownload, PhaseVerify, PhaseBuild, PhaseActivate, PhaseHealth, PhaseCleanup}
 
 type JobPhaseState struct {
 	Phase      string     `json:"phase"`
@@ -230,8 +230,8 @@ type JobProgress struct {
 
 type Job struct {
 	ID            string          `json:"id"`
-	StockID       string          `json:"stock_id"`
-	ItemID        string          `json:"item_id"`
+	StoreID       string          `json:"store_id"`
+	SupplyID      string          `json:"supply_id"`
 	Title         string          `json:"title"`
 	Kind          string          `json:"kind"`
 	Trigger       string          `json:"trigger"`
@@ -243,7 +243,7 @@ type Job struct {
 	Attempt       int             `json:"attempt"`
 	FromVersion   *string         `json:"from_version"`
 	ToVersion     *string         `json:"to_version"`
-	PlanID        *string         `json:"plan_id"`
+	StowPlanID    *string         `json:"stow_plan_id"`
 	CreatedAt     time.Time       `json:"created_at"`
 	StartedAt     *time.Time      `json:"started_at"`
 	FinishedAt    *time.Time      `json:"finished_at"`
@@ -265,14 +265,14 @@ type Queue struct {
 	Limits  QueueLimits `json:"limits"`
 }
 
-// PlanChange is one requested change: op add, remove, change or move.
-type PlanChange struct {
+// StowPlanChange is one requested change: op add, remove, change or move.
+type StowPlanChange struct {
 	Op       string    `json:"op"`
-	ItemID   string    `json:"item_id,omitempty"`
-	StockID  string    `json:"stock_id,omitempty"`
+	SupplyID string    `json:"supply_id,omitempty"`
+	StoreID  string    `json:"store_id,omitempty"`
 	Variant  string    `json:"variant,omitempty"`
 	Params   Params    `json:"params,omitempty"`
-	VolumeID string    `json:"volume_id,omitempty"`
+	DockID   string    `json:"dock_id,omitempty"`
 	Schedule *Schedule `json:"schedule,omitempty"`
 }
 
@@ -290,16 +290,16 @@ type Resolution struct {
 }
 
 type PlannedChange struct {
-	ChangeID      string     `json:"change_id"`
-	Change        PlanChange `json:"change"`
-	AddedBy       string     `json:"added_by"` // user | kit | requires | suggestion
-	ItemID        string     `json:"item_id"`
-	Title         string     `json:"title"`
-	Category      string     `json:"category"`
-	Variant       string     `json:"variant"`
-	VolumeID      string     `json:"volume_id"`
-	LicenceReview bool       `json:"licence_review"`
-	Resolution    Resolution `json:"resolution"`
+	ChangeID      string         `json:"change_id"`
+	Change        StowPlanChange `json:"change"`
+	AddedBy       string         `json:"added_by"` // user | loadout | requires | suggestion
+	SupplyID      string         `json:"supply_id"`
+	Title         string         `json:"title"`
+	Category      string         `json:"category"`
+	Variant       string         `json:"variant"`
+	DockID        string         `json:"dock_id"`
+	LicenceReview bool           `json:"licence_review"`
+	Resolution    Resolution     `json:"resolution"`
 }
 
 type CategoryBytes struct {
@@ -310,15 +310,15 @@ type CategoryBytes struct {
 
 type PeakFrom struct {
 	ChangeID string `json:"change_id,omitempty"`
-	StockID  string `json:"stock_id,omitempty"`
+	StoreID  string `json:"store_id,omitempty"`
 }
 
-type VolumePlan struct {
-	VolumeID          string          `json:"volume_id"`
+type DockPlan struct {
+	DockID            string          `json:"dock_id"`
 	Name              string          `json:"name"`
 	CapacityBytes     int64           `json:"capacity_bytes"`
 	FreeBytes         int64           `json:"free_bytes"`
-	RestockUsedBytes  int64           `json:"restock_used_bytes"`
+	StoresUsedBytes   int64           `json:"stores_used_bytes"`
 	AvailableBytes    int64           `json:"available_bytes"`
 	SteadyBeforeBytes int64           `json:"steady_before_bytes"`
 	SteadyBytes       int64           `json:"steady_bytes"`
@@ -332,35 +332,35 @@ type VolumePlan struct {
 	ByCategory        []CategoryBytes `json:"by_category"`
 }
 
-type PlanModel struct {
+type StowPlanModel struct {
 	ChangeID       string `json:"change_id,omitempty"`
-	ItemID         string `json:"item_id"`
+	SupplyID       string `json:"supply_id"`
 	Variant        string `json:"variant"`
 	RAMBytes       int64  `json:"ram_bytes"`
 	GPUBudgetBytes int64  `json:"gpu_budget_bytes"`
 	Fit            string `json:"fit"`
 }
 
-type PlanIssue struct {
+type StowPlanIssue struct {
 	Code        string `json:"code"`
 	Message     string `json:"message"`
 	Overridable bool   `json:"overridable"`
-	VolumeID    string `json:"volume_id,omitempty"`
+	DockID      string `json:"dock_id,omitempty"`
 	ChangeID    string `json:"change_id,omitempty"`
 }
 
 type Suggestion struct {
-	ID               string     `json:"id"`
-	Kind             string     `json:"kind"`
-	Title            string     `json:"title"`
-	SavesBytes       int64      `json:"saves_bytes"`
-	VolumeID         string     `json:"volume_id"`
-	Change           PlanChange `json:"change"`
-	ReplacesChangeID *string    `json:"replaces_change_id"`
-	Resolves         bool       `json:"resolves"`
+	ID               string         `json:"id"`
+	Kind             string         `json:"kind"`
+	Title            string         `json:"title"`
+	SavesBytes       int64          `json:"saves_bytes"`
+	DockID           string         `json:"dock_id"`
+	Change           StowPlanChange `json:"change"`
+	ReplacesChangeID *string        `json:"replaces_change_id"`
+	Resolves         bool           `json:"resolves"`
 }
 
-type PlanTotals struct {
+type StowPlanTotals struct {
 	DownloadBytes    int64  `json:"download_bytes"`
 	StoredAfterBytes int64  `json:"stored_after_bytes"`
 	StoredDeltaBytes int64  `json:"stored_delta_bytes"`
@@ -376,48 +376,48 @@ type Acknowledgement struct {
 	Text     string   `json:"text"`
 }
 
-// Plan statuses.
+// Stow plan statuses.
 const (
-	PlanResolving = "resolving"
-	PlanReady     = "ready"
-	PlanFailed    = "failed"
-	PlanStale     = "stale"
-	PlanApplied   = "applied"
-	PlanDiscarded = "discarded"
+	StowPlanResolving = "resolving"
+	StowPlanReady     = "ready"
+	StowPlanFailed    = "failed"
+	StowPlanStale     = "stale"
+	StowPlanApplied   = "applied"
+	StowPlanDiscarded = "discarded"
 )
 
-type Plan struct {
+type StowPlan struct {
 	ID              string          `json:"id"`
 	Status          string          `json:"status"`
 	Fit             string          `json:"fit"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
 	ExpiresAt       *time.Time      `json:"expires_at,omitempty"`
-	KitID           *string         `json:"kit_id"`
+	LoadoutID       *string         `json:"loadout_id"`
 	Changes         []PlannedChange `json:"changes"`
-	Volumes         []VolumePlan    `json:"volumes"`
+	Docks           []DockPlan      `json:"docks"`
 	Categories      []CategoryBytes `json:"categories"`
-	Totals          PlanTotals      `json:"totals"`
-	Models          []PlanModel     `json:"models"`
-	Blockers        []PlanIssue     `json:"blockers"`
-	Warnings        []PlanIssue     `json:"warnings"`
+	Totals          StowPlanTotals  `json:"totals"`
+	Models          []StowPlanModel `json:"models"`
+	Blockers        []StowPlanIssue `json:"blockers"`
+	Warnings        []StowPlanIssue `json:"warnings"`
 	Suggestions     []Suggestion    `json:"suggestions"`
 	Acknowledgement Acknowledgement `json:"acknowledgement"`
 	JobIDs          []string        `json:"job_ids,omitempty"`
 }
 
-type KitSelection struct {
-	ID       string `json:"id"`
-	VolumeID string `json:"volume_id,omitempty"`
-	Params   Params `json:"params,omitempty"`
+type LoadoutSelection struct {
+	ID     string `json:"id"`
+	DockID string `json:"dock_id,omitempty"`
+	Params Params `json:"params,omitempty"`
 }
 
-type PlanRequest struct {
-	Changes []PlanChange  `json:"changes,omitempty"`
-	Kit     *KitSelection `json:"kit,omitempty"`
+type StowPlanRequest struct {
+	Changes []StowPlanChange  `json:"changes,omitempty"`
+	Loadout *LoadoutSelection `json:"loadout,omitempty"`
 }
 
-type ApplyPlanRequest struct {
+type ApplyStowPlanRequest struct {
 	Override        bool   `json:"override"`
 	Acknowledgement string `json:"acknowledgement,omitempty"`
 }
@@ -429,7 +429,7 @@ type SizeFile struct {
 }
 
 type SizeResolution struct {
-	ItemID         string     `json:"item_id"`
+	SupplyID       string     `json:"supply_id"`
 	Variant        string     `json:"variant"`
 	Version        *string    `json:"version"`
 	DownloadBytes  int64      `json:"download_bytes"`
@@ -442,7 +442,7 @@ type SizeResolution struct {
 	Files          []SizeFile `json:"files,omitempty"`
 }
 
-type Volume struct {
+type Dock struct {
 	ID                   string   `json:"id"`
 	Name                 string   `json:"name"`
 	MountPoint           *string  `json:"mount_point"`
@@ -456,7 +456,7 @@ type Volume struct {
 	Fast                 bool     `json:"fast"`
 	CapacityBytes        int64    `json:"capacity_bytes"`
 	FreeBytes            int64    `json:"free_bytes"`
-	RestockUsedBytes     int64    `json:"restock_used_bytes"`
+	StoresUsedBytes      int64    `json:"stores_used_bytes"`
 	ReserveBytes         int64    `json:"reserve_bytes"`
 	ReserveOverrideBytes *int64   `json:"reserve_override_bytes"`
 	EntryCount           int      `json:"entry_count"`
@@ -474,7 +474,7 @@ type StorageSettings struct {
 	ReserveMinBytes int64   `json:"reserve_min_bytes"`
 }
 
-type CatalogSettings struct {
+type ManifestSettings struct {
 	URL      string `json:"url"`
 	AutoSync bool   `json:"auto_sync"`
 }
@@ -482,26 +482,26 @@ type CatalogSettings struct {
 type Settings struct {
 	Downloads        DownloadSettings `json:"downloads"`
 	Storage          StorageSettings  `json:"storage"`
-	Catalog          CatalogSettings  `json:"catalog"`
+	Manifest         ManifestSettings `json:"manifest"`
 	SetupCompletedAt *time.Time       `json:"setup_completed_at"`
 }
 
 // DefaultSettings returns the documented defaults.
-func DefaultSettings(catalogURL string) Settings {
+func DefaultSettings(manifestURL string) Settings {
 	return Settings{
 		Downloads: DownloadSettings{MaxSmallDownloads: 3},
 		Storage:   StorageSettings{ReservePercent: 10, ReserveMinBytes: 20_000_000_000},
-		Catalog:   CatalogSettings{URL: catalogURL, AutoSync: true},
+		Manifest:  ManifestSettings{URL: manifestURL, AutoSync: true},
 	}
 }
 
 type Subject struct {
-	StockID   string `json:"stock_id,omitempty"`
-	JobID     string `json:"job_id,omitempty"`
-	PlanID    string `json:"plan_id,omitempty"`
-	ServiceID string `json:"service_id,omitempty"`
-	VolumeID  string `json:"volume_id,omitempty"`
-	ItemID    string `json:"item_id,omitempty"`
+	StoreID    string `json:"store_id,omitempty"`
+	JobID      string `json:"job_id,omitempty"`
+	StowPlanID string `json:"stow_plan_id,omitempty"`
+	ServiceID  string `json:"service_id,omitempty"`
+	DockID     string `json:"dock_id,omitempty"`
+	SupplyID   string `json:"supply_id,omitempty"`
 }
 
 type Alert struct {

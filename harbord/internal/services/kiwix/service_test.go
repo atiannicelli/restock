@@ -17,17 +17,17 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/supervisor"
 )
 
 const (
-	stockRuntime = "stk_01JD0000000000000000000001"
-	stockWiki    = "stk_01JD0000000000000000000002"
-	stockFR      = "stk_01JD0000000000000000000003"
+	storeRuntime = "stk_01JD0000000000000000000001"
+	storeWiki    = "stk_01JD0000000000000000000002"
+	storeFR      = "stk_01JD0000000000000000000003"
 )
 
 // fakeKiwix imitates the kiwix-serve 3.8 endpoints the service uses.
@@ -143,7 +143,7 @@ type harness struct {
 	fake *fakeKiwix
 	mux  *http.ServeMux
 	dir  string
-	stk  []model.StockEntry
+	stk  []model.StoreEntry
 }
 
 func newHarness(t *testing.T) *harness {
@@ -160,7 +160,7 @@ func newHarness(t *testing.T) *harness {
 		sup.Shutdown(ctx)
 	})
 	h := &harness{t: t, cfg: cfg, fake: fake, dir: dir, mux: http.NewServeMux()}
-	h.svc = New(Options{Config: cfg, Supervisor: sup, BaseURL: srv.URL, Stock: func(context.Context) ([]model.StockEntry, error) { return h.stk, nil }})
+	h.svc = New(Options{Config: cfg, Supervisor: sup, BaseURL: srv.URL, Stores: func(context.Context) ([]model.StoreEntry, error) { return h.stk, nil }})
 	NewHandlers(h.svc).Mount(h.mux, "/api/v1")
 	return h
 }
@@ -179,23 +179,23 @@ func (h *harness) runtime() core.Served {
 	}
 	v := "3.8.2"
 	return core.Served{
-		Entry: &model.StockEntry{ID: stockRuntime, ItemID: "runtime-kiwix-tools", State: model.StockReady, Version: &v},
-		Item:  &catalog.Item{ID: "runtime-kiwix-tools", Category: "runtime", Serve: catalog.Serve{Service: "kiwix"}},
+		Entry: &model.StoreEntry{ID: storeRuntime, SupplyID: "runtime-kiwix-tools", State: model.StoreReady, Version: &v},
+		Item:  &manifest.Supply{ID: "runtime-kiwix-tools", Category: "runtime", Serve: manifest.Serve{Service: "kiwix"}},
 		Dir:   dir,
 	}
 }
 
-func (h *harness) books(stockID, itemID, file string, z testZIM) core.Served {
+func (h *harness) books(storeID, supplyID, file string, z testZIM) core.Served {
 	h.t.Helper()
-	dir := filepath.Join(h.dir, "vol", "Snug Harbor", "library", itemID, "2026-10")
+	dir := filepath.Join(h.dir, "vol", "Snug Harbor", "library", supplyID, "2026-10")
 	z.write(h.t, filepath.Join(dir, file))
 	v := "2026-10"
 	return core.Served{
-		Entry: &model.StockEntry{ID: stockID, ItemID: itemID, State: model.StockReady, Version: &v},
-		Item: &catalog.Item{
-			ID: itemID, Category: "survival", Languages: []string{"en"}, Publisher: "Survival Org",
-			Licence: catalog.Licence{SPDX: "CC-BY-SA-4.0"}, Attribution: "Survival contributors",
-			Serve: catalog.Serve{Service: "kiwix", Section: "library"},
+		Entry: &model.StoreEntry{ID: storeID, SupplyID: supplyID, State: model.StoreReady, Version: &v},
+		Item: &manifest.Supply{
+			ID: supplyID, Category: "survival", Languages: []string{"en"}, Publisher: "Survival Org",
+			Licence: manifest.Licence{SPDX: "CC-BY-SA-4.0"}, Attribution: "Survival contributors",
+			Serve: manifest.Serve{Service: "kiwix", Section: "library"},
 		},
 		Dir:   dir,
 		Files: []string{file},
@@ -252,7 +252,7 @@ func TestLibraryLifecycle(t *testing.T) {
 
 	var pb problemBody
 	h.check(h.get("/api/v1/library/books"), 503, &pb)
-	if pb.Reason != "not_stocked" {
+	if pb.Reason != "not_stowed" {
 		t.Errorf("reason = %s", pb.Reason)
 	}
 
@@ -263,11 +263,11 @@ func TestLibraryLifecycle(t *testing.T) {
 	if err := h.svc.Health(ctx, rt); err != nil {
 		t.Fatal(err)
 	}
-	if st := p.Status(); st.State != supervisor.Stopped || deref(st.StateReason) != "No books stocked" {
+	if st := p.Status(); st.State != supervisor.Stopped || deref(st.StateReason) != "No books stowed" {
 		t.Errorf("status = %s %v", st.State, deref(st.StateReason))
 	}
 
-	wiki := h.books(stockWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
+	wiki := h.books(storeWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
 	h.fake.setBooks("survival_en_all_maxi")
 	if err := h.svc.Activate(ctx, wiki); err != nil {
 		t.Fatal(err)
@@ -323,12 +323,12 @@ func TestLibraryLifecycle(t *testing.T) {
 
 	var b Book
 	h.check(h.get("/api/v1/library/books/survival_en_all_maxi"), 200, &b)
-	if b.StockID != stockWiki || b.Publisher == nil || *b.Publisher != "openZIM" || b.Licence != "CC-BY-SA-4.0" {
+	if b.StoreID != storeWiki || b.Publisher == nil || *b.Publisher != "openZIM" || b.Licence != "CC-BY-SA-4.0" {
 		t.Errorf("book = %+v", b)
 	}
 	h.check(h.get("/api/v1/library/books/nope"), 404, nil)
 
-	h.stk = []model.StockEntry{{ID: stockWiki, State: model.StockUpdating}}
+	h.stk = []model.StoreEntry{{ID: storeWiki, State: model.StoreUpdating}}
 	h.check(h.get("/api/v1/library/books/survival_en_all_maxi"), 200, &b)
 	if b.State != "updating" {
 		t.Errorf("state = %s", b.State)
@@ -339,7 +339,7 @@ func TestLibraryLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitState(t, p, supervisor.Stopped)
-	if st := p.Status(); deref(st.StateReason) != "No books stocked" {
+	if st := p.Status(); deref(st.StateReason) != "No books stowed" {
 		t.Errorf("reason = %v", deref(st.StateReason))
 	}
 	if _, err := os.Lstat(link); !errors.Is(err, os.ErrNotExist) {
@@ -350,7 +350,7 @@ func TestLibraryLifecycle(t *testing.T) {
 		t.Errorf("library.xml still lists books:\n%s", lib)
 	}
 	h.check(h.get("/api/v1/library/books"), 503, &pb)
-	if pb.Reason != "not_stocked" {
+	if pb.Reason != "not_stowed" {
 		t.Errorf("reason = %s", pb.Reason)
 	}
 
@@ -362,13 +362,13 @@ func TestLibraryLifecycle(t *testing.T) {
 	}
 }
 
-func TestVolumeOffline(t *testing.T) {
+func TestDockOffline(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	if err := h.svc.Activate(ctx, h.runtime()); err != nil {
 		t.Fatal(err)
 	}
-	wiki := h.books(stockWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
+	wiki := h.books(storeWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
 	if err := h.svc.Activate(ctx, wiki); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestVolumeOffline(t *testing.T) {
 	}
 	var pb problemBody
 	h.check(h.get("/api/v1/library/books"), 503, &pb)
-	if pb.Reason != "volume_offline" {
+	if pb.Reason != "dock_offline" {
 		t.Errorf("reason = %s", pb.Reason)
 	}
 	var b Book
@@ -385,14 +385,14 @@ func TestVolumeOffline(t *testing.T) {
 	if b.State != "offline" {
 		t.Errorf("state = %s", b.State)
 	}
-	if ok, reason := h.svc.SectionState(ctx, nil); ok || reason != "volume_offline" {
+	if ok, reason := h.svc.SectionState(ctx, nil); ok || reason != "dock_offline" {
 		t.Errorf("section = %v %s", ok, reason)
 	}
 	if err := h.svc.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, h.svc.Process(), supervisor.Stopped)
-	if st := h.svc.Process().Status(); deref(st.StateReason) != "Books are on an offline volume" {
+	if st := h.svc.Process().Status(); deref(st.StateReason) != "Books are on an offline dock" {
 		t.Errorf("reason = %v", deref(st.StateReason))
 	}
 }
@@ -403,8 +403,8 @@ func setupSearch(t *testing.T) *harness {
 	if err := h.svc.Activate(ctx, h.runtime()); err != nil {
 		t.Fatal(err)
 	}
-	wiki := h.books(stockWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
-	fr := h.books(stockFR, "wiki-fr", "wiki_fr_all_maxi_2026-09.zim", newTestZIM("Wiki FR", "wiki_fr_all", "fra", 0xb2, true))
+	wiki := h.books(storeWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
+	fr := h.books(storeFR, "wiki-fr", "wiki_fr_all_maxi_2026-09.zim", newTestZIM("Wiki FR", "wiki_fr_all", "fra", 0xb2, true))
 	h.fake.setBooks("survival_en_all_maxi", "wiki_fr_all_maxi")
 	for _, s := range []core.Served{wiki, fr} {
 		if err := h.svc.Activate(ctx, s); err != nil {
@@ -572,7 +572,7 @@ func TestBookIDs(t *testing.T) {
 
 func TestBookLanguage(t *testing.T) {
 	for in, want := range map[string]string{"eng": "en", "fra,eng": "fr", "haw": "haw", "": "en", "mul": "en"} {
-		b := &book{info: &zimInfo{Language: in}, item: &catalog.Item{Languages: []string{"en"}}}
+		b := &book{info: &zimInfo{Language: in}, item: &manifest.Supply{Languages: []string{"en"}}}
 		if got := bookLanguage(b); got != want {
 			t.Errorf("%q: %s, want %s", in, got, want)
 		}

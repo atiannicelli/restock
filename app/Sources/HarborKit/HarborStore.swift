@@ -14,13 +14,13 @@ public final class HarborStore {
     }
 
     public let api: any APIProtocol
-    /// Prepares volumes before they're adopted.
+    /// Prepares docks before they're adopted.
     public let helper: any PrivilegedHelper
 
     public private(set) var connection: Connection = .connecting
     public private(set) var system: Schemas.System?
     public private(set) var settings: Schemas.Settings?
-    public private(set) var stock: [Schemas.StockEntry] = []
+    public private(set) var stores: [Schemas.StoreEntry] = []
     public private(set) var queue: Schemas.Queue?
     /// Jobs that finished while the app was watching, newest first.
     public private(set) var recentJobs: [Schemas.Job] = []
@@ -29,20 +29,20 @@ public final class HarborStore {
     public private(set) var lanSettings: Schemas.LanSettings?
     public private(set) var connectivity: Schemas.Connectivity?
     public private(set) var alerts: [Schemas.Alert] = []
-    public private(set) var volumes: [Schemas.Volume] = []
+    public private(set) var docks: [Schemas.Dock] = []
     public private(set) var storage: Schemas.StorageOverview?
-    public private(set) var readiness: Schemas.ReadinessOverview?
-    public private(set) var catalogInfo: Schemas.CatalogInfo?
-    /// Bumped when the catalog changes, so catalog screens reload.
-    public private(set) var catalogRevision = 0
+    public private(set) var seaworthy: Schemas.SeaworthyOverview?
+    public private(set) var manifestInfo: Schemas.ManifestInfo?
+    /// Bumped when the manifest changes, so manifest screens reload.
+    public private(set) var manifestRevision = 0
 
     /// The most recent failed action, shown as a banner until dismissed.
     public var lastError: String?
     /// Whether `lastError` is one the user fixes in System Settings › Privacy & Security › Full Disk Access.
     public private(set) var lastErrorNeedsFullDiskAccess = false
 
-    /// The plan the storage plan sheet is showing; plan events are forwarded to it.
-    public weak var activePlan: PlanModel?
+    /// The stow plan the stow plan sheet is showing; stow plan events are forwarded to it.
+    public weak var activeStowPlan: StowPlanModel?
 
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var storageRefresh: Task<Void, Never>?
@@ -87,32 +87,32 @@ public final class HarborStore {
         }
         async let system = APIError.unwrap(api.getSystem()) { try $0.ok.body.json }
         async let settings = APIError.unwrap(api.getSettings()) { try $0.ok.body.json }
-        async let stock = APIError.unwrap(api.listStock()) { try $0.ok.body.json.entries }
+        async let stores = APIError.unwrap(api.listStores()) { try $0.ok.body.json.entries }
         async let queue = APIError.unwrap(api.getQueue()) { try $0.ok.body.json }
         async let services = APIError.unwrap(api.listServices()) { try $0.ok.body.json.services }
         async let lan = APIError.unwrap(api.getLan()) { try $0.ok.body.json }
         async let lanSettings = APIError.unwrap(api.getLanSettings()) { try $0.ok.body.json }
         async let connectivity = APIError.unwrap(api.getConnectivity()) { try $0.ok.body.json }
         async let alerts = APIError.unwrap(api.listAlerts(query: .init(state: .open))) { try $0.ok.body.json.alerts }
-        async let volumes = APIError.unwrap(api.listVolumes()) { try $0.ok.body.json.volumes }
+        async let docks = APIError.unwrap(api.listDocks()) { try $0.ok.body.json.docks }
         async let storage = APIError.unwrap(api.getStorage()) { try $0.ok.body.json }
-        async let readiness = APIError.unwrap(api.getReadiness()) { try $0.ok.body.json }
-        async let catalog = APIError.unwrap(api.getCatalog()) { try $0.ok.body.json }
+        async let seaworthy = APIError.unwrap(api.getSeaworthy()) { try $0.ok.body.json }
+        async let manifest = APIError.unwrap(api.getManifest()) { try $0.ok.body.json }
         do {
             self.system = try await system
             self.settings = try await settings
-            self.stock = try await stock
+            self.stores = try await stores
             self.queue = try await queue
             self.services = try await services
             self.lan = try await lan
             self.lanSettings = try await lanSettings
             self.connectivity = try await connectivity
             self.alerts = try await alerts
-            self.volumes = try await volumes
+            self.docks = try await docks
             self.storage = try await storage
-            self.readiness = try await readiness
-            self.catalogInfo = try await catalog
-            catalogRevision += 1
+            self.seaworthy = try await seaworthy
+            self.manifestInfo = try await manifest
+            manifestRevision += 1
             connection = .connected
         } catch {
             connection = .unreachable(Self.describe(error))
@@ -131,14 +131,14 @@ public final class HarborStore {
             }
         case .job_state(let e):
             upsertJob(e.value2.data)
-        case .stock_updated(let e):
-            upsert(&stock, e.value2.data)
-        case .stock_removed(let e):
-            stock.removeAll { $0.id == e.value2.data.stockId }
-        case .plan_updated(let e):
-            if activePlan?.planId == e.value2.data.id { activePlan?.receive(e.value2.data) }
-        case .plan_stale(let e):
-            if activePlan?.planId == e.value2.data.planId { activePlan?.markStale(Format.staleReason(e.value2.data.reason)) }
+        case .stores_updated(let e):
+            upsert(&stores, e.value2.data)
+        case .stores_removed(let e):
+            stores.removeAll { $0.id == e.value2.data.storeId }
+        case .stowPlan_updated(let e):
+            if activeStowPlan?.stowPlanId == e.value2.data.id { activeStowPlan?.receive(e.value2.data) }
+        case .stowPlan_stale(let e):
+            if activeStowPlan?.stowPlanId == e.value2.data.stowPlanId { activeStowPlan?.markStale(Format.staleReason(e.value2.data.reason)) }
         case .queue_state(let e):
             queue = e.value2.data
         case .service_state(let e):
@@ -154,14 +154,14 @@ public final class HarborStore {
             } else {
                 alerts.removeAll { $0.id == alert.id }
             }
-        case .catalog_updated(let e):
-            catalogInfo = e.value2.data
-            catalogRevision += 1
-        case .volume_changed(let e):
-            upsert(&volumes, e.value2.data)
+        case .manifest_updated(let e):
+            manifestInfo = e.value2.data
+            manifestRevision += 1
+        case .dock_changed(let e):
+            upsert(&docks, e.value2.data)
             scheduleStorageRefresh()
-        case .readiness_updated(let e):
-            applyReadiness(e.value2.data)
+        case .seaworthy_updated(let e):
+            applySeaworthy(e.value2.data)
         case .resync:
             Task { await refresh() }
         }
@@ -188,8 +188,8 @@ public final class HarborStore {
         self.queue = queue
     }
 
-    func applyReadiness(_ run: Schemas.ReadinessRun) {
-        var overview = readiness ?? .init()
+    func applySeaworthy(_ run: Schemas.SeaworthyRun) {
+        var overview = seaworthy ?? .init()
         let finished = [.passed, .warned, .failed, .cancelled].contains(run.state)
         if finished {
             if overview.running?.id == run.id { overview.running = nil }
@@ -201,7 +201,7 @@ public final class HarborStore {
         } else {
             overview.running = run
         }
-        readiness = overview
+        seaworthy = overview
     }
 
     private func scheduleStorageRefresh() {
@@ -243,15 +243,15 @@ public final class HarborStore {
     public var runningJobs: [Schemas.Job] { queue?.running ?? [] }
     public var queuedJobs: [Schemas.Job] { queue?.queued ?? [] }
 
-    /// The entry's active job. Falls back to the stock id, since a job queued here may arrive before the entry update.
-    public func job(for entry: Schemas.StockEntry) -> Schemas.Job? {
+    /// The entry's active job. Falls back to the store id, since a job queued here may arrive before the entry update.
+    public func job(for entry: Schemas.StoreEntry) -> Schemas.Job? {
         let active = runningJobs + queuedJobs
         if let id = entry.currentJobId, let job = active.first(where: { $0.id == id }) { return job }
-        return active.first { $0.stockId == entry.id }
+        return active.first { $0.storeId == entry.id }
     }
 
-    public func volume(id: String?) -> Schemas.Volume? {
-        volumes.first { $0.id == id }
+    public func dock(id: String?) -> Schemas.Dock? {
+        docks.first { $0.id == id }
     }
 
     public var isOffline: Bool {
@@ -259,9 +259,9 @@ public final class HarborStore {
         return state == .offline || state == .noNetwork
     }
 
-    /// The newest finished readiness run of any level.
-    public var latestReadiness: Schemas.ReadinessRun? {
-        [readiness?.quick, readiness?.full, readiness?.offlineDrill]
+    /// The newest finished seaworthiness run of any level.
+    public var latestSeaworthy: Schemas.SeaworthyRun? {
+        [seaworthy?.quick, seaworthy?.full, seaworthy?.offlineDrill]
             .compactMap { $0 }
             .max { $0.startedAt < $1.startedAt }
     }
@@ -281,7 +281,7 @@ public final class HarborStore {
         case .connected: break
         }
         if isOffline && lan?.sharing == true { return .offlineSharing }
-        if alerts.contains(where: { $0.severity != .info }) || stock.contains(where: { $0.state == .failed }) { return .attention }
+        if alerts.contains(where: { $0.severity != .info }) || stores.contains(where: { $0.state == .failed }) { return .attention }
         if !runningJobs.isEmpty { return .busy }
         return .ok
     }
@@ -291,14 +291,14 @@ public final class HarborStore {
         case .unreachable: return "harbord isn't running"
         case .offlineSharing: return "Offline, sharing on \(lan?.urls.first ?? "the local network")"
         case .attention:
-            let count = alerts.filter { $0.severity != .info }.count + stock.filter { $0.state == .failed }.count
+            let count = alerts.filter { $0.severity != .info }.count + stores.filter { $0.state == .failed }.count
             return count == 1 ? "1 item needs attention" : "\(count) items need attention"
         case .busy:
             let count = runningJobs.count
-            return count == 1 ? "Stocking \(runningJobs[0].title)" : "Stocking \(count) items"
+            return count == 1 ? "Stowing \(runningJobs[0].title)" : "Stowing \(count) items"
         case .ok:
-            let ready = stock.filter { $0.state == .ready }.count
-            return "\(ready) of \(stock.count) items ready"
+            let ready = stores.filter { $0.state == .ready }.count
+            return "\(ready) of \(stores.count) items ready"
         }
     }
 
@@ -323,32 +323,32 @@ public final class HarborStore {
         lastErrorNeedsFullDiskAccess = false
     }
 
-    public func restockNow(_ entry: Schemas.StockEntry, force: Bool = false) async {
+    public func resupplyNow(_ entry: Schemas.StoreEntry, force: Bool = false) async {
         await perform {
             let job = try await APIError.unwrap(
-                api.restockNow(path: .init(stockId: entry.id), body: .json(.init(force: force)))
+                api.resupplyNow(path: .init(storeId: entry.id), body: .json(.init(force: force)))
             ) { try $0.accepted.body.json }
             upsertJob(job)
         }
     }
 
-    public func setPaused(_ entry: Schemas.StockEntry, _ paused: Bool) async {
+    public func setPaused(_ entry: Schemas.StoreEntry, _ paused: Bool) async {
         await updateEntry(entry, .init(paused: paused))
     }
 
-    /// Sets a schedule override, or returns to the catalog default with `nil`.
-    public func setSchedule(_ entry: Schemas.StockEntry, _ schedule: Schemas.CatalogSchedule?) async {
-        let value: Schemas.StockEntryPatch.SchedulePayload =
+    /// Sets a schedule override, or returns to the manifest default with `nil`.
+    public func setSchedule(_ entry: Schemas.StoreEntry, _ schedule: Schemas.CatalogSchedule?) async {
+        let value: Schemas.StoreEntryPatch.SchedulePayload =
             schedule.map { .CatalogSchedule($0) } ?? .ExplicitNull(.null)
         await updateEntry(entry, .init(schedule: value))
     }
 
-    private func updateEntry(_ entry: Schemas.StockEntry, _ patch: Schemas.StockEntryPatch) async {
+    private func updateEntry(_ entry: Schemas.StoreEntry, _ patch: Schemas.StoreEntryPatch) async {
         await perform {
             let updated = try await APIError.unwrap(
-                api.updateStockEntry(path: .init(stockId: entry.id), body: .json(patch))
+                api.updateStoreEntry(path: .init(storeId: entry.id), body: .json(patch))
             ) { try $0.ok.body.json }
-            upsert(&stock, updated)
+            upsert(&stores, updated)
         }
     }
 
@@ -410,60 +410,60 @@ public final class HarborStore {
         }
     }
 
-    public func runReadiness(_ level: Schemas.ReadinessLevel) async {
+    public func runSeaworthy(_ level: Schemas.SeaworthyLevel) async {
         await perform {
-            applyReadiness(try await APIError.unwrap(api.runReadiness(body: .json(.init(level: level)))) { try $0.accepted.body.json })
+            applySeaworthy(try await APIError.unwrap(api.runSeaworthy(body: .json(.init(level: level)))) { try $0.accepted.body.json })
         }
     }
 
-    public func continueReadiness(_ run: Schemas.ReadinessRun) async {
+    public func continueSeaworthy(_ run: Schemas.SeaworthyRun) async {
         await perform {
-            applyReadiness(try await APIError.unwrap(api.continueReadinessRun(path: .init(runId: run.id))) { try $0.accepted.body.json })
+            applySeaworthy(try await APIError.unwrap(api.continueSeaworthyRun(path: .init(runId: run.id))) { try $0.accepted.body.json })
         }
     }
 
-    public func cancelReadiness(_ run: Schemas.ReadinessRun) async {
+    public func cancelSeaworthy(_ run: Schemas.SeaworthyRun) async {
         await perform {
-            applyReadiness(try await APIError.unwrap(api.cancelReadinessRun(path: .init(runId: run.id))) { try $0.accepted.body.json })
+            applySeaworthy(try await APIError.unwrap(api.cancelSeaworthyRun(path: .init(runId: run.id))) { try $0.accepted.body.json })
         }
     }
 
-    /// Has harbor-helper prepare the volume's `SnugHarbor/` folder if harbord says it needs it, then adopts the volume.
-    public func adoptVolume(_ volume: Schemas.Volume, primary: Bool) async {
+    /// Has harbor-helper prepare the dock's `SnugHarbor/` folder if harbord says it needs it, then adopts the dock.
+    public func adoptDock(_ dock: Schemas.Dock, primary: Bool) async {
         await perform {
-            if Self.needsPreparing(volume) {
-                guard let mountPoint = volume.mountPoint else {
-                    throw PrivilegedHelperError.failed("Connect \(volume.name) and try again.")
+            if Self.needsPreparing(dock) {
+                guard let mountPoint = dock.mountPoint else {
+                    throw PrivilegedHelperError.failed("Connect \(dock.name) and try again.")
                 }
-                try await helper.prepareVolume(mountPoint: mountPoint)
+                try await helper.prepareDock(mountPoint: mountPoint)
             }
             let result = try await APIError.unwrap(
-                api.adoptVolume(path: .init(volumeId: volume.id), body: .json(.init(primary: primary)))
+                api.adoptDock(path: .init(dockId: dock.id), body: .json(.init(primary: primary)))
             ) { try $0.ok.body.json }
-            upsert(&volumes, result.volume)
-            for entry in result.imported { upsert(&stock, entry) }
+            upsert(&docks, result.dock)
+            for entry in result.imported { upsert(&stores, entry) }
         }
     }
 
-    static func needsPreparing(_ volume: Schemas.Volume) -> Bool {
-        volume.prepared != true || volume.issues.contains(.notPrepared) || volume.issues.contains(.ownershipDisabled)
+    static func needsPreparing(_ dock: Schemas.Dock) -> Bool {
+        dock.prepared != true || dock.issues.contains(.notPrepared) || dock.issues.contains(.ownershipDisabled)
     }
 
-    public func setPrimaryVolume(_ volume: Schemas.Volume) async {
+    public func setPrimaryDock(_ dock: Schemas.Dock) async {
         await perform {
             let updated = try await APIError.unwrap(
-                api.updateVolume(path: .init(volumeId: volume.id), body: .json(.init(primary: true)))
+                api.updateDock(path: .init(dockId: dock.id), body: .json(.init(primary: true)))
             ) { try $0.ok.body.json }
-            for index in volumes.indices { volumes[index].primary = volumes[index].id == updated.id }
-            upsert(&volumes, updated)
+            for index in docks.indices { docks[index].primary = docks[index].id == updated.id }
+            upsert(&docks, updated)
         }
     }
 
-    public func syncCatalog() async {
+    public func syncManifest() async {
         await perform {
-            let result = try await APIError.unwrap(api.syncCatalog()) { try $0.ok.body.json }
-            catalogInfo = result.catalog
-            catalogRevision += 1
+            let result = try await APIError.unwrap(api.syncManifest()) { try $0.ok.body.json }
+            manifestInfo = result.manifest
+            manifestRevision += 1
         }
     }
 

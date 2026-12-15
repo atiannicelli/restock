@@ -47,7 +47,7 @@ export function readMakiPaths(names: readonly string[] = MAKI_ICONS): Record<str
 
 export function makiIcons(): Plugin {
   return {
-    name: 'restock:maki-icons',
+    name: 'resupply:maki-icons',
     resolveId(id) {
       return id === VIRTUAL_ID ? RESOLVED_ID : null;
     },

@@ -41,10 +41,10 @@ func TestContractsCompile(t *testing.T) {
 	}
 }
 
-func TestExternalCatalogRef(t *testing.T) {
+func TestExternalManifestRef(t *testing.T) {
 	a := Admin(t)
-	if err := a.ValidateSchema("CatalogItemDetail", []byte(`{"item":{"id":"x"},"custom":false,"status":{"available":true,"unavailable_reason":null,"stock_ids":[],"retired":false}}`)); err == nil {
-		t.Fatal("invalid catalog item accepted")
+	if err := a.ValidateSchema("SupplyDetail", []byte(`{"item":{"id":"x"},"custom":false,"status":{"available":true,"unavailable_reason":null,"store_ids":[],"retired":false}}`)); err == nil {
+		t.Fatal("invalid supply accepted")
 	}
 	b, err := os.ReadFile(filepath.Join(RepoRoot(t), "catalog", "items", "overture-search.yaml"))
 	if err != nil {
@@ -54,8 +54,8 @@ func TestExternalCatalogRef(t *testing.T) {
 	if err := yaml.Unmarshal(b, &item); err != nil {
 		t.Fatal(err)
 	}
-	detail := map[string]any{"item": item, "custom": false, "status": map[string]any{"available": true, "unavailable_reason": nil, "stock_ids": []string{}, "retired": false}}
-	if err := a.ValidateValue("CatalogItemDetail", detail); err != nil {
+	detail := map[string]any{"item": item, "custom": false, "status": map[string]any{"available": true, "unavailable_reason": nil, "store_ids": []string{}, "retired": false}}
+	if err := a.ValidateValue("SupplyDetail", detail); err != nil {
 		t.Fatal(err)
 	}
 }

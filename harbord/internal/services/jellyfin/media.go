@@ -93,7 +93,7 @@ func (s *Service) countUsage(media string) {
 type Status struct {
 	State       string  `json:"state"`
 	StateReason *string `json:"state_reason"`
-	StockID     *string `json:"stock_id"`
+	StoreID     *string `json:"store_id"`
 	Version     *string `json:"version"`
 	// Path is where the gateway serves Jellyfin.
 	Path string `json:"path"`
@@ -108,9 +108,9 @@ type Status struct {
 	Libraries   []LibraryCount `json:"libraries"`
 }
 
-// Drive is the media drive: the volume Jellyfin is stocked on.
+// Drive is the media drive: the dock Jellyfin is stowed on.
 type Drive struct {
-	VolumeID      string `json:"volume_id"`
+	DockID        string `json:"dock_id"`
 	Name          string `json:"name"`
 	Kind          string `json:"kind"`
 	Online        bool   `json:"online"`
@@ -187,13 +187,13 @@ func (s *Service) Status(ctx context.Context) Status {
 	out := Status{State: state, StateReason: ps.StateReason, Path: basePath + "/", ServerURLs: s.ServerURLs(),
 		Folders: []Folder{}, Libraries: []LibraryCount{}}
 	if srv != nil {
-		out.StockID = strp(srv.stockID)
+		out.StoreID = strp(srv.storeID)
 		out.Version = strp(srv.version)
 		if rb := st.RolledBack; rb != nil {
 			out.Version = strp(rb.To)
 		}
-		if v, ok := s.volume(srv.volumeID); ok {
-			d := &Drive{VolumeID: v.ID, Name: v.Name, Kind: v.Kind, Online: v.State != "offline",
+		if v, ok := s.dock(srv.dockID); ok {
+			d := &Drive{DockID: v.ID, Name: v.Name, Kind: v.Kind, Online: v.State != "offline",
 				CapacityBytes: v.CapacityBytes, FreeBytes: v.FreeBytes}
 			if media, ok := s.MediaDir(); ok {
 				for _, l := range libraries {
@@ -254,7 +254,7 @@ func (s *Service) libraryCounts(ctx context.Context, key string) []LibraryCount 
 		return out
 	}
 	for _, f := range fs {
-		out = append(out, LibraryCount{ID: f.ItemID, Name: f.Name, Kind: f.CollectionType, ItemCount: s.itemCount(ctx, key, f.ItemID)})
+		out = append(out, LibraryCount{ID: f.SupplyID, Name: f.Name, Kind: f.CollectionType, ItemCount: s.itemCount(ctx, key, f.SupplyID)})
 	}
 	return out
 }
@@ -271,8 +271,8 @@ func (s *Service) Libraries(ctx context.Context) []LibraryCount {
 // Running reports whether Jellyfin is up.
 func (s *Service) Running() bool { return s.proc.State() == supervisor.Running }
 
-// Stocked reports whether the Jellyfin server is stocked.
-func (s *Service) Stocked() bool {
+// Stowed reports whether the Jellyfin server is stowed.
+func (s *Service) Stowed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.server != nil

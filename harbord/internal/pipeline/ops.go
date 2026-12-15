@@ -9,12 +9,12 @@ import (
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/alerts"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/events"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/preflight"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/stowplan"
 )
 
 func (p *Pipeline) setResult(h *handle, msg string) {
@@ -23,16 +23,16 @@ func (p *Pipeline) setResult(h *handle, msg string) {
 	p.mu.Unlock()
 }
 
-// recordedFiles returns the active version's files as recorded in the volume manifest, or by name only.
-func (p *Pipeline) recordedFiles(root string, e *model.StockEntry) []volumes.ManifestFile {
-	if m, err := volumes.ReadManifest(root); err == nil {
+// recordedFiles returns the active version's files as recorded in the dock inventory, or by name only.
+func (p *Pipeline) recordedFiles(root string, e *model.StoreEntry) []docks.InventoryFile {
+	if m, err := docks.ReadInventory(root); err == nil {
 		if me, ok := m.Entries[e.ID]; ok && me.Path == e.Internal.Path && len(me.Files) > 0 {
 			return me.Files
 		}
 	}
-	out := make([]volumes.ManifestFile, 0, len(e.Internal.Files))
+	out := make([]docks.InventoryFile, 0, len(e.Internal.Files))
 	for _, f := range e.Internal.Files {
-		out = append(out, volumes.ManifestFile{Name: f, Bytes: -1})
+		out = append(out, docks.InventoryFile{Name: f, Bytes: -1})
 	}
 	return out
 }
@@ -41,14 +41,14 @@ func (p *Pipeline) recordedFiles(root string, e *model.StockEntry) []volumes.Man
 // runs the service's health check). It downloads nothing.
 func (p *Pipeline) runVerify(h *handle) error {
 	ctx := h.ctx
-	e, err := p.getEntry(ctx, h.doc.StockID)
+	e, err := p.getEntry(ctx, h.doc.StoreID)
 	if err != nil {
 		return err
 	}
 	if e.Version == nil {
 		return skip{"Nothing to verify yet."}
 	}
-	it, _ := p.anyItem(e.ItemID)
+	it, _ := p.anyItem(e.SupplyID)
 	return p.phase(h, model.PhaseVerify, gateLocal, func() error {
 		if e.Internal.Path == "" {
 			svc := p.cfg.Services.For(it)
@@ -67,9 +67,9 @@ func (p *Pipeline) runVerify(h *handle) error {
 			p.setResult(h, "The health check passed.")
 			return nil
 		}
-		root, ok := p.cfg.Volumes.Root(e.VolumeID)
+		root, ok := p.cfg.Docks.Root(e.DockID)
 		if !ok {
-			return problem.Conflict("volume_offline", "The volume holding this entry is not mounted.")
+			return problem.Conflict("dock_offline", "The dock holding this entry is not mounted.")
 		}
 		dir := filepath.Join(root, e.Internal.Path)
 		files := p.recordedFiles(root, e)
@@ -106,26 +106,26 @@ func (p *Pipeline) runVerify(h *handle) error {
 	})
 }
 
-// runMove copies the active version to another volume, then swaps it in like a restock and deletes the old copy.
+// runMove copies the active version to another dock, then swaps it in like a resupply and deletes the old copy.
 func (p *Pipeline) runMove(h *handle) error {
 	ctx := h.ctx
 	st := p.state(h)
-	e, err := p.getEntry(ctx, h.doc.StockID)
+	e, err := p.getEntry(ctx, h.doc.StoreID)
 	if err != nil {
 		return err
 	}
-	it := p.item(e.ItemID)
+	it := p.item(e.SupplyID)
 	if it == nil {
-		return problem.New(422, "item_not_available", "The catalog no longer has this item.")
+		return problem.New(422, "item_not_available", "The manifest no longer has this item.")
 	}
 	if e.Version == nil {
-		if _, err := p.UpdateEntry(ctx, e.ID, func(x *model.StockEntry) error {
-			x.VolumeID = st.VolumeID
+		if _, err := p.UpdateEntry(ctx, e.ID, func(x *model.StoreEntry) error {
+			x.DockID = st.DockID
 			return nil
 		}); err != nil {
 			return err
 		}
-		p.setResult(h, "Nothing was stocked yet; it will be stocked on the new volume.")
+		p.setResult(h, "Nothing was stowed yet; it will be stowed on the new dock.")
 		return nil
 	}
 	if e.Internal.Path == "" {
@@ -133,28 +133,28 @@ func (p *Pipeline) runMove(h *handle) error {
 		pe.Detail = "Models live in Ollama's store and can't be moved one at a time yet."
 		return pe
 	}
-	srcRoot, ok := p.cfg.Volumes.Root(st.FromVolumeID)
+	srcRoot, ok := p.cfg.Docks.Root(st.FromDockID)
 	if !ok {
-		return problem.Conflict("volume_offline", "The volume holding this entry is not mounted.")
+		return problem.Conflict("dock_offline", "The dock holding this entry is not mounted.")
 	}
-	dstRoot, ok := p.cfg.Volumes.Root(st.VolumeID)
+	dstRoot, ok := p.cfg.Docks.Root(st.DockID)
 	if !ok {
-		return problem.Conflict("volume_offline", "The target volume is not mounted.")
+		return problem.Conflict("dock_offline", "The target dock is not mounted.")
 	}
 	src := filepath.Join(srcRoot, e.Internal.Path)
 	staging := p.stagingDir(dstRoot, h.doc.ID)
 	size := dirSize(src)
 
-	err = p.phase(h, model.PhasePreflight, gateLocal, func() error {
-		vol, _ := p.cfg.Volumes.Get(st.VolumeID)
-		avail := vol.FreeBytes - vol.ReserveBytes - p.inflight(h, st.VolumeID)
+	err = p.phase(h, model.PhaseStowPlan, gateLocal, func() error {
+		vol, _ := p.cfg.Docks.Get(st.DockID)
+		avail := vol.FreeBytes - vol.ReserveBytes - p.inflight(h, st.DockID)
 		if size > avail {
 			p.setState(h, func(s *jobState) { s.NoSpace = true })
 			name := vol.Name
 			if name == "" {
-				name = st.VolumeID
+				name = st.DockID
 			}
-			return skip{fmt.Sprintf("Skipped: needs %s more on %s", preflight.FormatBytes(size-avail), name)}
+			return skip{fmt.Sprintf("Skipped: needs %s more on %s", stowplan.FormatBytes(size-avail), name)}
 		}
 		p.setState(h, func(s *jobState) { s.NeedBytes, s.ExpectBytes = size, size })
 		return nil
@@ -173,7 +173,7 @@ func (p *Pipeline) runMove(h *handle) error {
 		return err
 	}
 	err = p.phase(h, model.PhaseVerify, gateLocal, func() error {
-		recorded := map[string]volumes.ManifestFile{}
+		recorded := map[string]docks.InventoryFile{}
 		for _, f := range p.recordedFiles(srcRoot, e) {
 			recorded[f.Name] = f
 		}
@@ -205,15 +205,15 @@ func (p *Pipeline) runMove(h *handle) error {
 	files := p.state(h).Files
 	next := func(prev served) served {
 		n := prev
-		n.VolumeID = st.VolumeID
+		n.DockID = st.DockID
 		n.Path = versionPath(dstRoot, it, e.ID, deref(prev.Version), "")
-		if prev.Manifest != nil {
-			m := *prev.Manifest
+		if prev.Inventory != nil {
+			m := *prev.Inventory
 			m.Path = n.Path
 			m.Files = files
-			n.Manifest = &m
+			n.Inventory = &m
 		} else {
-			n.Manifest = manifestEntry(e.ID, it, n, files, p.now())
+			n.Inventory = inventoryEntry(e.ID, it, n, files, p.now())
 		}
 		return n
 	}
@@ -227,7 +227,7 @@ func (p *Pipeline) runMove(h *handle) error {
 // runRemove stops serving an entry, deletes its files and its record. It is not cancellable once started.
 func (p *Pipeline) runRemove(h *handle) error {
 	ctx := context.WithoutCancel(h.ctx)
-	e, err := p.getEntry(ctx, h.doc.StockID)
+	e, err := p.getEntry(ctx, h.doc.StoreID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -235,10 +235,10 @@ func (p *Pipeline) runRemove(h *handle) error {
 		return err
 	}
 	return p.phase(h, model.PhaseCleanup, gateLocal, func() error {
-		it, _ := p.anyItem(e.ItemID)
-		root, mounted := p.cfg.Volumes.Root(e.VolumeID)
-		if _, known := p.cfg.Volumes.Get(e.VolumeID); known && !mounted {
-			return problem.Conflict("volume_offline", "The volume holding this entry is not mounted.")
+		it, _ := p.anyItem(e.SupplyID)
+		root, mounted := p.cfg.Docks.Root(e.DockID)
+		if _, known := p.cfg.Docks.Get(e.DockID); known && !mounted {
+			return problem.Conflict("dock_offline", "The dock holding this entry is not mounted.")
 		}
 		p.servMu.Lock()
 		if svc := p.cfg.Services.For(it); svc != nil && e.Version != nil {
@@ -276,7 +276,7 @@ func (p *Pipeline) runRemove(h *handle) error {
 					return err
 				}
 			}
-			if err := volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
+			if err := docks.UpdateInventory(root, func(m *docks.Inventory) error {
 				delete(m.Entries, e.ID)
 				return nil
 			}); err != nil {
@@ -284,17 +284,17 @@ func (p *Pipeline) runRemove(h *handle) error {
 			}
 		}
 		p.entryMu.Lock()
-		err := p.cfg.DB.Delete(ctx, store.KindStock, e.ID)
+		err := p.cfg.DB.Delete(ctx, store.KindStore, e.ID)
 		p.entryMu.Unlock()
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-		_ = p.cfg.DB.DeletePrefix(ctx, store.KindHistory, e.ID+"/")
-		p.publish(events.StockRemoved, map[string]string{"stock_id": e.ID})
+		_ = p.cfg.DB.DeletePrefix(ctx, store.KindLogbook, e.ID+"/")
+		p.publish(events.StoreRemoved, map[string]string{"store_id": e.ID})
 		if p.cfg.Alerts != nil {
-			subj := model.Subject{StockID: e.ID, ItemID: e.ItemID}
-			p.cfg.Alerts.Resolve(ctx, alerts.RestockFailed, subj)
-			p.cfg.Alerts.Resolve(ctx, alerts.RestockSkippedSpace, subj)
+			subj := model.Subject{StoreID: e.ID, SupplyID: e.SupplyID}
+			p.cfg.Alerts.Resolve(ctx, alerts.ResupplyFailed, subj)
+			p.cfg.Alerts.Resolve(ctx, alerts.ResupplySkippedSpace, subj)
 		}
 		p.setResult(h, "Removed.")
 		return nil

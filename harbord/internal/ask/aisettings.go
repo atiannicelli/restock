@@ -89,14 +89,14 @@ func (s *Service) PatchAISettings(ctx context.Context, patch json.RawMessage) (A
 	var errs []problem.FieldError
 	bad := func(k, msg string) { errs = append(errs, problem.FieldError{Pointer: "/" + k, Message: msg}) }
 	isNull := func(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
-	stockID := func(k string, raw json.RawMessage, dst **string) {
+	storeID := func(k string, raw json.RawMessage, dst **string) {
 		if isNull(raw) {
 			*dst = nil
 			return
 		}
 		var v string
-		if json.Unmarshal(raw, &v) != nil || !ids.Valid(ids.Stock, v) {
-			bad(k, "must be a stock id (stk_…) or null")
+		if json.Unmarshal(raw, &v) != nil || !ids.Valid(ids.Stores, v) {
+			bad(k, "must be a store id (stk_…) or null")
 			return
 		}
 		*dst = &v
@@ -112,11 +112,11 @@ func (s *Service) PatchAISettings(ctx context.Context, patch json.RawMessage) (A
 	for k, raw := range fields {
 		switch k {
 		case "chat_model":
-			stockID(k, raw, &a.ChatModel)
+			storeID(k, raw, &a.ChatModel)
 		case "embedding_model":
-			stockID(k, raw, &a.EmbeddingModel)
+			storeID(k, raw, &a.EmbeddingModel)
 		case "vision_model":
-			stockID(k, raw, &a.VisionModel)
+			storeID(k, raw, &a.VisionModel)
 		case "keep_alive":
 			var v string
 			if json.Unmarshal(raw, &v) != nil || !reISODuration.MatchString(v) {

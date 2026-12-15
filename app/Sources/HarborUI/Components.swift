@@ -3,7 +3,7 @@ import HarborAPI
 import HarborKit
 import SwiftUI
 
-extension Schemas.Plan.FitPayload {
+extension Schemas.StowPlan.FitPayload {
     var color: Color {
         switch self {
         case .green: .green
@@ -222,11 +222,11 @@ extension Schemas.ServiceState {
     }
 }
 
-extension Schemas.StockEntry {
+extension Schemas.StoreEntry {
     var stateColor: Color {
         switch state {
         case .ready: freshness == .overdue ? .orange : .green
-        case .stocking, .updating: .blue
+        case .stowing, .updating: .blue
         case .pending: .secondary
         case .failed: .red
         case .removing, .offline: .orange
@@ -272,7 +272,7 @@ extension OnboardingModel.ChecklistItem.Result {
     }
 }
 
-extension Schemas.ReadinessCheck.ResultPayload {
+extension Schemas.SeaworthyCheck.ResultPayload {
     var symbol: String {
         switch self {
         case .pass: "checkmark.circle.fill"

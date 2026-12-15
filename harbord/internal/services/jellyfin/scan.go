@@ -66,7 +66,7 @@ func (s *Service) scanNewFiles(ctx context.Context) {
 	for _, lib := range libraries {
 		dir := filepath.Join(media, lib.Folder)
 		i := slices.IndexFunc(have, func(f virtualFolder) bool { return slices.Contains(f.Locations, dir) })
-		if i < 0 || s.hasItems(ctx, st.APIKey, have[i].ItemID) {
+		if i < 0 || s.hasItems(ctx, st.APIKey, have[i].SupplyID) {
 			delete(s.filesSeen, dir)
 			continue
 		}

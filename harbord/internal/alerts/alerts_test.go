@@ -16,13 +16,13 @@ func TestRaiseDedupResolve(t *testing.T) {
 	}
 	defer db.Close()
 	m := New(db, nil, nil)
-	subj := model.Subject{StockID: "stk_1"}
-	a := m.Raise(ctx, RestockFailed, Warning, "t", "m", subj)
-	b := m.Raise(ctx, RestockFailed, Warning, "t", "m2", subj)
+	subj := model.Subject{StoreID: "stk_1"}
+	a := m.Raise(ctx, ResupplyFailed, Warning, "t", "m", subj)
+	b := m.Raise(ctx, ResupplyFailed, Warning, "t", "m2", subj)
 	if a.ID != b.ID || b.Count != 2 {
 		t.Fatalf("not deduplicated: %+v %+v", a, b)
 	}
-	other := m.Raise(ctx, RestockFailed, Warning, "t", "m", model.Subject{StockID: "stk_2"})
+	other := m.Raise(ctx, ResupplyFailed, Warning, "t", "m", model.Subject{StoreID: "stk_2"})
 	if other.ID == a.ID {
 		t.Fatal("different subjects merged")
 	}
@@ -32,12 +32,12 @@ func TestRaiseDedupResolve(t *testing.T) {
 	if _, err := m.Acknowledge(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	m.Resolve(ctx, RestockFailed, subj)
+	m.Resolve(ctx, ResupplyFailed, subj)
 	list, _, err := m.List(ctx, Resolved, 10, "")
 	if err != nil || len(list) != 1 || list[0].ID != a.ID || list[0].ResolvedAt == nil {
 		t.Fatalf("resolved list = %+v %v", list, err)
 	}
-	c := m.Raise(ctx, RestockFailed, Warning, "t", "m", subj)
+	c := m.Raise(ctx, ResupplyFailed, Warning, "t", "m", subj)
 	if c.ID == a.ID {
 		t.Fatal("resolved alert reopened instead of a new one")
 	}

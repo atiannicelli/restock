@@ -6,21 +6,21 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/scheduler"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
 )
 
-// A stocked item that leaves the catalog stays served but is no longer restocked. The daemon keeps the last catalog
-// definition of every stocked item so it can keep serving and describing retired ones.
+// A stowed item that leaves the manifest stays served but is no longer resupplied. The daemon keeps the last manifest
+// definition of every stowed item so it can keep serving and describing retired ones.
 
 func (d *Daemon) loadRetired(ctx context.Context) error {
-	items, err := store.List[catalog.Item](ctx, d.db, store.KindRetiredItem, store.Query{})
+	items, err := store.List[manifest.Supply](ctx, d.db, store.KindRetiredItem, store.Query{})
 	if err != nil {
 		return err
 	}
-	m := make(map[string]catalog.Item, len(items))
+	m := make(map[string]manifest.Supply, len(items))
 	for _, it := range items {
 		m[it.ID] = it
 	}
@@ -31,9 +31,9 @@ func (d *Daemon) loadRetired(ctx context.Context) error {
 	return nil
 }
 
-// stockCatalog is the catalog plus the last definitions of retired stocked items, for the components that act on
-// stock entries.
-func (d *Daemon) stockCatalog() *catalog.Snapshot {
+// storeManifest is the manifest plus the last definitions of retired stowed items, for the components that act on
+// store entries.
+func (d *Daemon) storeManifest() *manifest.Snapshot {
 	base := d.cat.Snapshot()
 	if base == nil {
 		return nil
@@ -43,9 +43,9 @@ func (d *Daemon) stockCatalog() *catalog.Snapshot {
 	if d.retBase == base && d.retSnap != nil {
 		return d.retSnap
 	}
-	var extra []catalog.Item
+	var extra []manifest.Supply
 	for id, it := range d.retired {
-		if _, ok := base.Item(id); !ok {
+		if _, ok := base.Supply(id); !ok {
 			extra = append(extra, it)
 		}
 	}
@@ -58,10 +58,10 @@ func (d *Daemon) stockCatalog() *catalog.Snapshot {
 	return snap
 }
 
-// retiredItem returns the last definition of a stocked item that is no longer in the catalog.
-func (d *Daemon) retiredItem(id string) (*catalog.Item, bool) {
+// retiredItem returns the last definition of a stowed item that is no longer in the manifest.
+func (d *Daemon) retiredItem(id string) (*manifest.Supply, bool) {
 	if snap := d.cat.Snapshot(); snap != nil {
-		if _, ok := snap.Item(id); ok {
+		if _, ok := snap.Supply(id); ok {
 			return nil, false
 		}
 	}
@@ -74,20 +74,20 @@ func (d *Daemon) retiredItem(id string) (*catalog.Item, bool) {
 	return &it, true
 }
 
-// syncRetired records the current definition of every stocked item, marks entries whose item left the catalog as
+// syncRetired records the current definition of every stowed item, marks entries whose item left the manifest as
 // retired (and clears the mark when it comes back), and forgets definitions nothing uses.
 func (d *Daemon) syncRetired(ctx context.Context) {
 	snap := d.cat.Snapshot()
 	if snap == nil {
 		return
 	}
-	entries, err := d.stockList(ctx)
+	entries, err := d.storeList(ctx)
 	if err != nil {
-		d.log.Warn("retired items: list stock", "err", err)
+		d.log.Warn("retired items: list stow", "err", err)
 		return
 	}
 	d.retMu.Lock()
-	known := make(map[string]catalog.Item, len(d.retired))
+	known := make(map[string]manifest.Supply, len(d.retired))
 	for k, v := range d.retired {
 		known[k] = v
 	}
@@ -95,9 +95,9 @@ func (d *Daemon) syncRetired(ctx context.Context) {
 
 	used := map[string]bool{}
 	for _, e := range entries {
-		used[e.ItemID] = true
-		it, inCatalog := snap.Item(e.ItemID)
-		if inCatalog {
+		used[e.SupplyID] = true
+		it, inManifest := snap.Supply(e.SupplyID)
+		if inManifest {
 			if old, ok := known[it.ID]; !ok || !sameItem(&old, it) {
 				if err := d.db.Put(ctx, store.KindRetiredItem, it.ID, it); err != nil {
 					d.log.Warn("retired items: save", "item", it.ID, "err", err)
@@ -106,22 +106,22 @@ func (d *Daemon) syncRetired(ctx context.Context) {
 				}
 			}
 		}
-		_, have := known[e.ItemID]
-		retired := !inCatalog && have
+		_, have := known[e.SupplyID]
+		retired := !inManifest && have
 		if e.Retired == retired {
 			continue
 		}
-		if _, err := d.pipe.UpdateEntry(ctx, e.ID, func(x *model.StockEntry) error {
+		if _, err := d.pipe.UpdateEntry(ctx, e.ID, func(x *model.StoreEntry) error {
 			if x.Retired == retired {
 				return scheduler.ErrUnchanged
 			}
 			x.Retired = retired
 			return nil
 		}); err != nil {
-			d.log.Warn("retired items: update entry", "stock_id", e.ID, "err", err)
+			d.log.Warn("retired items: update entry", "store_id", e.ID, "err", err)
 		} else if retired {
-			d.log.Info("stocked item left the catalog; it stays served but won't be restocked", "stock_id", e.ID,
-				"item_id", e.ItemID)
+			d.log.Info("stowed item left the manifest; it stays served but won't be resupplied", "store_id", e.ID,
+				"supply_id", e.SupplyID)
 		}
 	}
 	for id := range known {
@@ -140,7 +140,7 @@ func (d *Daemon) syncRetired(ctx context.Context) {
 	d.retMu.Unlock()
 }
 
-func sameItem(a, b *catalog.Item) bool {
+func sameItem(a, b *manifest.Supply) bool {
 	x, err1 := json.Marshal(a)
 	y, err2 := json.Marshal(b)
 	return err1 == nil && err2 == nil && string(x) == string(y)

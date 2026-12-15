@@ -72,10 +72,10 @@ import Testing
 
     @Test func parsesRequests() throws {
         var parser = HTTPMessageParser(kind: .request)
-        let events = try parser.feed(Array("POST /v1/plans?x=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{}".utf8))
+        let events = try parser.feed(Array("POST /v1/stow_plans?x=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{}".utf8))
         guard case .head(let head) = events.first else { Issue.record("no head"); return }
         #expect(head.requestLine?.method == "POST")
-        #expect(head.requestLine?.target == "/v1/plans?x=1")
+        #expect(head.requestLine?.target == "/v1/stow_plans?x=1")
         #expect(parser.isComplete)
     }
 }

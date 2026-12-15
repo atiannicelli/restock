@@ -16,6 +16,11 @@ func main() {
 	if len(args) > 0 {
 		switch args[0] {
 		case "version", "--version", "-version":
+			if len(args) > 1 && args[1] == "--manifest-key" {
+				// What the build trusts to sign the catalog; empty when no key was baked in.
+				fmt.Println(config.ManifestPublicKey)
+				return
+			}
 			fmt.Println(config.Version)
 			return
 		case "catalog":

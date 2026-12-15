@@ -98,7 +98,7 @@ func NewHash(algorithm string) (hash.Hash, error) {
 	return nil, fmt.Errorf("unsupported checksum algorithm %q", algorithm)
 }
 
-// NormalizeAlgorithm maps algorithm spellings (sha-256, SHA256) to the catalog's names.
+// NormalizeAlgorithm maps algorithm spellings (sha-256, SHA256) to the manifest's names.
 func NormalizeAlgorithm(a string) string {
 	switch strings.ToLower(strings.TrimSpace(a)) {
 	case "sha-256", "sha256", "":

@@ -75,7 +75,7 @@ jobs:
 
       - name: go test (catalog and regions)
         working-directory: harbord
-        run: go test -count=1 ./internal/catalog/... ./internal/regions/...
+        run: go test -count=1 ./internal/manifest/... ./internal/regions/...
 
       - name: Build, sign and verify the catalog with a throwaway key
         env:

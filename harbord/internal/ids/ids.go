@@ -11,12 +11,12 @@ import (
 )
 
 const (
-	Stock     = "stk_"
+	Stores    = "stk_"
 	Job       = "job_"
-	Plan      = "pln_"
+	StowPlan  = "pln_"
 	Alert     = "alr_"
 	Document  = "doc_"
-	Readiness = "rdy_"
+	Seaworthy = "rdy_"
 	Session   = "ses_"
 	Message   = "msg_"
 	Change    = "chg_"

@@ -7,7 +7,7 @@ public struct MountInfo: Equatable, Sendable {
     public var fileSystem: String
     public var isLocal: Bool
     public var isReadOnly: Bool
-    /// "Ignore ownership on this volume" is on.
+    /// "Ignore ownership on this dock" is on.
     public var ignoresOwnership: Bool
 
     public init(mountedOn: String, fileSystem: String, isLocal: Bool = true, isReadOnly: Bool = false, ignoresOwnership: Bool = false) {

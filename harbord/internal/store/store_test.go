@@ -55,19 +55,19 @@ func TestDocsAndPaging(t *testing.T) {
 	}
 }
 
-func TestStockEntryKeepsInternalFields(t *testing.T) {
+func TestStoreEntryKeepsInternalFields(t *testing.T) {
 	ctx := context.Background()
 	db, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	e := &model.StockEntry{ID: "stk_1", ItemID: "nhs-medicines"}
+	e := &model.StoreEntry{ID: "stk_1", SupplyID: "nhs-medicines"}
 	e.Internal.Path = "library/stk_1/2025-01"
-	if err := db.Put(ctx, KindStock, e.ID, e); err != nil {
+	if err := db.Put(ctx, KindStore, e.ID, e); err != nil {
 		t.Fatal(err)
 	}
-	got, err := List[*model.StockEntry](ctx, db, KindStock, Query{})
+	got, err := List[*model.StoreEntry](ctx, db, KindStore, Query{})
 	if err != nil || len(got) != 1 || got[0].Internal.Path != e.Internal.Path {
 		t.Fatalf("%v %+v", err, got)
 	}
@@ -87,7 +87,7 @@ func TestKVAndLogs(t *testing.T) {
 	if err := db.PutKV(ctx, "settings", model.DefaultSettings("https://x/")); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := db.GetKV(ctx, "settings", &s); !ok || err != nil || s.Catalog.URL != "https://x/" {
+	if ok, err := db.GetKV(ctx, "settings", &s); !ok || err != nil || s.Manifest.URL != "https://x/" {
 		t.Fatalf("%v %v %+v", ok, err, s)
 	}
 	for _, m := range []string{"a", "b", "c"} {

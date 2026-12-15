@@ -113,7 +113,7 @@ final class LockedClock: @unchecked Sendable {
              validate: @escaping @Sendable (NSXPCConnection) -> Bool = { _ in true }) {
             self.runner = runner
             let probe = FakeProbe(mounts: [
-                "/Volumes/Stockpile": MountInfo(mountedOn: "/Volumes/Stockpile", fileSystem: probeFS),
+                "/Volumes/Stores": MountInfo(mountedOn: "/Volumes/Stores", fileSystem: probeFS),
             ])
             let actions = HelperActions(runner: runner, probe: probe, paths: HelperPaths(harbord: "/nonexistent/harbord"))
             delegate = HelperListenerDelegate(service: HelperService(actions: actions, version: "1.2.3 (45)"), validate: validate)
@@ -136,10 +136,10 @@ final class LockedClock: @unchecked Sendable {
         let client = server.client
         #expect(try await client.version() == "1.2.3 (45)")
         try await client.prepareService()
-        try await client.prepareVolume(mountPoint: "/Volumes/Stockpile")
+        try await client.prepareDock(mountPoint: "/Volumes/Stores")
         try await client.apply(.autorestart)
         #expect(server.runner.changes.contains("/bin/mkdir -p /Library/Logs/SnugHarbor"))
-        #expect(server.runner.changes.contains("/bin/mkdir -p /Volumes/Stockpile/SnugHarbor/staging"))
+        #expect(server.runner.changes.contains("/bin/mkdir -p /Volumes/Stores/SnugHarbor/staging"))
         #expect(server.runner.changes.last == "/usr/bin/pmset -a autorestart 1")
     }
 
@@ -150,8 +150,8 @@ final class LockedClock: @unchecked Sendable {
             try await client.apply(.firewallAllow)
         }
         let travel = Server(probeFS: "exfat")
-        await #expect(throws: PrivilegedHelperError.failed("/Volumes/Stockpile is formatted as exfat. Erase it as APFS to use it for Snug Harbor.")) {
-            try await travel.client.prepareVolume(mountPoint: "/Volumes/Stockpile")
+        await #expect(throws: PrivilegedHelperError.failed("/Volumes/Stores is formatted as exfat. Erase it as APFS to use it for Snug Harbor.")) {
+            try await travel.client.prepareDock(mountPoint: "/Volumes/Stores")
         }
         await #expect(throws: PrivilegedHelperError.failed("Snug Harbor's setup helper can't apply background_item.")) {
             try await client.apply(.backgroundItem)
@@ -162,15 +162,15 @@ final class LockedClock: @unchecked Sendable {
     @Test func aDriveBlockedByMacOSPointsAtFullDiskAccess() async {
         let server = Server(runner: RecordingRunner { command in
             command.path == "/bin/mkdir"
-                ? CommandOutput(status: 1, stderr: "mkdir: /Volumes/Stockpile/SnugHarbor: Operation not permitted\n")
+                ? CommandOutput(status: 1, stderr: "mkdir: /Volumes/Stores/SnugHarbor: Operation not permitted\n")
                 : directory(uid: 401, gid: 401)(command)
         })
         await #expect {
-            try await server.client.prepareVolume(mountPoint: "/Volumes/Stockpile")
+            try await server.client.prepareDock(mountPoint: "/Volumes/Stores")
         } throws: { error in
             guard let error = error as? PrivilegedHelperError,
                   case .needsFullDiskAccess(let message) = error else { return false }
-            return error.isFullDiskAccess && message.hasPrefix("macOS won't let Snug Harbor write to /Volumes/Stockpile")
+            return error.isFullDiskAccess && message.hasPrefix("macOS won't let Snug Harbor write to /Volumes/Stores")
                 && message.contains("Full Disk Access")
         }
     }

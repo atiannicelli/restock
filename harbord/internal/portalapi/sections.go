@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
@@ -38,24 +38,24 @@ type section struct {
 	Phase     string  `json:"phase"`
 }
 
-// served pairs a serving stock entry with its catalog item.
+// served pairs a serving store entry with its supply.
 type served struct {
-	entry *model.StockEntry
-	item  *catalog.Item
+	entry *model.StoreEntry
+	item  *manifest.Supply
 }
 
-func (s *Server) item(id string) (*catalog.Item, bool) {
-	if snap := s.d.Catalog(); snap != nil {
-		if it, ok := snap.Item(id); ok {
+func (s *Server) item(id string) (*manifest.Supply, bool) {
+	if snap := s.d.Manifest(); snap != nil {
+		if it, ok := snap.Supply(id); ok {
 			return it, true
 		}
 	}
 	return nil, false
 }
 
-// served returns the serving stock entries (ready, updating or offline) with their catalog items.
+// served returns the serving store entries (ready, updating or offline) with their supplies.
 func (s *Server) served(ctx context.Context) ([]served, error) {
-	entries, err := s.d.Stock(ctx)
+	entries, err := s.d.Stores(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (s *Server) served(ctx context.Context) ([]served, error) {
 		if !serving(e) {
 			continue
 		}
-		it, ok := s.item(e.ItemID)
+		it, ok := s.item(e.SupplyID)
 		if !ok {
 			continue
 		}
@@ -101,31 +101,31 @@ func (s *Server) section(ctx context.Context, id string, all []served) section {
 		sec.Reason = ptr("coming_later")
 		return sec
 	}
-	var in []model.StockEntry
+	var in []model.StoreEntry
 	online := 0
 	for _, sv := range all {
 		if id != "sources" && sv.item.Serve.Section != id {
 			continue
 		}
 		in = append(in, *sv.entry)
-		if sv.entry.State != model.StockOffline {
+		if sv.entry.State != model.StoreOffline {
 			online++
 		}
 	}
 	sec.ItemCount = len(in)
 	switch {
 	case len(in) == 0:
-		sec.Reason = ptr("not_stocked")
+		sec.Reason = ptr("not_stowed")
 	case id == "sources":
 		sec.Available = true
 	case online == 0:
-		sec.Reason = ptr("volume_offline")
+		sec.Reason = ptr("dock_offline")
 	default:
 		sec.Available = true
 		if hook := s.d.Sections[id]; hook != nil {
-			var onlineEntries []model.StockEntry
+			var onlineEntries []model.StoreEntry
 			for _, e := range in {
-				if e.State != model.StockOffline {
+				if e.State != model.StoreOffline {
 					onlineEntries = append(onlineEntries, e)
 				}
 			}

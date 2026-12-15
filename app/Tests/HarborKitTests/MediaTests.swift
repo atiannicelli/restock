@@ -24,10 +24,10 @@ func mediaModel(fresh: Bool = false, passwords: any PasswordStore = FakePassword
 
 @MainActor
 @Suite struct MediaTests {
-    @Test func stockedJellyfinReportsItsAddresses() async throws {
+    @Test func stowedJellyfinReportsItsAddresses() async throws {
         let model = try await mediaModel()
         #expect(model.lastError == nil)
-        #expect(model.isStocked)
+        #expect(model.isStowed)
         #expect(model.status?.state == .running)
         #expect(model.status?.folders.map(\.library) == ["Movies", "TV", "Music", "Audiobooks"])
         #expect(model.serverURL == "http://harbor.local/media")
@@ -94,9 +94,9 @@ func mediaModel(fresh: Bool = false, passwords: any PasswordStore = FakePassword
 
     @Test func peopleWaitForJellyfin() async throws {
         let model = try await mediaModel(fresh: true)
-        #expect(!model.isStocked)
+        #expect(!model.isStowed)
         #expect(model.status?.state == .unavailable)
         #expect(await model.addPerson("Sam") == false)
-        #expect(model.lastError == "Jellyfin isn't stocked and set up yet.")
+        #expect(model.lastError == "Jellyfin isn't stowed and set up yet.")
     }
 }

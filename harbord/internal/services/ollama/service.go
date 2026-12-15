@@ -1,4 +1,4 @@
-// Package ollama runs the stocked Ollama runtime under the supervisor and is the daemon's only client of its API:
+// Package ollama runs the stowed Ollama runtime under the supervisor and is the daemon's only client of its API:
 // the pipeline pulls and checks models through it (core.OllamaPuller) and Ask chats through it (ollamaapi.Chatter).
 package ollama
 
@@ -23,18 +23,18 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/supervisor"
 )
 
-// ServiceID is the catalog serve.service and admin ServiceId of Ollama.
+// ServiceID is the manifest serve.service and admin ServiceId of Ollama.
 const ServiceID = "ollama"
 
 // Options configure the Ollama service.
 type Options struct {
 	Config     *config.Config
 	Supervisor *supervisor.Supervisor
-	// ModelsDir returns the model store (<models volume>/SnugHarbor/models), or "" while that volume is offline.
+	// ModelsDir returns the model store (<models dock>/SnugHarbor/models), or "" while that dock is offline.
 	ModelsDir func() string
 	// BaseURL is Ollama's origin. By default, http://Config.OllamaAddr().
 	BaseURL string
-	// Linger keeps Ollama running this long after the last pipeline call when no model is stocked (default 2 min).
+	// Linger keeps Ollama running this long after the last pipeline call when no model is stowed (default 2 min).
 	Linger time.Duration
 	// StartWait bounds how long a pipeline call waits for Ollama to start (default 2 min).
 	StartWait time.Duration
@@ -57,7 +57,7 @@ type Service struct {
 
 	mu       sync.Mutex
 	runtime  *runtimeEntry
-	models   map[string]string // stock id -> Ollama name
+	models   map[string]string // store id -> Ollama name
 	ops      int
 	lingerT  *time.Timer
 	lingerOn bool
@@ -66,7 +66,7 @@ type Service struct {
 }
 
 type runtimeEntry struct {
-	stockID, dir, binary, version string
+	storeID, dir, binary, version string
 }
 
 var (
@@ -76,8 +76,8 @@ var (
 )
 
 const (
-	reasonNoModels      = "No models stocked"
-	reasonModelsOffline = "The models volume is offline"
+	reasonNoModels      = "No models stowed"
+	reasonModelsOffline = "The models dock is offline"
 )
 
 var inferenceLibraryLine = regexp.MustCompile(`msg="inference compute".*?\blibrary=("?)([^" ]+)`)
@@ -151,7 +151,7 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 		if err != nil {
 			return err
 		}
-		rt := &runtimeEntry{stockID: sv.Entry.ID, dir: sv.Dir, binary: bin}
+		rt := &runtimeEntry{storeID: sv.Entry.ID, dir: sv.Dir, binary: bin}
 		if sv.Entry.Version != nil {
 			rt.version = *sv.Entry.Version
 		}
@@ -163,7 +163,7 @@ func (s *Service) Activate(ctx context.Context, sv core.Served) error {
 	}
 	name := ModelName(sv)
 	if name == "" {
-		return fmt.Errorf("ollama: %s has no model name: %w", sv.Entry.ItemID, core.ErrFormat)
+		return fmt.Errorf("ollama: %s has no model name: %w", sv.Entry.SupplyID, core.ErrFormat)
 	}
 	s.mu.Lock()
 	s.models[sv.Entry.ID] = name
@@ -179,7 +179,7 @@ func (s *Service) Deactivate(ctx context.Context, sv core.Served) error {
 	}
 	s.mu.Lock()
 	if isRuntime(sv) {
-		if s.runtime != nil && s.runtime.stockID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.runtime.dir) {
+		if s.runtime != nil && s.runtime.storeID == sv.Entry.ID && (sv.Dir == "" || sv.Dir == s.runtime.dir) {
 			s.runtime = nil
 		}
 	} else {
@@ -252,8 +252,8 @@ func (s *Service) wanted() bool {
 	return s.runtime != nil && s.modelsDir() != "" && (len(s.models) > 0 || s.ops > 0 || s.lingerOn)
 }
 
-// Refresh re-applies the runtime, models directory and wanted state, for example after the models volume comes
-// back or the models volume preference changes.
+// Refresh re-applies the runtime, models directory and wanted state, for example after the models dock comes
+// back or the models dock preference changes.
 func (s *Service) Refresh(context.Context) {
 	s.mu.Lock()
 	rt, n, busy := s.runtime, len(s.models), s.ops > 0 || s.lingerOn
@@ -300,17 +300,17 @@ func (s *Service) Refresh(context.Context) {
 	}
 }
 
-// acquire makes Ollama wanted for a pipeline call (a pull before any model is stocked, say) and waits until it
+// acquire makes Ollama wanted for a pipeline call (a pull before any model is stowed, say) and waits until it
 // runs. release lets it stop again after the linger period when nothing else needs it.
 func (s *Service) acquire(ctx context.Context) (release func(), err error) {
 	s.mu.Lock()
 	if s.runtime == nil {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("%w: the Ollama runtime is not stocked", ErrDown)
+		return nil, fmt.Errorf("%w: the Ollama runtime is not stowed", ErrDown)
 	}
 	if s.modelsDir() == "" {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("%w: the models volume is offline", ErrDown)
+		return nil, fmt.Errorf("%w: the models dock is offline", ErrDown)
 	}
 	s.ops++
 	if s.lingerT != nil {

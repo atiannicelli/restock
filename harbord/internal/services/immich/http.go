@@ -21,14 +21,14 @@ type Status struct {
 	State       string  `json:"state"`
 	StateReason *string `json:"state_reason"`
 	// Runtime is the containers agent's own state, which adds waiting_for_login, or "not_installed" while Apple's
-	// container runtime is missing, or "" while Immich isn't stocked.
+	// container runtime is missing, or "" while Immich isn't stowed.
 	Runtime string `json:"runtime"`
-	// RuntimeVersion and RuntimePackage are the stocked runtime installer; RuntimeInstalled is the version on the
+	// RuntimeVersion and RuntimePackage are the stowed runtime installer; RuntimeInstalled is the version on the
 	// Mac. The app has harbor-helper install the package when it's missing or differs.
 	RuntimeVersion   *string `json:"runtime_version"`
 	RuntimePackage   *string `json:"runtime_package"`
 	RuntimeInstalled *string `json:"runtime_installed"`
-	StockID          *string `json:"stock_id"`
+	StoreID          *string `json:"store_id"`
 	Version          *string `json:"version"`
 	// ServerURLs are the addresses to enter in the Immich apps, the Bonjour name first.
 	ServerURLs []string `json:"server_urls"`
@@ -49,7 +49,7 @@ type Status struct {
 
 // Drive is the media drive the photo library is on.
 type Drive struct {
-	VolumeID      string `json:"volume_id"`
+	DockID        string `json:"dock_id"`
 	Name          string `json:"name"`
 	Online        bool   `json:"online"`
 	CapacityBytes int64  `json:"capacity_bytes"`
@@ -103,7 +103,7 @@ func strp(s string) *string {
 	return &s
 }
 
-// RuntimeState is the containers agent's state, "not_installed", or "" while Immich isn't stocked.
+// RuntimeState is the containers agent's state, "not_installed", or "" while Immich isn't stowed.
 func (s *Service) RuntimeState() string {
 	s.mu.Lock()
 	srv, last, up := s.server, s.last, s.agentUp
@@ -129,7 +129,7 @@ func (s *Service) SupervisorState() (string, string) {
 	}
 	switch rt := s.RuntimeState(); rt {
 	case "":
-		return "stopped", reasonNotStocked
+		return "stopped", reasonNotStowed
 	case "not_installed":
 		return "stopped", reasonNoRuntime
 	case containers.StateWaitingForLogin:
@@ -153,8 +153,8 @@ func (s *Service) Running() bool {
 	return s.server != nil && s.agentUp && s.last.State == containers.StateRunning
 }
 
-// Stocked reports whether Immich's images are stocked.
-func (s *Service) Stocked() bool {
+// Stowed reports whether Immich's images are stowed.
+func (s *Service) Stowed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.server != nil
@@ -182,7 +182,7 @@ func (s *Service) Library() (string, bool) {
 	if srv == nil {
 		return "", false
 	}
-	root, ok := s.root(srv.volumeID)
+	root, ok := s.root(srv.dockID)
 	if !ok {
 		return "", false
 	}
@@ -212,8 +212,8 @@ func (s *Service) ServerURLs() []string {
 
 // Control starts, stops or restarts Immich for the admin (Services). A stop holds until the next start.
 func (s *Service) Control(ctx context.Context, verb string) error {
-	if !s.Stocked() {
-		return problem.Conflict("media_not_stocked", "Immich is not stocked.")
+	if !s.Stowed() {
+		return problem.Conflict("media_not_stowed", "Immich is not stowed.")
 	}
 	switch verb {
 	case "start":
@@ -291,10 +291,10 @@ func (s *Service) Status(ctx context.Context) Status {
 		ServerURLs: s.ServerURLs(), Containers: []ContainerRow{}, Models: models, MapStyle: strp(st.MapStyle)}
 	if srv != nil {
 		out.MemoryBytes = MemoryReserve
-		out.StockID = strp(srv.stockID)
+		out.StoreID = strp(srv.storeID)
 		out.Version = strp(s.Version())
-		if v, ok := s.volume(srv.volumeID); ok {
-			out.Drive = &Drive{VolumeID: v.ID, Name: v.Name, Online: v.State != "offline",
+		if v, ok := s.dock(srv.dockID); ok {
+			out.Drive = &Drive{DockID: v.ID, Name: v.Name, Online: v.State != "offline",
 				CapacityBytes: v.CapacityBytes, FreeBytes: v.FreeBytes}
 		}
 		if lib, ok := s.Library(); ok {
@@ -389,17 +389,17 @@ func (s *Service) MountPortal(mux *http.ServeMux, prefix string, section func(ct
 
 // SectionState is the portal's photos section hook: available while Immich runs. While the runtime waits for the
 // admin to log in, the reason is waiting_for_login.
-func (s *Service) SectionState(context.Context, []model.StockEntry) (bool, string) {
+func (s *Service) SectionState(context.Context, []model.StoreEntry) (bool, string) {
 	switch s.RuntimeState() {
 	case "":
-		return false, "not_stocked"
+		return false, "not_stowed"
 	case containers.StateRunning:
 		return true, ""
 	case containers.StateWaitingForLogin:
 		return false, "waiting_for_login"
 	}
 	if _, ok := s.Library(); !ok {
-		return false, "volume_offline"
+		return false, "dock_offline"
 	}
 	return false, "service_down"
 }

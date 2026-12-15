@@ -4,7 +4,7 @@ package search
 
 import "errors"
 
-// FileName is the index file inside a stocked version folder.
+// FileName is the index file inside a stowed version folder.
 const FileName = "search.sqlite"
 
 // SchemaVersion is the search.sqlite layout version recorded in its meta table.
@@ -12,9 +12,9 @@ const SchemaVersion = 1
 
 var (
 	// ErrNoIndex means no search index is open.
-	ErrNoIndex = errors.New("no search index stocked")
+	ErrNoIndex = errors.New("no search index stowed")
 	// ErrNoAddresses means the open indexes have no addresses.
-	ErrNoAddresses = errors.New("no address index stocked")
+	ErrNoAddresses = errors.New("no address index stowed")
 	// ErrNotFound means no place has the requested id.
 	ErrNotFound = errors.New("not found")
 )

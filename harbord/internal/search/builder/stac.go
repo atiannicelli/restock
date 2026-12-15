@@ -16,7 +16,7 @@ type File struct {
 	BBox       [4]float64
 }
 
-// IndexURL is the release's STAC item index next to the STAC catalog root.
+// IndexURL is the release's STAC item index next to the STAC manifest root.
 func IndexURL(stacRoot, release string) string {
 	base := strings.TrimSuffix(stacRoot, "catalog.json")
 	if !strings.HasSuffix(base, "/") {

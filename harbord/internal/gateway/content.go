@@ -51,15 +51,15 @@ func serveFile(w http.ResponseWriter, r *http.Request, f *os.File, fi fs.FileInf
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
-// mapData serves /maps/data/{stock_id}/{theme}.pmtiles.
+// mapData serves /maps/data/{store_id}/{theme}.pmtiles.
 func (g *Gateway) mapData(w http.ResponseWriter, r *http.Request) {
-	stockID := r.PathValue("stock_id")
+	storeID := r.PathValue("store_id")
 	theme, ok := strings.CutSuffix(r.PathValue("file"), ".pmtiles")
-	if !ok || !ids.Valid(ids.Stock, stockID) || !themeRe.MatchString(theme) || g.o.MapFile == nil {
+	if !ok || !ids.Valid(ids.Stores, storeID) || !themeRe.MatchString(theme) || g.o.MapFile == nil {
 		notFound(w, r)
 		return
 	}
-	p, ok := g.o.MapFile(stockID, theme)
+	p, ok := g.o.MapFile(storeID, theme)
 	if !ok {
 		notFound(w, r)
 		return
@@ -77,7 +77,7 @@ func (g *Gateway) mapData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Tiles are requested by byte range; revalidating keeps pmtiles.js from mixing ranges of two versions of a file
-	// after a restock.
+	// after a resupply.
 	serveFile(w, r, f, fi, "no-cache")
 }
 
@@ -107,36 +107,36 @@ func (g *Gateway) mapAssets(w http.ResponseWriter, r *http.Request) {
 	serveFile(w, r, f, fi, "public, max-age=86400")
 }
 
-// files serves /files/{stock_id}/... read-only: files, and HTML listings of directories without dot files. Paths
-// can't leave the stock entry's directory, through ".." or symbolic links.
+// files serves /files/{store_id}/... read-only: files, and HTML listings of directories without dot files. Paths
+// can't leave the store entry's directory, through ".." or symbolic links.
 func (g *Gateway) files(w http.ResponseWriter, r *http.Request) {
-	stockID := r.PathValue("stock_id")
-	if !ids.Valid(ids.Stock, stockID) || g.o.FilesDir == nil {
+	storeID := r.PathValue("store_id")
+	if !ids.Valid(ids.Stores, storeID) || g.o.FilesDir == nil {
 		notFound(w, r)
 		return
 	}
-	dir, ok := g.o.FilesDir(stockID)
+	dir, ok := g.o.FilesDir(storeID)
 	if !ok {
 		notFound(w, r)
 		return
 	}
-	serveTree(w, r, dir, strings.TrimPrefix(r.URL.Path, "/files/"+stockID+"/"))
+	serveTree(w, r, dir, strings.TrimPrefix(r.URL.Path, "/files/"+storeID+"/"))
 }
 
-// sourceFiles serves /files/{stock_id}/source/..., the source code stocked with a copyleft item of any kind. Items
+// sourceFiles serves /files/{store_id}/source/..., the source code stowed with a copyleft item of any kind. Items
 // without source code fall through to files.
 func (g *Gateway) sourceFiles(w http.ResponseWriter, r *http.Request) {
-	stockID := r.PathValue("stock_id")
-	if !ids.Valid(ids.Stock, stockID) || g.o.SourceDir == nil {
+	storeID := r.PathValue("store_id")
+	if !ids.Valid(ids.Stores, storeID) || g.o.SourceDir == nil {
 		g.files(w, r)
 		return
 	}
-	dir, ok := g.o.SourceDir(stockID)
+	dir, ok := g.o.SourceDir(storeID)
 	if !ok {
 		g.files(w, r)
 		return
 	}
-	serveTree(w, r, dir, strings.TrimPrefix(r.URL.Path, "/files/"+stockID+"/source/"))
+	serveTree(w, r, dir, strings.TrimPrefix(r.URL.Path, "/files/"+storeID+"/source/"))
 }
 
 func serveTree(w http.ResponseWriter, r *http.Request, dir, rel string) {

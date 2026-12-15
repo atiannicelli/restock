@@ -1,4 +1,4 @@
-// Package ask is the portal's Ask chat: a local Ollama model that answers from the stockpile through tools, with
+// Package ask is the portal's Ask chat: a local Ollama model that answers from the stores through tools, with
 // numbered citations, a FIFO generation queue, server-sent events and sessions owned by the browser's cookie.
 package ask
 
@@ -26,7 +26,7 @@ const (
 
 // Settings is the part of the admin AiSettings that Ask and documents use.
 type Settings struct {
-	// ChatModel and EmbeddingModel are stock ids; "" picks the default.
+	// ChatModel and EmbeddingModel are store ids; "" picks the default.
 	ChatModel            string
 	EmbeddingModel       string
 	KeepAlive            time.Duration
@@ -76,9 +76,9 @@ func (s Settings) withDefaults() Settings {
 	return s
 }
 
-// Model is a stocked Ollama model, from the stock entry and its catalog item.
+// Model is a stowed Ollama model, from the store entry and its supply.
 type Model struct {
-	StockID string
+	StoreID string
 	// Name is the Ollama model name, for example "qwen3:8b".
 	Name          string
 	Title         string
@@ -106,7 +106,7 @@ type Options struct {
 	Chatter ollamaapi.Chatter
 	// Settings returns the current AI settings; nil reads the AiSettings stored under SettingsKey.
 	Settings func(ctx context.Context) Settings
-	// Models lists the stocked models. Nil treats every model Ollama has as stocked.
+	// Models lists the stowed models. Nil treats every model Ollama has as stowed.
 	Models func(ctx context.Context) ([]Model, error)
 	// Budget is the GPU memory budget for model fit; nil uses sysinfo.Budget.
 	Budget func() int64
@@ -277,9 +277,9 @@ func modelKey(name string) string {
 	return name
 }
 
-// stocked returns the stocked models with Ollama's capabilities when it reports them. up is false when Ollama
-// can't be reached; the stocked list is still returned so status can name the model.
-func (s *Service) stocked(ctx context.Context) (models []Model, up bool) {
+// stowed returns the stowed models with Ollama's capabilities when it reports them. up is false when Ollama
+// can't be reached; the stowed list is still returned so status can name the model.
+func (s *Service) stowed(ctx context.Context) (models []Model, up bool) {
 	inst, err := s.installed(ctx)
 	up = err == nil
 	byName := map[string]ollamaapi.ModelInfo{}
@@ -295,7 +295,7 @@ func (s *Service) stocked(ctx context.Context) (models []Model, up bool) {
 	}
 	list, err := s.opts.Models(ctx)
 	if err != nil {
-		s.log.Warn("listing stocked models", "err", err)
+		s.log.Warn("listing stowed models", "err", err)
 	}
 	for _, m := range list {
 		if up {
@@ -315,11 +315,11 @@ func (s *Service) stocked(ctx context.Context) (models []Model, up bool) {
 	return models, up
 }
 
-// chatModel picks the chat model: the configured one when it's stocked and supports tools, otherwise the largest
-// stocked tools model that fits the GPU budget (the smallest one when none fits). reason is "" when Ask can run.
+// chatModel picks the chat model: the configured one when it's stowed and supports tools, otherwise the largest
+// stowed tools model that fits the GPU budget (the smallest one when none fits). reason is "" when Ask can run.
 func (s *Service) chatModel(ctx context.Context) (*Model, string) {
 	st := s.settings(ctx)
-	models, up := s.stocked(ctx)
+	models, up := s.stowed(ctx)
 	var chat, tools []Model
 	for _, m := range models {
 		if m.chat() {
@@ -341,7 +341,7 @@ func (s *Service) chatModel(ctx context.Context) (*Model, string) {
 	pick := func() Model {
 		if st.ChatModel != "" {
 			for _, m := range tools {
-				if m.StockID == st.ChatModel || m.Name == st.ChatModel {
+				if m.StoreID == st.ChatModel || m.Name == st.ChatModel {
 					return m
 				}
 			}
@@ -367,8 +367,8 @@ func (s *Service) chatModel(ctx context.Context) (*Model, string) {
 	return &m, ""
 }
 
-// EmbeddingModel returns the Ollama name of the embedding model documents use: the configured one when stocked,
-// else the first stocked model with the embedding capability, or "" when none is stocked.
+// EmbeddingModel returns the Ollama name of the embedding model documents use: the configured one when stowed,
+// else the first stowed model with the embedding capability, or "" when none is stowed.
 func (s *Service) EmbeddingModel(ctx context.Context) string {
 	if m := s.EmbeddingChoice(ctx); m != nil {
 		return m.Name
@@ -379,11 +379,11 @@ func (s *Service) EmbeddingModel(ctx context.Context) string {
 // EmbeddingChoice returns the embedding model documents use (see EmbeddingModel), or nil.
 func (s *Service) EmbeddingChoice(ctx context.Context) *Model {
 	st := s.settings(ctx)
-	models, _ := s.stocked(ctx)
+	models, _ := s.stowed(ctx)
 	var emb []Model
 	for _, m := range models {
 		if m.has("embedding") {
-			if st.EmbeddingModel != "" && (m.StockID == st.EmbeddingModel || m.Name == st.EmbeddingModel) {
+			if st.EmbeddingModel != "" && (m.StoreID == st.EmbeddingModel || m.Name == st.EmbeddingModel) {
 				return &m
 			}
 			emb = append(emb, m)
@@ -396,7 +396,7 @@ func (s *Service) EmbeddingChoice(ctx context.Context) *Model {
 	return &emb[0]
 }
 
-// ChatModel returns the model Ask uses (the setting, or the automatic choice), or nil when none is stocked.
+// ChatModel returns the model Ask uses (the setting, or the automatic choice), or nil when none is stowed.
 func (s *Service) ChatModel(ctx context.Context) *Model {
 	m, _ := s.chatModel(ctx)
 	return m

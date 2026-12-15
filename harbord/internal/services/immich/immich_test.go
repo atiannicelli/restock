@@ -107,20 +107,20 @@ func (a *fakeAgent) Exec(_ context.Context, r containers.ExecRequest) error {
 	return os.WriteFile(r.Output, []byte("-- dump\n"), 0o600)
 }
 
-func (a *fakeAgent) BackupVolume(_ context.Context, volume, path string) error {
+func (a *fakeAgent) BackupVolume(_ context.Context, dock, path string) error {
 	a.mu.Lock()
-	a.backups = append(a.backups, volume)
+	a.backups = append(a.backups, dock)
 	a.mu.Unlock()
 	return os.WriteFile(path, []byte("ext4"), 0o600)
 }
 
-func (a *fakeAgent) RestoreVolume(_ context.Context, volume, path string) error {
+func (a *fakeAgent) RestoreVolume(_ context.Context, dock, path string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.stack != nil {
 		return errors.New("the stack still runs")
 	}
-	a.restores = append(a.restores, volume+"="+path)
+	a.restores = append(a.restores, dock+"="+path)
 	return nil
 }
 
@@ -264,15 +264,15 @@ func (f *fakeImmich) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type harness struct {
-	t        *testing.T
-	dir      string
-	cfg      *config.Config
-	svc      *Service
-	agent    *fakeAgent
-	launcher *fakeLauncher
-	immich   *fakeImmich
-	alerts   *fakeAlerts
-	restocks []string
+	t          *testing.T
+	dir        string
+	cfg        *config.Config
+	svc        *Service
+	agent      *fakeAgent
+	launcher   *fakeLauncher
+	immich     *fakeImmich
+	alerts     *fakeAlerts
+	resupplies []string
 
 	mu     sync.Mutex
 	online bool
@@ -317,17 +317,17 @@ func newHarness(t *testing.T) *harness {
 	h.svc = New(Options{
 		Config: h.cfg, KV: &mapKV{m: map[string][]byte{}}, BaseURL: srv.URL, Agent: h.agent, Launcher: h.launcher,
 		Alerts: h.alerts, TZ: "Europe/Paris",
-		VolumeRoot: func(id string) (string, bool) {
+		DockRoot: func(id string) (string, bool) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			return filepath.Join(dir, "vol", id, "Snug Harbor"), h.online
 		},
-		Volume: func(id string) (model.Volume, bool) {
-			return model.Volume{ID: id, Name: "Media", Kind: "external", State: "online", CapacityBytes: 4e12, FreeBytes: 3e12}, true
+		Dock: func(id string) (model.Dock, bool) {
+			return model.Dock{ID: id, Name: "Media", Kind: "external", State: "online", CapacityBytes: 4e12, FreeBytes: 3e12}, true
 		},
-		Restock: func(_ context.Context, id string) error {
+		Resupply: func(_ context.Context, id string) error {
 			h.mu.Lock()
-			h.restocks = append(h.restocks, id)
+			h.resupplies = append(h.resupplies, id)
 			h.mu.Unlock()
 			return nil
 		},
@@ -383,7 +383,7 @@ func imagesTar(t *testing.T, path, version string, names ...string) {
 func (h *harness) served(item, version, dir string) core.Served {
 	v := version
 	return core.Served{Item: nil, Dir: dir,
-		Entry: &model.StockEntry{ID: "stk_" + item + "_" + version, ItemID: item, Version: &v, VolumeID: "vol_a"}}
+		Entry: &model.StoreEntry{ID: "stk_" + item + "_" + version, SupplyID: item, Version: &v, DockID: "vol_a"}}
 }
 
 func (h *harness) server(version string) core.Served {
@@ -416,7 +416,7 @@ func (h *harness) installRuntime() {
 	}
 }
 
-// start stocks everything and runs Immich's setup.
+// start stows everything and runs Immich's setup.
 func (h *harness) start(version string) {
 	h.t.Helper()
 	ctx := context.Background()
@@ -447,7 +447,7 @@ func TestStackAndSetup(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 
-	// Stocked but no runtime: nothing is loaded, and Status says why.
+	// Stowed but no runtime: nothing is loaded, and Status says why.
 	if err := h.svc.Activate(ctx, h.server("3.4.2")); err != nil {
 		t.Fatal(err)
 	}
@@ -563,11 +563,11 @@ func TestStackAndSetup(t *testing.T) {
 	if h.agent.current() != nil {
 		t.Fatal("still running with the drive offline")
 	}
-	if ok, reason := h.svc.SectionState(ctx, nil); ok || reason != "volume_offline" {
+	if ok, reason := h.svc.SectionState(ctx, nil); ok || reason != "dock_offline" {
 		t.Fatalf("section %v %s", ok, reason)
 	}
 
-	// Unstocking unloads the agent.
+	// Unstowing unloads the agent.
 	if err := h.svc.Deactivate(ctx, h.server("3.4.2")); err != nil {
 		t.Fatal(err)
 	}
@@ -581,9 +581,9 @@ func TestModelRevision(t *testing.T) {
 	ctx := context.Background()
 	h.start("3.4.2")
 
-	// Without models stocked, Immich's own default revision applies: don't pin a stale one.
+	// Without models stowed, Immich's own default revision applies: don't pin a stale one.
 	if got := mlRevision(h); got != "" {
-		t.Fatalf("revision set with no models stocked: %q", got)
+		t.Fatalf("revision set with no models stowed: %q", got)
 	}
 
 	// The adapter records the revision that named the cache folders; it is what Immich must be told to read.
@@ -609,7 +609,7 @@ func TestModelRevision(t *testing.T) {
 	}
 }
 
-// writeModel makes the stock layout of one model: <modelDir>/<revision>/model.onnx.
+// writeModel makes the on-disk layout of one model: <modelDir>/<revision>/model.onnx.
 func writeModel(t *testing.T, modelDir, revision string) {
 	t.Helper()
 	dir := filepath.Join(modelDir, revision)
@@ -675,14 +675,14 @@ func TestUpgradeBackupRollback(t *testing.T) {
 	if h.alerts.get("media_upgrade_waiting") == "" {
 		t.Fatal("no upgrade alert")
 	}
-	if err := h.svc.ApproveUpgrade(ctx, "v4.0.0"); err != nil || len(h.restocks) != 1 {
-		t.Fatalf("approve: %v, restocks %v", err, h.restocks)
+	if err := h.svc.ApproveUpgrade(ctx, "v4.0.0"); err != nil || len(h.resupplies) != 1 {
+		t.Fatalf("approve: %v, resupplies %v", err, h.resupplies)
 	}
 	if why := h.svc.HoldUpgrade(next, "v3.4.2", "v4.0.0"); why != "" {
 		t.Fatalf("still held after approval: %s", why)
 	}
 
-	// The switch dumps the database while it runs and copies the volume once stopped.
+	// The switch dumps the database while it runs and copies the dock once stopped.
 	if err := h.svc.Activate(ctx, next); err != nil {
 		t.Fatal(err)
 	}
@@ -702,7 +702,7 @@ func TestUpgradeBackupRollback(t *testing.T) {
 		t.Fatalf("backup status %+v", s.Backup)
 	}
 
-	// Rolling back restores the volume and runs the old images, which the runtime still has.
+	// Rolling back restores the dock and runs the old images, which the runtime still has.
 	h.immich.mu.Lock()
 	h.immich.version = "3.4.2"
 	h.immich.mu.Unlock()
@@ -726,7 +726,7 @@ func TestUpgradeBackupRollback(t *testing.T) {
 		t.Fatal("a new version isn't held after a rollback")
 	}
 
-	// Approving the stocked version again switches forward, restoring nothing: the 3.4.2 data is backed up again.
+	// Approving the stowed version again switches forward, restoring nothing: the 3.4.2 data is backed up again.
 	h.immich.mu.Lock()
 	h.immich.version = "4.0.0"
 	h.immich.mu.Unlock()
@@ -751,8 +751,8 @@ func TestAccounts(t *testing.T) {
 
 	h := newHarness(t)
 	ctx := context.Background()
-	if _, err := h.svc.CreateAccount(ctx, "Sam", "pw"); !isProblem(err, "media_not_stocked") {
-		t.Fatalf("before stocking: %v", err)
+	if _, err := h.svc.CreateAccount(ctx, "Sam", "pw"); !isProblem(err, "media_not_stowed") {
+		t.Fatalf("before stowing: %v", err)
 	}
 	h.start("3.4.2")
 	a, err := h.svc.CreateAccount(ctx, "Sam Smith", "pw1")
@@ -831,7 +831,7 @@ func TestStatusContract(t *testing.T) {
 		return w.Code, out
 	}
 	if code, out := do("GET", "/v1/photos", ""); code != 200 || out["runtime"] != "" {
-		t.Fatalf("before stocking: %d %v", code, out)
+		t.Fatalf("before stowing: %d %v", code, out)
 	}
 	if code, _ := do("GET", "/v1/photos/admin", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("admin before setup: %d", code)

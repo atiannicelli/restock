@@ -3,9 +3,9 @@ import OpenAPIRuntime
 import HarborAPI
 
 
-/// The catalog the mock serves, built from `Fixtures/catalog.json` by `packaging/catalog/build_catalog.py`.
-public struct MockCatalog: Sendable {
-    public struct KitDefinition: Decodable, Sendable {
+/// The manifest the mock serves, built from `Fixtures/catalog.json` by `packaging/catalog/build_catalog.py`.
+public struct MockManifest: Sendable {
+    public struct LoadoutDefinition: Decodable, Sendable {
         public struct Entry: Decodable, Sendable {
             public var item: String
             public var variant: String?
@@ -33,11 +33,13 @@ public struct MockCatalog: Sendable {
         var version: String
         var builtAt: Date
         var commit: String?
-        var items: [Schemas.Schema]
-        var kits: [KitDefinition]
+        var supplies: [Schemas.Schema]
+        var loadouts: [LoadoutDefinition]
 
         enum CodingKeys: String, CodingKey {
-            case version, commit, items, kits
+            case version, commit
+            case supplies = "items"
+            case loadouts = "kits"
             case builtAt = "built_at"
         }
     }
@@ -45,8 +47,8 @@ public struct MockCatalog: Sendable {
     public var version: String
     public var builtAt: Date
     public var commit: String?
-    public var items: [Schemas.Schema]
-    public var kits: [KitDefinition]
+    public var supplies: [Schemas.Schema]
+    public var loadouts: [LoadoutDefinition]
     private var index: [String: Int]
 
     public init(data: Data) throws {
@@ -54,17 +56,17 @@ public struct MockCatalog: Sendable {
         version = file.version
         builtAt = file.builtAt
         commit = file.commit
-        items = file.items
-        kits = file.kits
-        index = Dictionary(uniqueKeysWithValues: file.items.enumerated().map { ($1.id, $0) })
+        supplies = file.supplies
+        loadouts = file.loadouts
+        index = Dictionary(uniqueKeysWithValues: file.supplies.enumerated().map { ($1.id, $0) })
     }
 
-    public static func bundled() throws -> MockCatalog {
-        try MockCatalog(data: Data(contentsOf: MockFixtures.url("catalog")))
+    public static func bundled() throws -> MockManifest {
+        try MockManifest(data: Data(contentsOf: MockFixtures.url("catalog")))
     }
 
-    public func item(_ id: String) -> Schemas.Schema? {
-        index[id].map { items[$0] }
+    public func supply(_ id: String) -> Schemas.Schema? {
+        index[id].map { supplies[$0] }
     }
 
     public static let categoryTitles: [Schemas.CatalogCategory: (String, String)] = [
@@ -122,7 +124,7 @@ public enum MockFixtures {
     public static func state(now: Date = Date(), fresh: Bool = false) throws -> MockState {
         let data = try Data(contentsOf: url("state"))
         var state = try decoder(shift: now.timeIntervalSince(anchor)).decode(MockState.self, from: data)
-        state.checkTemplate = state.readinessRuns.first { $0.level == .full }?.checks ?? []
+        state.checkTemplate = state.seaworthyRuns.first { $0.level == .full }?.checks ?? []
         if fresh { state.resetForOnboarding() }
         return state
     }
@@ -132,51 +134,51 @@ public enum MockFixtures {
 public struct MockState: Decodable, Sendable {
     public var system: Schemas.System
     public var settings: Schemas.Settings
-    public var volumes: [Schemas.Volume]
-    public var stock: [Schemas.StockEntry]
+    public var docks: [Schemas.Dock]
+    public var stores: [Schemas.StoreEntry]
     public var jobs: [Schemas.Job]
     public var services: [Schemas.Service]
     public var alerts: [Schemas.Alert]
     public var lan: Schemas.LanState
     public var lanSettings: Schemas.LanSettings
     public var connectivity: Schemas.Connectivity
-    public var readinessRuns: [Schemas.ReadinessRun]
-    public var plans: [Schemas.Plan] = []
-    /// The checks every readiness run reports, kept when a fresh first run clears the history.
-    public var checkTemplate: [Schemas.ReadinessCheck] = []
+    public var seaworthyRuns: [Schemas.SeaworthyRun]
+    public var stowPlans: [Schemas.StowPlan] = []
+    /// The checks every seaworthiness run reports, kept when a fresh first run clears the logbook.
+    public var checkTemplate: [Schemas.SeaworthyCheck] = []
     public var queuePaused = false
     public var bandwidthBps = 11_800_000
 
     enum CodingKeys: String, CodingKey {
-        case system, settings, volumes, stock, jobs, services, alerts, lan, connectivity
+        case system, settings, docks, stores, jobs, services, alerts, lan, connectivity
         case lanSettings = "lan_settings"
-        case readinessRuns = "readiness_runs"
+        case seaworthyRuns = "seaworthy_runs"
     }
 
-    /// A first run: drives not yet chosen, nothing stocked and setup not completed.
+    /// A first run: drives not yet chosen, nothing stowed and setup not completed.
     mutating func resetForOnboarding() {
         system.setupCompletedAt = nil
         settings.setupCompletedAt = nil
-        stock = []
+        stores = []
         jobs = []
         alerts = []
-        readinessRuns = []
+        seaworthyRuns = []
         lanSettings.fixedAddressConfirmed = false
         lanSettings.fixedAddressIpv4 = nil
         lan.network?.value1.home = false
-        for index in volumes.indices {
-            volumes[index].entryCount = 0
-            volumes[index].restockUsedBytes = 0
-            if volumes[index].kind == .external {
-                volumes[index].adopted = false
-                volumes[index].primary = false
+        for index in docks.indices {
+            docks[index].entryCount = 0
+            docks[index].storesUsedBytes = 0
+            if docks[index].kind == .external {
+                docks[index].adopted = false
+                docks[index].primary = false
             } else {
-                volumes[index].primary = true
+                docks[index].primary = true
             }
         }
         for index in services.indices where services[index].id == .search || services[index].id == .kiwix {
             services[index].state = .stopped
-            services[index].stateReason = "Nothing is stocked yet."
+            services[index].stateReason = "Nothing is stowed yet."
         }
     }
 }

@@ -28,13 +28,13 @@ function Hero({ status }: { status: Status }) {
   const now = useNow();
   const { state } = status.connectivity;
   const online = state === 'online' || state === 'degraded';
-  const readiness = status.readiness;
+  const seaworthy = status.seaworthy;
   let ready: { icon: IconName; text: string };
-  switch (readiness.result) {
+  switch (seaworthy.result) {
     case 'passed':
       ready = {
         icon: 'check',
-        text: `Offline-ready. The last ${readiness.level === 'offline_drill' ? 'offline drill' : 'offline check'} passed ${formatRelative(readiness.finished_at, now)}.`,
+        text: `Offline-ready. The last ${seaworthy.level === 'offline_drill' ? 'offline drill' : 'offline check'} passed ${formatRelative(seaworthy.finished_at, now)}.`,
       };
       break;
     case 'warned':
@@ -55,7 +55,7 @@ function Hero({ status }: { status: Status }) {
         <h1 id="hero-title">{online ? 'The internet is up' : 'The internet is down'}</h1>
         <p>
           {online
-            ? 'Everything here is also stocked on this Mac, so it keeps working if the internet goes down.'
+            ? 'Everything here is also stowed on this Mac, so it keeps working if the internet goes down.'
             : `Since ${formatDateTime(status.connectivity.since)}. Everything below still works from this Mac.`}
         </p>
         <p class="ready-line">
@@ -106,7 +106,7 @@ function SectionTile({ section }: { section: Section }) {
       <span class="small">
         {section.available ? (
           section.id === 'sources' ? (
-            pluralize(section.item_count, 'stocked item')
+            pluralize(section.item_count, 'stowed item')
           ) : section.id === 'ask' || section.id === 'media' || section.id === 'photos' ? (
             'Ready'
           ) : (
@@ -134,34 +134,34 @@ function SectionTile({ section }: { section: Section }) {
   );
 }
 
-function Stock({ status }: { status: Status }) {
+function Stores({ status }: { status: Status }) {
   const now = useNow();
-  const { stock } = status;
-  const total = Math.max(1, stock.fresh + stock.due + stock.overdue);
+  const { stores } = status;
+  const total = Math.max(1, stores.fresh + stores.due + stores.overdue);
   const parts = [
-    { key: 'fresh', label: 'Up to date', n: stock.fresh },
-    { key: 'due', label: 'Check due', n: stock.due },
-    { key: 'overdue', label: 'Overdue', n: stock.overdue },
+    { key: 'fresh', label: 'Up to date', n: stores.fresh },
+    { key: 'due', label: 'Check due', n: stores.due },
+    { key: 'overdue', label: 'Overdue', n: stores.overdue },
   ] as const;
   return (
-    <section class="section card" aria-labelledby="stock-title">
-      <h2 id="stock-title">Stockpile</h2>
+    <section class="section card" aria-labelledby="stores-title">
+      <h2 id="stores-title">Stores</h2>
       <dl class="stats">
         <div class="stat">
-          <dt>Stocked items</dt>
-          <dd>{formatNumber(stock.entries)}</dd>
+          <dt>Stowed items</dt>
+          <dd>{formatNumber(stores.entries)}</dd>
         </div>
         <div class="stat">
           <dt>On disk</dt>
-          <dd>{formatBytes(stock.bytes)}</dd>
+          <dd>{formatBytes(stores.bytes)}</dd>
         </div>
         <div class="stat">
-          <dt>Last restock</dt>
-          <dd>{status.last_restock_at ? formatRelative(status.last_restock_at, now) : 'Never'}</dd>
+          <dt>Last resupply</dt>
+          <dd>{status.last_resupply_at ? formatRelative(status.last_resupply_at, now) : 'Never'}</dd>
         </div>
         <div class="stat">
-          <dt>Next restock</dt>
-          <dd>{status.next_restock_at ? formatRelative(status.next_restock_at, now) : 'Not scheduled'}</dd>
+          <dt>Next resupply</dt>
+          <dd>{status.next_resupply_at ? formatRelative(status.next_resupply_at, now) : 'Not scheduled'}</dd>
         </div>
       </dl>
       <div class="freshness-bar" role="img" aria-label={parts.map((p) => `${p.n} ${p.label.toLowerCase()}`).join(', ')}>
@@ -177,10 +177,10 @@ function Stock({ status }: { status: Status }) {
           </li>
         ))}
       </ul>
-      {(stock.updating > 0 || stock.offline > 0) && (
+      {(stores.updating > 0 || stores.offline > 0) && (
         <p class="small muted section-note">
-          {stock.updating > 0 && `${pluralize(stock.updating, 'item')} restocking now. `}
-          {stock.offline > 0 && `${pluralize(stock.offline, 'item')} on a drive that isn't connected.`}
+          {stores.updating > 0 && `${pluralize(stores.updating, 'item')} resupplying now. `}
+          {stores.offline > 0 && `${pluralize(stores.offline, 'item')} on a drive that isn't connected.`}
         </p>
       )}
     </section>
@@ -232,7 +232,7 @@ export function Home(_: PageProps) {
       <Hero status={status} />
       <HomeSearch />
       <section class="section" aria-labelledby="sections-title">
-        <h2 id="sections-title">What's stocked</h2>
+        <h2 id="sections-title">What's stowed</h2>
         <div class="tiles">
           {now.map((s) => (
             <SectionTile key={s.id} section={s} />
@@ -249,11 +249,11 @@ export function Home(_: PageProps) {
           </>
         )}
       </section>
-      <Stock status={status} />
+      <Stores status={status} />
       <Share status={status} />
       <p class="small muted section">
         {status.hostname} · {status.timezone}
-        {status.catalog_version ? ` · catalog ${status.catalog_version}` : ''}
+        {status.manifest_version ? ` · manifest ${status.manifest_version}` : ''}
       </p>
     </>
   );
