@@ -156,6 +156,18 @@ private let stateDirCommands = [
         ])
     }
 
+    @Test func explainsWhenMacOSBlocksTheDriveUntilFullDiskAccessIsOn() {
+        let runner = RecordingRunner { command in
+            command.path == "/bin/mkdir"
+                ? CommandOutput(status: 1, stderr: "mkdir: /Volumes/Stockpile/Restock: Operation not permitted\n")
+                : directory(uid: 401, gid: 401)(command)
+        }
+        #expect(throws: HelperError.fullDiskAccessRequired(stockpile)) {
+            try actions(runner).prepareVolume(mountPoint: stockpile)
+        }
+        #expect(runner.commands.last?.path == "/bin/mkdir")
+    }
+
     @Test func doesNotWalkAFolderItAlreadyOwns() throws {
         let runner = RecordingRunner(respond: directory(uid: 401, gid: 401))
         let items = [

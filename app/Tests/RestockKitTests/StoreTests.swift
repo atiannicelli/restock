@@ -78,6 +78,19 @@ import Testing
         #expect(store.volume(id: travel.id)?.adopted == false)
     }
 
+    @Test func aHelperFailureAboutFullDiskAccessOffersTheSetting() async throws {
+        let message = "macOS won't let Restock write to /Volumes/Travel SSD until Restock has Full Disk Access."
+        let helper = FakePrivilegedHelper(error: PrivilegedHelperError.needsFullDiskAccess(message))
+        let store = try await connectedStore(fresh: true, helper: helper)
+        let travel = try #require(store.volumes.first { $0.name == "Travel SSD" })
+        await store.adoptVolume(travel, primary: false)
+        #expect(store.lastError == message)
+        #expect(store.lastErrorNeedsFullDiskAccess)
+        store.dismissError()
+        #expect(store.lastError == nil)
+        #expect(!store.lastErrorNeedsFullDiskAccess)
+    }
+
     @Test func sharingToggleUpdatesLanState() async throws {
         let store = try await connectedStore()
         #expect(store.lan?.sharing == false)

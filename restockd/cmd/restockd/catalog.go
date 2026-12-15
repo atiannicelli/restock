@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -109,12 +110,16 @@ func catalogCmd(args []string) int {
 			return 1
 		}
 		// MarshalText gives the usual minisign layout: a comment line, then the key.
-		pt, _ := pub.MarshalText()
+		pt, err := pub.MarshalText()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		if err := os.WriteFile(*out+".key", enc, 0o600); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := os.WriteFile(*out+".pub", append(pt, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(*out+".pub", append(bytes.TrimRight(pt, "\n"), '\n'), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}

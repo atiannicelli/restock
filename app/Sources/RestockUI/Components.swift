@@ -1,3 +1,4 @@
+import AppKit
 import RestockAPI
 import RestockKit
 import SwiftUI
@@ -151,9 +152,19 @@ struct ErrorBanner: View {
         if let error = store.lastError {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(error).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(error).textSelection(.enabled)
+                    if store.lastErrorNeedsFullDiskAccess {
+                        Button("Open Full Disk Access Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                }
                 Spacer()
-                Button("Dismiss") { store.lastError = nil }.buttonStyle(.borderless)
+                Button("Dismiss") { store.dismissError() }.buttonStyle(.borderless)
             }
             .padding(10)
             .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))

@@ -318,6 +318,31 @@ func (p *Planner) expand(w *world, req model.PlanRequest, prev []model.PlannedCh
 		}
 		pc.ChangeID = idFor(x.by, x.c)
 		out = append(out, pc)
+		// Hidden companions: items that require this one (e.g. a service's
+		// machine-learning models) are stocked automatically with it.
+		if x.c.Op == "add" {
+			for _, dep := range w.snap.Items() {
+				if !dep.Hidden || adding[dep.ID] || w.hasItem(dep.ID, removing) {
+					continue
+				}
+				wants := false
+				for _, r := range dep.Requires {
+					if r == x.c.ItemID {
+						wants = true
+						break
+					}
+				}
+				if !wants {
+					continue
+				}
+				adding[dep.ID] = true
+				rc := model.PlanChange{Op: "add", ItemID: dep.ID}
+				rpc := p.describe(w, rc, "requires", nil)
+				rpc.VolumeID = pc.VolumeID
+				rpc.ChangeID = idFor("requires", rc)
+				out = append(out, rpc)
+			}
+		}
 	}
 	if out == nil {
 		out = []model.PlannedChange{}

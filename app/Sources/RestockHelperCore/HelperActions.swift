@@ -176,7 +176,7 @@ public final class HelperActions: @unchecked Sendable {
                 throw HelperError.unsupportedFileSystem(mountPoint, mount.fileSystem)
             }
             if mount.ignoresOwnership {
-                try runner.runChecked(Command("/usr/sbin/diskutil", ["enableOwnership", volume]))
+                try runChecked(Command("/usr/sbin/diskutil", ["enableOwnership", volume]), on: volume)
             }
 
             let staging = root + "/staging"
@@ -188,23 +188,39 @@ public final class HelperActions: @unchecked Sendable {
             guard account.uid != nil || runner is DryRunRunner else { throw HelperError.serviceUserMissing }
             let owner = "\(Self.account):\(Self.account)"
 
-            try runner.runChecked(Command("/bin/mkdir", ["-p", staging]))
+            try runChecked(Command("/bin/mkdir", ["-p", staging]), on: volume)
             // A drive from another Mac can hold files owned by a different _restock uid; take them all over.
             if let existing, existing.owner == account.uid.map({ uid_t($0) }) {
-                try runner.runChecked(Command("/usr/sbin/chown", ["-h", owner, root, staging]))
+                try runChecked(Command("/usr/sbin/chown", ["-h", owner, root, staging]), on: volume)
             } else {
-                try runner.runChecked(Command("/usr/sbin/chown", ["-R", owner, root]))
+                try runChecked(Command("/usr/sbin/chown", ["-R", owner, root]), on: volume)
             }
-            try runner.runChecked(Command("/bin/chmod", ["-h", "0755", root, staging]))
+            try runChecked(Command("/bin/chmod", ["-h", "0755", root, staging]), on: volume)
 
             switch probe.item(at: marker)?.kind {
-            case nil: try runner.runChecked(Command("/usr/bin/touch", [marker]))
+            case nil: try runChecked(Command("/usr/bin/touch", [marker]), on: volume)
             case .file: break
             default: throw HelperError.notDirectory(marker)
             }
-            try runner.runChecked(Command("/usr/sbin/chown", ["-h", owner, marker]))
+            try runChecked(Command("/usr/sbin/chown", ["-h", owner, marker]), on: volume)
             // Best effort: some volumes don't support Time Machine exclusions, and that shouldn't block adoption.
             _ = try runner.run(Command("/usr/bin/tmutil", ["addexclusion", staging]))
+        }
+    }
+
+    /// Runs a command that writes to the drive at `volume`. macOS blocks a root daemon from creating anything on an
+    /// external drive until the user turns on Full Disk Access for Restock, and every write then fails with "Operation
+    /// not permitted", so name the setting instead of the command.
+    @discardableResult
+    private func runChecked(_ command: Command, on volume: String) throws -> CommandOutput {
+        do {
+            return try runner.runChecked(command)
+        } catch let error as HelperError {
+            if case .commandFailed(_, let output) = error,
+               output.stderr.localizedCaseInsensitiveContains("Operation not permitted") {
+                throw HelperError.fullDiskAccessRequired(volume)
+            }
+            throw error
         }
     }
 
