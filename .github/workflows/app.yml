@@ -67,6 +67,8 @@ jobs:
   dmg:
     name: Ad-hoc DMG
     needs: test
+    # DMG builds are slow and tie up macOS runners; build them on main and manual runs, not every PR.
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
