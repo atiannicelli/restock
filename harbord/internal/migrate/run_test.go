@@ -209,3 +209,54 @@ func TestCompatSymlinkKeepsTheOldPathWorkingAndRerunIsStillANoOp(t *testing.T) {
 		t.Fatalf("rerun with the symlink in place: %v %+v", err, r)
 	}
 }
+
+// A run that stopped before it wrote its marker leaves the new folders in place and a symlink at the old state path.
+// Running again must pick up where it stopped, not refuse because both paths "exist".
+func TestResumeWhenOnlyOurSymlinkIsLeftAtTheOldPath(t *testing.T) {
+	e := newEnv(t)
+	d := filepath.Join(e.volumes, "Disko")
+	write(t, filepath.Join(d, "Restock", "a"), "a")
+	o := e.opts()
+	o.CompatSymlink = true
+	if r, err := Run(context.Background(), o); err != nil {
+		t.Fatalf("%v\n%+v", err, r)
+	}
+	if err := os.Remove(filepath.Join(e.newState, MarkerName)); err != nil { // as if it died before the last step
+		t.Fatal(err)
+	}
+	r, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatalf("resume: %v\n%+v", err, r)
+	}
+	if !exists(filepath.Join(e.newState, MarkerName)) {
+		t.Error("the resumed run did not write the marker")
+	}
+	if !exists(filepath.Join(d, "SnugHarbor", "a")) || exists(filepath.Join(d, "Restock")) {
+		t.Error("the dock should stay renamed")
+	}
+}
+
+func TestOwnedRootsIncludeEveryDockThatExists(t *testing.T) {
+	e := newEnv(t)
+	d := filepath.Join(e.volumes, "Disko")
+	write(t, filepath.Join(d, "SnugHarbor", "a"), "a") // already renamed by an earlier run
+	write(t, filepath.Join(e.volumes, "Empty", "note"), "n")
+	if err := os.MkdirAll(e.newState, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	o := e.opts()
+	o.defaults()
+	got := ownedRoots(o)
+	want := map[string]bool{e.newState: true, filepath.Join(d, "SnugHarbor"): true}
+	for _, g := range got {
+		delete(want, g)
+	}
+	if len(want) != 0 {
+		t.Errorf("ownedRoots = %v; missing %v", got, want)
+	}
+	for _, g := range got {
+		if g == filepath.Join(e.volumes, "Empty", "SnugHarbor") {
+			t.Error("a dock that has no root folder must not be listed")
+		}
+	}
+}

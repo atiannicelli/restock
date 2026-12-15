@@ -4,13 +4,30 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
 // InternalRoot is where the internal disk keeps its SnugHarbor/ folder. The system dock is sealed, so the folder lives
 // on the Data dock at a path that is visible from /.
-const InternalRoot = "/Users/Shared/SnugHarbor"
+const InternalRoot = "/Users/Shared/" + RootFolder
+
+// RootFolder is the folder harbord keeps at the top of every dock: <mount>/SnugHarbor. It is a file name, not the
+// product's display name, so it has no space.
+const RootFolder = "SnugHarbor"
+
+// volumeRoot returns the dock root for a local mount point, and false for a mount harbord doesn't use: the internal
+// Data volume keeps its folder at InternalRoot, and each volume mounted directly under /Volumes keeps one at its top.
+func volumeRoot(mnt string) (string, bool) {
+	switch {
+	case mnt == "/System/Volumes/Data":
+		return InternalRoot, true
+	case strings.HasPrefix(mnt, "/Volumes/") && strings.Count(mnt, "/") == 2:
+		return filepath.Join(mnt, RootFolder), true
+	}
+	return "", false
+}
 
 // Info is a discovered dock.
 type Info struct {

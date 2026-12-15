@@ -322,7 +322,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	t.Cleanup(func() { db.Close() })
 	dir := t.TempDir()
-	h := &harness{t: t, ctx: context.Background(), db: db, dir: dir, root: filepath.Join(dir, "vol1", "Snug Harbor"),
+	h := &harness{t: t, ctx: context.Background(), db: db, dir: dir, root: filepath.Join(dir, "vol1", "SnugHarbor"),
 		root2: filepath.Join(dir, "vol2", "Snug Harbor"), online: true, settings: model.DefaultSettings("")}
 	for _, r := range []string{h.root, h.root2} {
 		if err := os.MkdirAll(r, 0o755); err != nil {
