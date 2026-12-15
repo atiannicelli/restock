@@ -220,3 +220,42 @@ func TestMigratedDatabaseDecodesIntoTheNewTypes(t *testing.T) {
 		t.Errorf("settings %+v %v %v", s, ok, err)
 	}
 }
+
+func TestSavedCatalogURLMovesToTheNewPagesAddress(t *testing.T) {
+	e := newEnv(t)
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(e.oldState, "restockd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{
+		"settings":  `{"catalog":{"url":"https://atiannicelli.github.io/restock/catalog/v1/","auto_sync":true}}`,
+		"settings2": `{"catalog":{"url":"https://example.org/my/catalog/v1/","auto_sync":true}}`, // a custom one stays
+	} {
+		if _, err := db.Exec(`INSERT INTO kv(key,value,updated_at) VALUES(?, ?, 't')`, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	if r, err := Run(context.Background(), e.opts()); err != nil {
+		t.Fatalf("%v\n%+v", err, r)
+	}
+	db2, err := sql.Open("sqlite3", "file:"+filepath.Join(e.newState, "harbor.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db2.Close()
+	var got []string
+	rows, _ := db2.Query(`SELECT value FROM kv ORDER BY key`)
+	for rows.Next() {
+		var v string
+		rows.Scan(&v)
+		got = append(got, v)
+	}
+	joined := strings.Join(got, "\n")
+	if !strings.Contains(joined, `"url":"https://atiannicelli.github.io/snug-harbor/catalog/v1/"`) || strings.Contains(joined, "github.io/restock/") {
+		t.Errorf("the default URL was not moved: %s", joined)
+	}
+	if !strings.Contains(joined, `"url":"https://example.org/my/catalog/v1/"`) {
+		t.Errorf("a custom URL must not change: %s", joined)
+	}
+}

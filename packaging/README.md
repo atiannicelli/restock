@@ -20,9 +20,9 @@ manifest public key built in, the signed manifest, the app, then the bundle, sig
 the tree yet is skipped with a warning, so `make` works with only `app/`.
 
 A local build is ad-hoc signed, so it runs only on the Mac that built it. Every build's harbord trusts the real manifest
-key in `catalog/snug-harbor-catalog.pub`. Without `MANIFEST_KEY_FILE`, `make` can't sign the tree's `catalog/`, so it
+key in `catalog/snug-harbor-catalog.pub`. Without `CATALOG_KEY_FILE`, `make` can't sign the tree's `catalog/`, so it
 downloads the published manifest, checks its signature and bundles that; the app then also accepts manifest updates.
-`make DEV_MANIFEST=1` builds offline instead, or tries manifest edits: it creates a throwaway key in `build/keys/`, signs
+`make DEV_CATALOG=1` builds offline instead, or tries manifest edits: it creates a throwaway key in `build/keys/`, signs
 the tree's manifest with it and builds that key into harbord, so the build won't accept the published manifest.
 
 Don't register a local build's LaunchDaemon on a Mac you care about. It runs system-wide as `_harbor`, and macOS ties
@@ -36,11 +36,11 @@ its approval to the app's signature, which changes with every ad-hoc build.
 | `BUILD_NUMBER` | `git rev-list --count HEAD` | `CFBundleVersion`; Sparkle compares this |
 | `CODESIGN_IDENTITY` | `-` (ad-hoc) | `codesign --sign`; a Developer ID adds the hardened runtime and a timestamp |
 | `CODESIGN_KEYCHAIN` | | the keychain holding the identity |
-| `MANIFEST_KEY_FILE`, `MINISIGN_PASSWORD` | none: bundle the published manifest | signing the tree's `catalog/` |
-| `MANIFEST_PUBKEY` | the `.pub` next to `MANIFEST_KEY_FILE`, else `catalog/snug-harbor-catalog.pub` | the bare `RW…` key harbord trusts |
-| `MANIFEST_URL` | `https://atiannicelli.github.io/snug-harbor/catalog/v1/` | where `make` downloads the published manifest |
-| `DEV_MANIFEST=1` | | sign the tree's manifest with a throwaway key instead of downloading |
-| `MANIFEST_REGIONS` | `catalog/regions.json` (the box-only fallback); empty for none | a `regions.json` to sign and ship with the manifest |
+| `CATALOG_KEY_FILE`, `MINISIGN_PASSWORD` | none: bundle the published manifest | signing the tree's `catalog/` |
+| `CATALOG_PUBKEY` | the `.pub` next to `CATALOG_KEY_FILE`, else `catalog/snug-harbor-catalog.pub` | the bare `RW…` key harbord trusts |
+| `CATALOG_URL` | `https://atiannicelli.github.io/snug-harbor/catalog/v1/` | where `make` downloads the published manifest |
+| `DEV_CATALOG=1` | | sign the tree's manifest with a throwaway key instead of downloading |
+| `CATALOG_REGIONS` | `catalog/regions.json` (the box-only fallback); empty for none | a `regions.json` to sign and ship with the manifest |
 | `SPARKLE_PUBLIC_KEY` | | `SUPublicEDKey`; without it the app doesn't check for updates |
 | `HARBORD_DIR`, `PORTAL_DIR` | `harbord/`, `portal/` | building against another checkout |
 | `HARBOR_RELEASE=1` | | turns every skip and fallback into an error |
@@ -150,11 +150,11 @@ catalog/v1/catalog.json     and catalog.json.minisig, regions.json, regions.json
    your Mac. It stores the private key in your login keychain and prints the public key. Export the private key with
    `generate_keys -x sparkle-private.key`. Keep a backup: without it, installed copies can never be updated again.
 4. **Manifest key.** Done. The public key is committed as `catalog/snug-harbor-catalog.pub`, and every build trusts it. The
-   `CATALOG_MINISIGN_KEY` and `CATALOG_MINISIGN_PASSWORD` secrets and the `MANIFEST_PUBKEY` variable are set. The backup
+   `CATALOG_MINISIGN_KEY` and `CATALOG_MINISIGN_PASSWORD` secrets and the `CATALOG_PUBKEY` variable are set. The backup
    is in the maintainer's login keychain, account `restock`: `restock-catalog-minisign-key` holds the base64 of
    `snug-harbor-catalog.key` and `restock-catalog-minisign-password` its password. To sign locally, restore it with
    `security find-generic-password -a restock -s restock-catalog-minisign-key -w | base64 -D > snug-harbor-catalog.key`
-   and pass `MANIFEST_KEY_FILE` and `MINISIGN_PASSWORD`. Every harbord trusts only this key, so don't lose it. To
+   and pass `CATALOG_KEY_FILE` and `MINISIGN_PASSWORD`. Every harbord trusts only this key, so don't lose it. To
    replace it, run `harbord manifest keygen --out snug-harbor-catalog` with `MINISIGN_PASSWORD` set, then update the
    committed `.pub`, the secrets and the variable together. Builds made before the change won't accept manifests signed
    with the new key.
@@ -187,7 +187,7 @@ catalog/v1/catalog.json     and catalog.json.minisig, regions.json, regions.json
 | Variable | Value |
 |---|---|
 | `SPARKLE_PUBLIC_KEY` | the public key `generate_keys` printed |
-| `MANIFEST_PUBKEY` | the second line of `catalog/snug-harbor-catalog.pub` (`RW…`) |
+| `CATALOG_PUBKEY` | the second line of `catalog/snug-harbor-catalog.pub` (`RW…`) |
 | `CODESIGN_IDENTITY` | optional; defaults to `Developer ID Application`, which matches the one identity in the temporary keychain |
 | `HOMEBREW_TAP` | optional; defaults to `<owner>/homebrew-snug-harbor` |
 

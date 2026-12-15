@@ -4,6 +4,36 @@ This is the one-time, in-place migration for an existing Restock Mac (the mini).
 is: nothing is downloaded again and no content bytes are copied. The contract is in
 [naming-migration.md](naming-migration.md); this is the procedure.
 
+## Order of operations (cutover)
+
+Do these in order. Each step says how to tell it worked.
+
+1. **Merge the stack**: #28, #29, #30 and the cutover PR, with CI green on `main`. The catalog job on `main` republishes
+   the signed catalog to the `gh-pages` branch.
+2. **Rename the repository** (Settings › General, or `gh repo rename snug-harbor --repo atiannicelli/restock`). GitHub
+   redirects the old web, API and git URLs, and carries issues, PRs, secrets and variables across. The Pages site moves
+   to `https://atiannicelli.github.io/snug-harbor/` by itself, because it is served from `gh-pages`. The old Pages
+   address stops answering: project Pages sites are not redirected. Then point your checkout at the new name:
+   `git remote set-url origin git@github.com:atiannicelli/snug-harbor.git`.
+3. **Check it**: `packaging/scripts/check-cutover.sh`. It must print no `FAIL`: the repository has its new name, and the
+   catalog at the new Pages address is signed by the key this build trusts. The `INFO` lines (old address gone, no
+   appcast, no tap) are expected at this point.
+4. **Migrate the mini** with the procedure below. `harbord migrate` rewrites the catalog URL saved in its settings from
+   the old Pages address to the new one, so the mini keeps syncing the catalog.
+5. **Before the first release only**: create the tap repository `atiannicelli/homebrew-snug-harbor` and add the
+   `HOMEBREW_TAP_TOKEN` secret. Until the token exists the release job skips the cask update, so this does not block
+   anything. No cask has ever been published, so there is no old cask to alias. The release job also publishes
+   `appcast.xml` to the new Pages address.
+
+**Why no mirror of the old Pages address.** There has been no release, so the mini is the only install. An old address
+could only be kept alive by creating a new repository called `restock` just to serve files, which would also break
+GitHub's redirect from the old repository URL. Renaming the saved URL during the migration does the job without that.
+If an install is ever found still using the old address, it keeps working from its bundled catalog and shows a
+"manifest sync failed" alert; setting the new URL in Settings fixes it.
+
+The signing key is unchanged (`catalog/snug-harbor-catalog.pub`, the `CATALOG_PUBKEY` variable and the
+`CATALOG_MINISIGN_*` secrets keep their names and values), so every catalog already published still verifies.
+
 ## What the migrator does, and does not do
 
 `harbord migrate` (run as root):
@@ -14,7 +44,8 @@ is: nothing is downloaded again and no content bytes are copied. The contract is
   caches);
 - **renames** the state folder `/Library/Application Support/Restock` to `…/SnugHarbor` and the log folder to
   `/Library/Logs/SnugHarbor`, and leaves a symlink at the old state path (see risks);
-- renames `restockd.db` to `harbor.db` and rewrites it: document kinds, JSON keys, enum values and paths;
+- renames `restockd.db` to `harbor.db` and rewrites it: document kinds, JSON keys, enum values, paths, and the catalog
+  URL when it is still the old default;
 - renames each dock's `Restock/` folder to `SnugHarbor/` (and `/Users/Shared/Restock`), checking that the file and byte
   counts and the directory itself are unchanged, and turns `stockpile.json` into `stores.json`;
 - rewrites Jellyfin's library paths in its config files and databases, so movies keep their ids and watch history;
@@ -80,8 +111,6 @@ them in System Settings › General › Login Items & Extensions.
   watch history is intact before removing the backup.
 - **Accounts created before the rename** keep their `@restock.local` emails and keep working. A person removed before
   the rename and added again gets a new account.
-- **The catalog URL saved in settings** still points at the old GitHub Pages path until the rollout step (#23) mirrors
-  it.
 
 ## Roll back
 

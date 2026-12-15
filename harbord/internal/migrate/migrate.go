@@ -180,6 +180,9 @@ func pathReplacements(opts Options) []replacement {
 		{old: "/Library/Logs/Restock", new: "/Library/Logs/SnugHarbor"},
 		{old: "/Library/Application Support/Restock", new: "/Library/Application Support/SnugHarbor"},
 		{old: "restockd.db", new: "harbor.db"},
+		// The catalog URL saved in settings when it was the default. The old GitHub Pages address stops working once
+		// the repository is renamed, and a saved copy of it would be used instead of the new default.
+		{old: "https://atiannicelli.github.io/restock/", new: "https://atiannicelli.github.io/snug-harbor/"},
 	}
 }
 

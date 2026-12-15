@@ -78,7 +78,7 @@ make
 
 It builds the portal, harbord, the app and the helper, and writes an ad-hoc signed `build/SnugHarbor-<version>.dmg` that
 runs only on the Mac that built it. The build downloads the published signed manifest to bundle in the app. To skip
-that download, for example when you're offline, run `make DEV_MANIFEST=1`. It signs the tree's `catalog/` with a
+that download, for example when you're offline, run `make DEV_CATALOG=1`. It signs the tree's `catalog/` with a
 throwaway key instead, so that build won't accept manifest updates. [packaging/README.md](packaging/README.md) covers the other targets, the build
 variables and releasing.
 
