@@ -368,6 +368,31 @@ func chownNewPaths(opts Options, r *Report) {
 			return nil
 		})
 	}
+	// The admin socket's folder belongs to group admin: harbord is not an admin, and the app is, so the folder's group
+	// is what lets the app reach the socket. Put it back after the blanket chown above.
+	run := filepath.Join(opts.NewStateDir, "run")
+	if ag, err := user.LookupGroup("admin"); err == nil && exists(run) {
+		r.stepf("keep %s in group admin (mode 750), so the app can reach the admin socket", run)
+		if !opts.DryRun {
+			if err := restoreRunDir(run, uid, atoi(ag.Gid)); err != nil {
+				r.warnf("restore %s: %v", run, err)
+			}
+		}
+	}
+}
+
+// restoreRunDir gives the admin socket's folder (and what is in it) to uid and the admin group, with mode 750.
+func restoreRunDir(run string, uid, gid int) error {
+	err := filepath.WalkDir(run, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		return os.Lchown(path, uid, gid)
+	})
+	if err != nil {
+		return err
+	}
+	return os.Chmod(run, 0o750)
 }
 
 func atoi(s string) int { var n int; fmt.Sscanf(s, "%d", &n); return n }

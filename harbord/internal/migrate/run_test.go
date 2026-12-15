@@ -260,3 +260,19 @@ func TestOwnedRootsIncludeEveryDockThatExists(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreRunDirSetsGroupAndMode(t *testing.T) {
+	run := filepath.Join(t.TempDir(), "run")
+	write(t, filepath.Join(run, "containers", "x"), "x")
+	if err := os.Chmod(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A non-root test can only give files to itself, so use its own uid and gid; the mode is what we can check.
+	if err := restoreRunDir(run, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(run)
+	if err != nil || fi.Mode().Perm() != 0o750 {
+		t.Errorf("run dir mode = %v, %v; want 750", fi.Mode().Perm(), err)
+	}
+}
