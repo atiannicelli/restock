@@ -214,7 +214,7 @@ func setInt(p *int, v int) {
 }
 
 func (c *Config) RunDir() string             { return filepath.Join(c.StateDir, "run") }
-func (c *Config) DBPath() string             { return filepath.Join(c.StateDir, "harbord.db") }
+func (c *Config) DBPath() string             { return filepath.Join(c.StateDir, "harbor.db") }
 func (c *Config) ManifestDir() string        { return filepath.Join(c.StateDir, "catalog") }
 func (c *Config) KiwixDir() string           { return filepath.Join(c.StateDir, "kiwix") }
 func (c *Config) KiwixLibrary() string       { return filepath.Join(c.KiwixDir(), "library.xml") }

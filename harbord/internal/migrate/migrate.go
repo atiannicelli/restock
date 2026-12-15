@@ -58,6 +58,8 @@ type Options struct {
 	DryRun bool
 	// SkipLaunchd skips launchctl/dscl operations (useful for tests or non-root).
 	SkipLaunchd bool
+	// CompatSymlink leaves a symlink at the old state path pointing at the new one.
+	CompatSymlink bool
 	// SkipChown skips ownership changes.
 	SkipChown bool
 	// OldInternalRoot and NewInternalRoot default to /Users/Shared/{Restock,SnugHarbor}; tests override them.
@@ -166,7 +168,7 @@ func pathReplacements(opts Options) []replacement {
 		{old: opts.OldLogDir, new: opts.NewLogDir},
 		{old: opts.OldInternalRoot, new: opts.NewInternalRoot},
 		{old: "/Restock/", new: "/SnugHarbor/"},
-		{old: "\"/Restock\"", new: "\"/SnugHarbor\""},
+		{old: "/Restock\"", new: "/SnugHarbor\""}, // a path that ends there, such as last_root
 		{old: "Restock/stockpile.json", new: "SnugHarbor/stockpile.json"},
 		{old: "io.github.atiannicelli.restock.helper", new: NewHelperLabel},
 		{old: "io.github.atiannicelli.restock.daemon", new: NewDaemonLabel},

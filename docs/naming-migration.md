@@ -74,6 +74,8 @@ The current mini is a real server (Mac mini, admin socket at `/Library/Applicati
 - not trigger content re-downloads;
 - verify `_harbor` daemon/helper, `http://harbor.local`, Stores/Logbook, Jellyfin, and Immich after migration.
 
+For the procedure on the mini, see [migration-runbook.md](migration-runbook.md).
+
 ## Migration issue sequence
 
 1. #17 Naming glossary + compatibility contract (this document)

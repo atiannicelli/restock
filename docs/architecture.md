@@ -93,7 +93,7 @@ flowchart TB
   CORE --> CON["Connectivity monitor"]
   CON --> GW["Gateway and Bonjour"]
   CORE --> BUS["Event bus"]
-  CORE --> DB[("harbord.db")]
+  CORE --> DB[("harbor.db")]
 ```
 
 - **Manifest sync** fetches `catalog.json` and `regions.json` with their minisign signatures, verifies them against the
@@ -231,7 +231,7 @@ Snug Harbor keeps its own state on the internal disk:
 
 ```
 /Library/Application Support/SnugHarbor/
-  harbord.db          # SQLite: store entries, schedules, jobs, logbook, stow plans, alerts, settings, Ask sessions
+  harbor.db          # SQLite: store entries, schedules, jobs, logbook, stow plans, alerts, settings, Ask sessions
   catalog/             # catalog.json, regions.json and their .minisig files (last good copy)
   kiwix/library.xml    # generated: every active ZIM on every dock
   maps/styles/         # generated MapLibre styles
