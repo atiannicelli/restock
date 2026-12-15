@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
@@ -61,7 +61,7 @@ func Request(t testing.TB, adapter string, config any, params model.Params) core
 	if err != nil {
 		t.Fatal(err)
 	}
-	it := &catalog.Item{ID: "test-item", Title: "Test", Source: catalog.Source{Adapter: adapter, Config: raw}}
+	it := &manifest.Supply{ID: "test-item", Title: "Test", Source: manifest.Source{Adapter: adapter, Config: raw}}
 	return core.Request{Item: it, Config: raw, Params: params}
 }
 

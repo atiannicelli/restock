@@ -27,7 +27,7 @@ import (
 const (
 	loop     = "127.0.0.1:50000"
 	lanPeer  = "192.168.1.30:50000"
-	stockID  = "stk_01JDX0000000000000000000AB"
+	storeID  = "stk_01JDX0000000000000000000AB"
 	otherID  = "stk_01JDX0000000000000000000CD"
 	clientID = "0123456789abcdef0123456789abcdef"
 )
@@ -122,7 +122,7 @@ func newFixture(t *testing.T, kiwix string) *fixture {
 	f.g = New(Options{
 		Config: &config.Config{BindHost: "127.0.0.1"}, Portal: f.portal, KiwixAddr: kiwix, SPA: spa,
 		MapFile: func(id, theme string) (string, bool) {
-			if id != stockID {
+			if id != storeID {
 				return "", false
 			}
 			p := filepath.Join(f.maps, theme+".pmtiles")
@@ -131,7 +131,7 @@ func newFixture(t *testing.T, kiwix string) *fixture {
 		},
 		MapAssetsDir: func() string { return f.assets },
 		FilesDir: func(id string) (string, bool) {
-			return f.files, id == stockID
+			return f.files, id == storeID
 		},
 		SourceDir: func(id string) (string, bool) {
 			return f.source, id == otherID
@@ -280,7 +280,7 @@ func TestLANRules(t *testing.T) {
 	if resp.StatusCode != 405 || problemCode(t, resp) != "method_not_allowed" || resp.Header.Get("Allow") != "GET, HEAD, OPTIONS" {
 		t.Errorf("LAN POST status: %d allow %q", resp.StatusCode, resp.Header.Get("Allow"))
 	}
-	resp = f.do(req{method: "DELETE", path: "/files/" + stockID + "/book.pdf", remote: lanPeer, header: origin})
+	resp = f.do(req{method: "DELETE", path: "/files/" + storeID + "/book.pdf", remote: lanPeer, header: origin})
 	if resp.StatusCode != 405 {
 		t.Errorf("LAN DELETE file: %d", resp.StatusCode)
 	}
@@ -414,7 +414,7 @@ func TestSecurityHeaders(t *testing.T) {
 		resp.Header.Get("Content-Security-Policy") != appCSP || resp.Header.Get("X-Frame-Options") != "DENY" {
 		t.Errorf("portal headers %v", resp.Header)
 	}
-	resp = f.do(req{path: "/files/" + stockID + "/book.pdf"})
+	resp = f.do(req{path: "/files/" + storeID + "/book.pdf"})
 	if resp.Header.Get("Content-Security-Policy") != contentCSP || resp.Header.Get("X-Frame-Options") != "DENY" {
 		t.Errorf("content headers %v", resp.Header)
 	}
@@ -456,7 +456,7 @@ func TestSPA(t *testing.T) {
 
 func TestMapData(t *testing.T) {
 	f := newFixture(t, "")
-	path := "/maps/data/" + stockID + "/buildings.pmtiles"
+	path := "/maps/data/" + storeID + "/buildings.pmtiles"
 	resp := f.do(req{path: path, header: map[string]string{"Range": "bytes=0-126"}})
 	b := bodyOf(t, resp)
 	etag := resp.Header.Get("ETag")
@@ -486,11 +486,11 @@ func TestMapData(t *testing.T) {
 	}
 	for _, p := range []string{
 		"/maps/data/" + otherID + "/buildings.pmtiles",
-		"/maps/data/" + stockID + "/missing.pmtiles",
-		"/maps/data/" + stockID + "/buildings.mbtiles",
-		"/maps/data/" + stockID + "/..%2fbuildings.pmtiles",
-		"/maps/data/not-a-stock/buildings.pmtiles",
-		"/maps/data/" + stockID + "/Buildings.pmtiles",
+		"/maps/data/" + storeID + "/missing.pmtiles",
+		"/maps/data/" + storeID + "/buildings.mbtiles",
+		"/maps/data/" + storeID + "/..%2fbuildings.pmtiles",
+		"/maps/data/not-a-stores/buildings.pmtiles",
+		"/maps/data/" + storeID + "/Buildings.pmtiles",
 		"/maps/other",
 	} {
 		if resp := f.do(req{path: p}); resp.StatusCode != 404 {
@@ -520,7 +520,7 @@ func mustRead(t *testing.T, p string) []byte {
 
 func TestFiles(t *testing.T) {
 	f := newFixture(t, "")
-	base := "/files/" + stockID + "/"
+	base := "/files/" + storeID + "/"
 	resp := f.do(req{path: base + "book.pdf"})
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/pdf" || bodyOf(t, resp) != "%PDF-1.7 book" {
 		t.Errorf("pdf: %d %v", resp.StatusCode, resp.Header)
@@ -553,10 +553,10 @@ func TestFiles(t *testing.T) {
 			t.Errorf("%s: served %q", p, bodyOf(t, resp))
 		}
 	}
-	// Source code stocked with a non-files item is served from its source folder only.
+	// Source code stowed with a non-files item is served from its source folder only.
 	resp = f.do(req{path: "/files/" + otherID + "/source/tools-1.0-source.tar.xz"})
 	if b := bodyOf(t, resp); resp.StatusCode != 200 || b != "tools source" {
-		t.Errorf("stocked source: %d %q", resp.StatusCode, b)
+		t.Errorf("stowed source: %d %q", resp.StatusCode, b)
 	}
 	for _, p := range []string{"/files/" + otherID + "/kiwix-serve", "/files/" + otherID + "/source/../kiwix-serve",
 		"/files/" + otherID + "/source/%2e%2e/kiwix-serve"} {
@@ -571,7 +571,7 @@ func TestFiles(t *testing.T) {
 	if resp := f.do(req{path: "/files"}); resp.StatusCode != 302 || resp.Header.Get("Location") != "/#/files" {
 		t.Errorf("/files: %d", resp.StatusCode)
 	}
-	if resp := f.do(req{path: "/files/" + stockID}); !redirect(resp) || resp.Header.Get("Location") != "/files/"+stockID+"/" {
+	if resp := f.do(req{path: "/files/" + storeID}); !redirect(resp) || resp.Header.Get("Location") != "/files/"+storeID+"/" {
 		t.Errorf("/files/{id}: %d", resp.StatusCode)
 	}
 }

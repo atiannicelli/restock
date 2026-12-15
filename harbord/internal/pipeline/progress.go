@@ -11,14 +11,14 @@ import (
 
 // phaseWeights split a job's overall fraction between its phases; downloads dominate.
 var phaseWeights = map[string]float64{
-	model.PhaseCheck:     0.02,
-	model.PhasePreflight: 0.02,
-	model.PhaseDownload:  0.80,
-	model.PhaseVerify:    0.06,
-	model.PhaseBuild:     0.05,
-	model.PhaseActivate:  0.02,
-	model.PhaseHealth:    0.02,
-	model.PhaseCleanup:   0.01,
+	model.PhaseCheck:    0.02,
+	model.PhaseStowPlan: 0.02,
+	model.PhaseDownload: 0.80,
+	model.PhaseVerify:   0.06,
+	model.PhaseBuild:    0.05,
+	model.PhaseActivate: 0.02,
+	model.PhaseHealth:   0.02,
+	model.PhaseCleanup:  0.01,
 }
 
 func phaseSpan(phases []model.JobPhaseState, name string) (base, width float64) {
@@ -46,7 +46,7 @@ func phaseBase(phases []model.JobPhaseState, name string) float64 {
 
 type progressEvent struct {
 	JobID    string            `json:"job_id"`
-	StockID  string            `json:"stock_id"`
+	StoreID  string            `json:"store_id"`
 	Phase    string            `json:"phase"`
 	Progress model.JobProgress `json:"progress"`
 }
@@ -103,7 +103,7 @@ func (p *Pipeline) progress(h *handle, phase string) core.Progress {
 		if publish {
 			h.lastPub = now
 		}
-		ev := progressEvent{JobID: d.ID, StockID: d.StockID, Phase: phase, Progress: pr}
+		ev := progressEvent{JobID: d.ID, StoreID: d.StoreID, Phase: phase, Progress: pr}
 		persist := now.Sub(h.lastSave) >= 5*time.Second
 		if persist {
 			h.lastSave = now

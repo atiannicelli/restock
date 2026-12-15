@@ -92,7 +92,7 @@ func newLibrary(t *testing.T) *fakeLibrary {
 }
 
 func cfg(l *fakeLibrary, books ...Book) map[string]any {
-	return map[string]any{"catalog_url": l.URL + "/catalog/v2/entries", "books": books}
+	return map[string]any{"manifest_url": l.URL + "/catalog/v2/entries", "books": books}
 }
 
 func TestNewestBookAndPipeline(t *testing.T) {

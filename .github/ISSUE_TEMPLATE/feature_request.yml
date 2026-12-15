@@ -26,8 +26,8 @@ body:
       multiple: true
       options:
         - Menu bar app
-        - Stocking and restocking
-        - Storage pre-flight
+        - Stowing and resupplying
+        - Storage stow plan
         - LAN portal
         - Maps and search
         - Ask (AI)

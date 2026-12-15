@@ -30,13 +30,13 @@ const (
 
 type stackInput struct {
 	Images Images
-	// Archive is the stocked images.tar, or "" when the images are already loaded (a rollback).
+	// Archive is the stowed images.tar, or "" when the images are already loaded (a rollback).
 	Archive string
 	VM      *vmEntry
 	Library string
 	MLCache string
-	// Revision is the model revision the stocked immich-ml-models item holds in the cache, as its folder name.
-	// Empty when the models aren't stocked, and Immich's own default applies.
+	// Revision is the model revision the stowed immich-ml-models item holds in the cache, as its folder name.
+	// Empty when the models aren't stowed, and Immich's own default applies.
 	Revision string
 	Secrets  Secrets
 	Port     int
@@ -65,12 +65,12 @@ func buildStack(in stackInput) *containers.Stack {
 	mlEnv := []string{
 		tz,
 		"MACHINE_LEARNING_CACHE_FOLDER=/cache",
-		// Never reach for Hugging Face: the models are stocked into the cache.
+		// Never reach for Hugging Face: the models are stowed into the cache.
 		"HF_HUB_OFFLINE=1",
 	}
 	if in.Revision != "" {
-		// The revision the immich-ml-models item stocks, whose folder the cached models sit under. Sourced from the
-		// stocked item so it can't drift from the cache layout; left unset when no models are stocked.
+		// The revision the immich-ml-models item stows, whose folder the cached models sit under. Sourced from the
+		// stowed item so it can't drift from the cache layout; left unset when no models are stowed.
 		mlEnv = append(mlEnv, "MACHINE_LEARNING_MODEL_REVISION="+in.Revision)
 	}
 	mlEnv = append(mlEnv, "MACHINE_LEARNING_MODEL_TTL=600")

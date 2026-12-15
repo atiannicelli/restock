@@ -38,7 +38,7 @@ type state struct {
 	RolledBack *rollback `json:"rolled_back,omitempty"`
 	// UserStopped is set while the admin has stopped Immich from Services.
 	UserStopped bool `json:"user_stopped,omitempty"`
-	// Users maps Snug Harbor's person IDs to their Immich user IDs, for people added while Immich was stocked.
+	// Users maps Snug Harbor's person IDs to their Immich user IDs, for people added while Immich was stowed.
 	Users map[string]string `json:"users,omitempty"`
 }
 
@@ -60,12 +60,12 @@ type backupInfo struct {
 type pendingUpgrade struct {
 	From    string    `json:"from"`
 	To      string    `json:"to"`
-	StockID string    `json:"stock_id"`
+	StoreID string    `json:"store_id"`
 	Since   time.Time `json:"since"`
 }
 
 type rollback struct {
-	// From is the stocked version the admin rolled back from; To is the backed-up version running instead.
+	// From is the stowed version the admin rolled back from; To is the backed-up version running instead.
 	From   string    `json:"from"`
 	To     string    `json:"to"`
 	At     time.Time `json:"at"`

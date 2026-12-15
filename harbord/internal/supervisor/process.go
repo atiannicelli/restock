@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	reasonNoRuntime = "Runtime not stocked"
+	reasonNoRuntime = "Runtime not stowed"
 	reasonManual    = "Stopped manually"
 )
 
@@ -31,7 +31,7 @@ type Spec struct {
 	Env     []string
 	Dir     string
 	Version string
-	// Probe is the readiness and liveness check. Nil means the process is ready once started.
+	// Probe is the seaworthiness and liveness check. Nil means the process is ready once started.
 	Probe func(ctx context.Context) error
 	// StartTimeout overrides Options.StartTimeout for a service that can take longer to become ready, for example
 	// while it migrates its database. Zero uses the default.
@@ -79,7 +79,7 @@ type run struct {
 // ID returns the service id.
 func (p *Process) ID() string { return p.info.ID }
 
-// SetSpec sets how to run the service. A nil spec makes it unavailable with reason (default "Runtime not stocked").
+// SetSpec sets how to run the service. A nil spec makes it unavailable with reason (default "Runtime not stowed").
 // A changed spec restarts a running process.
 func (p *Process) SetSpec(spec *Spec, reason string) {
 	p.mu.Lock()
@@ -111,7 +111,7 @@ func (p *Process) SetSpec(spec *Spec, reason string) {
 }
 
 // Want says whether the service has something to serve. Without, it stays stopped with reason (for example
-// "No books stocked").
+// "No books stowed").
 func (p *Process) Want(want bool, reason string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -122,7 +122,7 @@ func (p *Process) Want(want bool, reason string) {
 	p.reconcileLocked()
 }
 
-// SetServing sets the number of stock entries the service is serving.
+// SetServing sets the number of store entries the service is serving.
 func (p *Process) SetServing(n int) {
 	p.mu.Lock()
 	p.serving = n

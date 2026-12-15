@@ -17,7 +17,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/download"
 )
 
-// Name is the adapter name in the catalog.
+// Name is the adapter name in the manifest.
 const Name = "github-release"
 
 // DefaultAPI is the GitHub REST API root.

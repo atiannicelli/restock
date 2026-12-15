@@ -67,7 +67,7 @@ func (o *origin) reset() {
 	o.mu.Unlock()
 }
 
-func writeCatalog(t *testing.T, dir, base string) {
+func writeManifest(t *testing.T, dir, base string) {
 	sum := sha256.Sum256([]byte(e2eBody))
 	item := fmt.Sprintf(`schema_version: 1
 id: e2e-water
@@ -114,7 +114,7 @@ storage:
 	if err := os.MkdirAll(filepath.Join(dir, "items"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "kits"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "loadouts"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "items", "e2e-water.yaml"), []byte(item), 0o644); err != nil {
@@ -131,10 +131,10 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func devConfig(t *testing.T, state, catalogDir string, o *origin, offline bool) *config.Config {
-	args := []string{"--dev", "--state-dir", state, "--local-catalog", catalogDir,
-		"--bundled-catalog", filepath.Join(state, "no-bundle"),
-		"--catalog-url", o.srv.URL + "/catalog/", "--probe-url", o.srv.URL + "/probe",
+func devConfig(t *testing.T, state, manifestDir string, o *origin, offline bool) *config.Config {
+	args := []string{"--dev", "--state-dir", state, "--local-manifest", manifestDir,
+		"--bundled-manifest", filepath.Join(state, "no-bundle"),
+		"--manifest-url", o.srv.URL + "/catalog/", "--probe-url", o.srv.URL + "/probe",
 		"--gateway-port", fmt.Sprint(freePort(t)), "--gateway-fallback-port", fmt.Sprint(freePort(t)),
 		"--kiwix-port", fmt.Sprint(freePort(t)), "--ollama-port", fmt.Sprint(freePort(t)),
 		"--jellyfin-port", fmt.Sprint(freePort(t))}
@@ -189,9 +189,9 @@ func get(t *testing.T, url string) (int, string, http.Header) {
 	return resp.StatusCode, string(b), resp.Header
 }
 
-// TestDevModeStockAndServeOffline stocks a tiny item in dev mode, serves it through the gateway, and checks that
-// nothing leaves the Mac once it is stocked, including after a restart with the network gone.
-func TestDevModeStockAndServeOffline(t *testing.T) {
+// TestDevModeStowAndServeOffline stows a tiny item in dev mode, serves it through the gateway, and checks that
+// nothing leaves the Mac once it is stowed, including after a restart with the network gone.
+func TestDevModeStowAndServeOffline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("end-to-end")
 	}
@@ -201,10 +201,10 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(state) })
-	catalogDir := filepath.Join(state, "catalog-src")
-	writeCatalog(t, catalogDir, o.srv.URL)
+	manifestDir := filepath.Join(state, "manifest-src")
+	writeManifest(t, manifestDir, o.srv.URL)
 
-	d := startDaemon(t, devConfig(t, state, catalogDir, o, false))
+	d := startDaemon(t, devConfig(t, state, manifestDir, o, false))
 	stopped := false
 	defer func() {
 		if !stopped {
@@ -212,20 +212,20 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 		}
 	}()
 
-	code, plan := admin(t, d, http.MethodPost, "/plans?wait=30", map[string]any{
-		"changes": []any{map[string]any{"op": "add", "item_id": "e2e-water"}},
+	code, stowPlan := admin(t, d, http.MethodPost, "/stow_plans?wait=30", map[string]any{
+		"changes": []any{map[string]any{"op": "add", "supply_id": "e2e-water"}},
 	})
 	if code != http.StatusCreated && code != http.StatusOK {
-		t.Fatalf("create plan: %d %v", code, plan)
+		t.Fatalf("create stow plan: %d %v", code, stowPlan)
 	}
-	if plan["status"] != "ready" {
-		t.Fatalf("plan status %v, want ready: %v", plan["status"], plan)
+	if stowPlan["status"] != "ready" {
+		t.Fatalf("stow plan status %v, want ready: %v", stowPlan["status"], stowPlan)
 	}
-	totals, _ := plan["totals"].(map[string]any)
+	totals, _ := stowPlan["totals"].(map[string]any)
 	if totals == nil {
-		t.Fatalf("plan has no totals: %v", plan)
+		t.Fatalf("stow plan has no totals: %v", stowPlan)
 	}
-	code, applied := admin(t, d, http.MethodPost, "/plans/"+plan["id"].(string)+"/apply", map[string]any{})
+	code, applied := admin(t, d, http.MethodPost, "/stow_plans/"+stowPlan["id"].(string)+"/apply", map[string]any{})
 	if code != http.StatusAccepted {
 		t.Fatalf("apply: %d %v", code, applied)
 	}
@@ -234,7 +234,7 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 		t.Fatalf("apply queued %d jobs, want 1: %v", len(jobs), applied)
 	}
 	job := jobs[0].(map[string]any)
-	jobID, stockID := job["id"].(string), job["stock_id"].(string)
+	jobID, storeID := job["id"].(string), job["store_id"].(string)
 
 	deadline := time.Now().Add(60 * time.Second)
 	for {
@@ -250,7 +250,7 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 	// The job is saved as succeeded just before its entry is settled, so wait for the entry.
 	var entry map[string]any
 	for {
-		_, entry = admin(t, d, http.MethodGet, "/stock/"+stockID, nil)
+		_, entry = admin(t, d, http.MethodGet, "/stores/"+storeID, nil)
 		if entry["state"] == "ready" {
 			break
 		}
@@ -261,12 +261,12 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 	}
 
 	if !containsReq(o.requests(), "GET /data/water.txt") {
-		t.Fatalf("stocking never downloaded from the origin: %v", o.requests())
+		t.Fatalf("stowing never downloaded from the origin: %v", o.requests())
 	}
 
-	// Stocked: from here on the origin must not hear from the daemon again.
+	// Stowed: from here on the origin must not hear from the daemon again.
 	o.reset()
-	checkServed(t, d.GatewayURL(), stockID)
+	checkServed(t, d.GatewayURL(), storeID)
 	if n := o.hits.Load(); n != 0 {
 		t.Fatalf("serving made %d requests to the origin: %v", n, o.requests())
 	}
@@ -274,24 +274,24 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 		t.Fatalf("daemon reached the internet: %v", ext)
 	}
 
-	// Restart with the network gone; the stock must still be served.
+	// Restart with the network gone; the stores must still be served.
 	d.Stop()
 	stopped = true
 	o.srv.Close()
-	d2 := startDaemon(t, devConfig(t, state, catalogDir, o, true))
+	d2 := startDaemon(t, devConfig(t, state, manifestDir, o, true))
 	defer d2.Stop()
 	deadline = time.Now().Add(20 * time.Second)
 	for {
-		code, _, _ := get(t, d2.GatewayURL()+"/files/"+stockID+"/water.txt")
+		code, _, _ := get(t, d2.GatewayURL()+"/files/"+storeID+"/water.txt")
 		if code == http.StatusOK {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("stock not served after an offline restart: %d", code)
+			t.Fatalf("stow not served after an offline restart: %d", code)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	checkServed(t, d2.GatewayURL(), stockID)
+	checkServed(t, d2.GatewayURL(), storeID)
 	if n := o.hits.Load(); n != 0 {
 		t.Fatalf("offline restart made %d requests to the origin: %v", n, o.requests())
 	}
@@ -300,17 +300,17 @@ func TestDevModeStockAndServeOffline(t *testing.T) {
 	}
 }
 
-func checkServed(t *testing.T, gw, stockID string) {
+func checkServed(t *testing.T, gw, storeID string) {
 	t.Helper()
-	code, body, h := get(t, gw+"/files/"+stockID+"/water.txt")
+	code, body, h := get(t, gw+"/files/"+storeID+"/water.txt")
 	if code != http.StatusOK || body != e2eBody {
-		t.Fatalf("GET /files/%s/water.txt: %d %q", stockID, code, body)
+		t.Fatalf("GET /files/%s/water.txt: %d %q", storeID, code, body)
 	}
 	if h.Get("X-Frame-Options") != "DENY" {
 		t.Errorf("X-Frame-Options = %q", h.Get("X-Frame-Options"))
 	}
 	code, body, _ = get(t, gw+"/api/v1/files")
-	if code != http.StatusOK || !strings.Contains(body, stockID) || !strings.Contains(body, "water.txt") {
+	if code != http.StatusOK || !strings.Contains(body, storeID) || !strings.Contains(body, "water.txt") {
 		t.Fatalf("GET /api/v1/files: %d %s", code, body)
 	}
 	code, body, _ = get(t, gw+"/api/v1/status")

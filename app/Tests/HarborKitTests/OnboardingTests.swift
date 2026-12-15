@@ -14,7 +14,7 @@ import Testing
         return OnboardingModel(
             store: store,
             daemon: daemonController(status, helper: helper, bundleProblem: bundleProblem, defaults: scratchDefaults(name)),
-            catalog: CatalogModel(store: store)
+            manifest: ManifestModel(store: store)
         )
     }
 
@@ -89,33 +89,33 @@ import Testing
         #expect(model.canContinue)
     }
 
-    @Test func kitStepLoadsKitsAndNeedsARegion() async throws {
+    @Test func loadoutStepLoadsLoadoutsAndNeedsARegion() async throws {
         let model = try await onboarding()
         model.step = .checklist
         await model.runChecks()
         await model.next()
-        #expect(model.step == .kit)
-        #expect(model.catalog.kits.count == 4)
-        #expect(model.kitVolumeId != nil)
+        #expect(model.step == .loadout)
+        #expect(model.manifest.loadouts.count == 4)
+        #expect(model.loadoutDockId != nil)
         #expect(!model.canContinue)
 
-        let kitId = try #require(model.recommendedKitId)
-        model.selectedKitId = kitId
-        #expect(model.kitNeedsRegion)
+        let loadoutId = try #require(model.recommendedLoadoutId)
+        model.selectedLoadoutId = loadoutId
+        #expect(model.loadoutNeedsRegion)
         #expect(!model.canContinue)
         model.region = usRegion
         #expect(model.canContinue)
 
         await model.next()
-        #expect(model.step == .plan)
-        let plan = try #require(model.plan)
-        #expect(plan.phase == .ready)
+        #expect(model.step == .stowPlan)
+        let stowPlan = try #require(model.stowPlan)
+        #expect(stowPlan.phase == .ready)
         #expect(!model.canContinue)
     }
 
     @Test func backDoesNotLeaveDone() async throws {
         let model = try await onboarding()
-        model.step = .kit
+        model.step = .loadout
         model.back()
         #expect(model.step == .checklist)
         model.step = .done

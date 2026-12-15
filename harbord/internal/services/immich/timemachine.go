@@ -80,7 +80,7 @@ func (s *Service) checkBackups(ctx context.Context) {
 	}
 }
 
-// resolveBackupAlert clears the warning once Immich isn't stocked.
+// resolveBackupAlert clears the warning once Immich isn't stowed.
 func (s *Service) resolveBackupAlert(ctx context.Context) {
 	if s.alerts != nil {
 		s.alerts.Resolve(ctx, alerts.MediaNotBackedUp, model.Subject{ServiceID: ServiceID})

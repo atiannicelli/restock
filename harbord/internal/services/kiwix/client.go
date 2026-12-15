@@ -29,8 +29,8 @@ import (
 type Book struct {
 	ID             string   `json:"id"`
 	UUID           string   `json:"uuid"`
-	StockID        string   `json:"stock_id"`
-	ItemID         string   `json:"item_id"`
+	StoreID        string   `json:"store_id"`
+	SupplyID       string   `json:"supply_id"`
 	Title          string   `json:"title"`
 	Description    string   `json:"description"`
 	Language       string   `json:"language"`
@@ -121,14 +121,14 @@ func (s *Service) visible(ctx context.Context) ([]view, error) {
 	books, rt, entries := s.books, s.runtime, len(s.entries)
 	s.mu.Unlock()
 	if entries == 0 {
-		return nil, unavailable("not_stocked", "No books are stocked")
+		return nil, unavailable("not_stowed", "No books are stowed")
 	}
 	if rt == nil {
-		return nil, unavailable("not_stocked", "The kiwix-tools runtime is not stocked")
+		return nil, unavailable("not_stowed", "The kiwix-tools runtime is not stowed")
 	}
 	states := map[string]string{}
-	if s.stock != nil {
-		if es, err := s.stock(ctx); err == nil {
+	if s.stores != nil {
+		if es, err := s.stores(ctx); err == nil {
 			for _, e := range es {
 				states[e.ID] = e.State
 			}
@@ -137,10 +137,10 @@ func (s *Service) visible(ctx context.Context) ([]view, error) {
 	var out []view
 	for _, b := range books {
 		st := "ready"
-		switch states[b.stockID] {
-		case model.StockUpdating:
+		switch states[b.storeID] {
+		case model.StoreUpdating:
 			st = "updating"
-		case model.StockOffline:
+		case model.StoreOffline:
 			continue
 		}
 		if _, err := os.Stat(b.file); err != nil {
@@ -149,7 +149,7 @@ func (s *Service) visible(ctx context.Context) ([]view, error) {
 		out = append(out, view{b: b, lang: bookLanguage(b), state: st})
 	}
 	if len(out) == 0 {
-		return nil, unavailable("volume_offline", "The volumes holding the books are offline")
+		return nil, unavailable("dock_offline", "The docks holding the books are offline")
 	}
 	switch s.proc.State() {
 	case supervisor.Failed, supervisor.Stopped, supervisor.Unavailable:
@@ -176,7 +176,7 @@ func (s *Service) ready(ctx context.Context) ([]view, error) {
 
 // SectionState reports whether the library can serve, for the portal's section list. reason is an
 // UnavailableReason.
-func (s *Service) SectionState(ctx context.Context, _ []model.StockEntry) (bool, string) {
+func (s *Service) SectionState(ctx context.Context, _ []model.StoreEntry) (bool, string) {
 	if _, err := s.visible(ctx); err != nil {
 		var pe *problem.Error
 		if errors.As(err, &pe) {
@@ -191,7 +191,7 @@ func (s *Service) SectionState(ctx context.Context, _ []model.StockEntry) (bool,
 func (v view) book() Book {
 	b, i := v.b, v.b.info
 	out := Book{
-		ID: b.id, UUID: i.UUID, StockID: b.stockID, ItemID: b.itemID, Title: i.Title, Description: i.Description,
+		ID: b.id, UUID: i.UUID, StoreID: b.storeID, SupplyID: b.supplyID, Title: i.Title, Description: i.Description,
 		Language: v.lang, Category: "reference", Tags: publicTags(i.Tags), ArticleCount: i.ArticleCount,
 		Bytes: i.Bytes, Date: bookDate(b), URL: RootPath + "/content/" + b.id + "/", FullTextSearch: i.FullText,
 		State: v.state,
@@ -271,7 +271,7 @@ func (s *Service) Book(ctx context.Context, id string) (Book, error) {
 		b := s.byID[id]
 		s.mu.Unlock()
 		var pe *problem.Error
-		if b != nil && errors.As(err, &pe) && pe.Extra["reason"] == "volume_offline" {
+		if b != nil && errors.As(err, &pe) && pe.Extra["reason"] == "dock_offline" {
 			return view{b: b, lang: bookLanguage(b), state: "offline"}.book(), nil
 		}
 		return Book{}, err

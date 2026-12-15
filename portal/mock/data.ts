@@ -32,7 +32,7 @@ export function ulid(prefix: string, n: number): string {
   return `${prefix}_01JDX${'0'.repeat(17)}${tail}`;
 }
 
-export const STOCK = {
+export const Stores = {
   wikiMed: ulid('stk', 1),
   mdwiki: ulid('stk', 2),
   ifixit: ulid('stk', 3),
@@ -67,7 +67,7 @@ const CC_BY_SA_4 = { spdx: 'CC-BY-SA-4.0', name: 'Creative Commons Attribution-S
 
 function book(
   id: string,
-  stock: string,
+  stores: string,
   item: string,
   fields: Pick<Book, 'title' | 'description' | 'language' | 'category' | 'article_count' | 'bytes' | 'date' | 'full_text_search'> &
     Partial<Book>,
@@ -76,8 +76,8 @@ function book(
   return {
     id,
     uuid: `${(hashHex(id) + '00000000').slice(0, 8)}-0000-4000-8000-${hashHex(id + 'x').padStart(12, '0').slice(0, 12)}`,
-    stock_id: stock,
-    item_id: item,
+    store_id: stores,
+    supply_id: item,
     url: `/library/content/${id}/`,
     icon_url: null,
     tags: [],
@@ -96,7 +96,7 @@ function hashHex(s: string): string {
 export const BOOKS: BookFixture[] = [
   book(
     'wikipedia_en_medicine_maxi',
-    STOCK.wikiMed,
+    Stores.wikiMed,
     'wikipedia-en-medicine',
     {
       title: 'Wikipedia: Medicine',
@@ -158,7 +158,7 @@ export const BOOKS: BookFixture[] = [
   ),
   book(
     'mdwiki_en_all_maxi',
-    STOCK.mdwiki,
+    Stores.mdwiki,
     'mdwiki-en',
     {
       title: 'MDWiki medical encyclopedia',
@@ -200,7 +200,7 @@ export const BOOKS: BookFixture[] = [
   ),
   book(
     'ifixit_en_all',
-    STOCK.ifixit,
+    Stores.ifixit,
     'ifixit',
     {
       title: 'iFixit repair guides',
@@ -233,7 +233,7 @@ export const BOOKS: BookFixture[] = [
   ),
   book(
     'appropedia_en_all_maxi',
-    STOCK.appropedia,
+    Stores.appropedia,
     'appropedia',
     {
       title: 'Appropedia',
@@ -271,7 +271,7 @@ export const BOOKS: BookFixture[] = [
   ),
   book(
     'wikivoyage_en_all_maxi',
-    STOCK.wikivoyage,
+    Stores.wikivoyage,
     'wikivoyage-en',
     {
       title: 'Wikivoyage',
@@ -300,7 +300,7 @@ export const BOOKS: BookFixture[] = [
   ),
   book(
     'wikipedia_es_all_nopic',
-    STOCK.wikiEs,
+    Stores.wikiEs,
     'wikipedia-es',
     {
       title: 'Wikipedia en español',
@@ -326,7 +326,7 @@ export const BOOKS: BookFixture[] = [
   ),
   book(
     'zimgit-water_en',
-    STOCK.zimgit,
+    Stores.zimgit,
     'zimgit-preparedness',
     {
       title: 'Water (preparedness guides)',
@@ -391,8 +391,8 @@ ${paragraphs}
 </body></html>`;
 }
 
-export function overtureFiles(stock: string, themes: OvertureTheme[], sizes: Partial<Record<OvertureTheme, number>>) {
-  return themes.map((theme) => ({ theme, url: `/maps/data/${stock}/${theme}.pmtiles`, bytes: sizes[theme] ?? 0 }));
+export function overtureFiles(storeId: string, themes: OvertureTheme[], sizes: Partial<Record<OvertureTheme, number>>) {
+  return themes.map((theme) => ({ theme, url: `/maps/data/${storeId}/${theme}.pmtiles`, bytes: sizes[theme] ?? 0 }));
 }
 
 export const RELEASE = '2026-11-18.0';
@@ -402,8 +402,8 @@ export function mapSources(sizes: Record<string, number>): { overview: MapSource
   const regionThemes: OvertureTheme[] = ['base', 'buildings', 'transportation', 'divisions', 'places', 'addresses'];
   return {
     overview: {
-      stock_id: STOCK.overview,
-      item_id: 'overture-overview',
+      store_id: Stores.overview,
+      supply_id: 'overture-overview',
       kind: 'overview',
       name: 'World overview',
       bbox: [-180, -85, 180, 85],
@@ -411,13 +411,13 @@ export function mapSources(sizes: Record<string, number>): { overview: MapSource
       max_zoom: 6,
       release: RELEASE,
       themes: overviewThemes,
-      files: overviewThemes.map((t) => ({ theme: t, url: `/maps/data/${STOCK.overview}/${t}.pmtiles`, bytes: sizes[`overview/${t}`] ?? 0 })),
+      files: overviewThemes.map((t) => ({ theme: t, url: `/maps/data/${Stores.overview}/${t}.pmtiles`, bytes: sizes[`overview/${t}`] ?? 0 })),
       state: 'ready',
-      last_restocked_at: iso(-12 * DAY),
+      last_resupplied_at: iso(-12 * DAY),
     },
     region: {
-      stock_id: STOCK.region,
-      item_id: 'overture-region',
+      store_id: Stores.region,
+      supply_id: 'overture-region',
       kind: 'region',
       name: 'Burlington, Vermont',
       bbox: REGION_BBOX,
@@ -425,9 +425,9 @@ export function mapSources(sizes: Record<string, number>): { overview: MapSource
       max_zoom: 14,
       release: RELEASE,
       themes: regionThemes,
-      files: regionThemes.map((t) => ({ theme: t, url: `/maps/data/${STOCK.region}/${t}.pmtiles`, bytes: sizes[`region/${t}`] ?? 0 })),
+      files: regionThemes.map((t) => ({ theme: t, url: `/maps/data/${Stores.region}/${t}.pmtiles`, bytes: sizes[`region/${t}`] ?? 0 })),
       state: 'ready',
-      last_restocked_at: iso(-2 * DAY),
+      last_resupplied_at: iso(-2 * DAY),
     },
   };
 }
@@ -443,18 +443,18 @@ export interface MockState {
 export function status(state: MockState, host: string): Status {
   return {
     name: 'Snug Harbor',
-    hostname: 'restock',
+    hostname: 'resupply',
     version: '0.1.0',
     time: iso(),
     timezone: 'America/New_York',
     urls: [`http://${host}/`, 'http://harbor.local/', 'http://192.168.1.20/'].filter((u, i, all) => all.indexOf(u) === i),
     connectivity: { state: state.connectivity, since: iso(-3 * HOUR) },
     sharing: { enabled: true, enabled_by: 'user', enabled_at: iso(-3 * HOUR) },
-    readiness: { result: 'passed', level: 'offline_drill', finished_at: iso(-2 * DAY) },
-    stock: { entries: 17, ready: 16, updating: 1, offline: 0, fresh: 14, due: 2, overdue: 1, bytes: 21_840_000_000 },
-    last_restock_at: iso(-2 * DAY),
-    next_restock_at: iso(5 * DAY),
-    catalog_version: '2026.11.1',
+    seaworthy: { result: 'passed', level: 'offline_drill', finished_at: iso(-2 * DAY) },
+    stores: { entries: 17, ready: 16, updating: 1, offline: 0, fresh: 14, due: 2, overdue: 1, bytes: 21_840_000_000 },
+    last_resupply_at: iso(-2 * DAY),
+    next_resupply_at: iso(5 * DAY),
+    manifest_version: '2026.11.1',
   };
 }
 
@@ -553,14 +553,14 @@ const US_GOV = {
   url: 'https://www.usa.gov/government-copyright',
 };
 
-function file(stock: string, item: string, title: string, filename: string, bytes: number, category: FileEntry['category'], licence: FileEntry['licence'], tags: string[]): FileEntry {
+function file(stores: string, item: string, title: string, filename: string, bytes: number, category: FileEntry['category'], licence: FileEntry['licence'], tags: string[]): FileEntry {
   return {
     id: `${item}:${filename}`,
-    stock_id: stock,
-    item_id: item,
+    store_id: stores,
+    supply_id: item,
     title,
     filename,
-    url: `/files/${stock}/${filename}`,
+    url: `/files/${stores}/${filename}`,
     bytes,
     media_type: 'application/pdf',
     category,
@@ -572,29 +572,29 @@ function file(stock: string, item: string, title: string, filename: string, byte
 }
 
 export const FILES: FileEntry[] = [
-  file(STOCK.openstax, 'openstax-textbooks', 'Anatomy and Physiology 2e', 'anatomy-and-physiology-2e.pdf', 191_000_000, 'education', OPENSTAX_LICENCE, ['biology', 'medicine']),
-  file(STOCK.openstax, 'openstax-textbooks', 'Microbiology', 'microbiology.pdf', 104_000_000, 'education', OPENSTAX_LICENCE, ['biology']),
-  file(STOCK.openstax, 'openstax-textbooks', 'Chemistry 2e', 'chemistry-2e.pdf', 88_000_000, 'education', OPENSTAX_LICENCE, ['chemistry']),
-  file(STOCK.openstax, 'openstax-textbooks', 'College Physics 2e', 'college-physics-2e.pdf', 132_000_000, 'education', OPENSTAX_LICENCE, ['physics']),
-  file(STOCK.army, 'army-publications', 'Survival (FM 3-05.70)', 'fm-3-05-70-survival.pdf', 9_800_000, 'survival', US_GOV, ['survival', 'shelter', 'water']),
-  file(STOCK.army, 'army-publications', 'First aid (TC 4-02.1)', 'tc-4-02-1-first-aid.pdf', 6_400_000, 'survival', US_GOV, ['first aid']),
-  file(STOCK.army, 'army-publications', 'Map reading and land navigation (TC 3-25.26)', 'tc-3-25-26-land-navigation.pdf', 21_000_000, 'survival', US_GOV, ['navigation']),
+  file(Stores.openstax, 'openstax-textbooks', 'Anatomy and Physiology 2e', 'anatomy-and-physiology-2e.pdf', 191_000_000, 'education', OPENSTAX_LICENCE, ['biology', 'medicine']),
+  file(Stores.openstax, 'openstax-textbooks', 'Microbiology', 'microbiology.pdf', 104_000_000, 'education', OPENSTAX_LICENCE, ['biology']),
+  file(Stores.openstax, 'openstax-textbooks', 'Chemistry 2e', 'chemistry-2e.pdf', 88_000_000, 'education', OPENSTAX_LICENCE, ['chemistry']),
+  file(Stores.openstax, 'openstax-textbooks', 'College Physics 2e', 'college-physics-2e.pdf', 132_000_000, 'education', OPENSTAX_LICENCE, ['physics']),
+  file(Stores.army, 'army-publications', 'Survival (FM 3-05.70)', 'fm-3-05-70-survival.pdf', 9_800_000, 'survival', US_GOV, ['survival', 'shelter', 'water']),
+  file(Stores.army, 'army-publications', 'First aid (TC 4-02.1)', 'tc-4-02-1-first-aid.pdf', 6_400_000, 'survival', US_GOV, ['first aid']),
+  file(Stores.army, 'army-publications', 'Map reading and land navigation (TC 3-25.26)', 'tc-3-25-26-land-navigation.pdf', 21_000_000, 'survival', US_GOV, ['navigation']),
 ];
 
 export function fileCollections() {
-  const out = new Map<string, { stock_id: string; item_id: string; title: string; category: FileEntry['category']; file_count: number; bytes: number }>();
+  const out = new Map<string, { store_id: string; supply_id: string; title: string; category: FileEntry['category']; file_count: number; bytes: number }>();
   for (const f of FILES) {
-    const c = out.get(f.stock_id) ?? {
-      stock_id: f.stock_id,
-      item_id: f.item_id,
-      title: f.item_id === 'openstax-textbooks' ? 'OpenStax textbooks' : 'US Army publications',
+    const c = out.get(f.store_id) ?? {
+      store_id: f.store_id,
+      supply_id: f.supply_id,
+      title: f.supply_id === 'openstax-textbooks' ? 'OpenStax textbooks' : 'US Army publications',
       category: f.category,
       file_count: 0,
       bytes: 0,
     };
     c.file_count++;
     c.bytes += f.bytes;
-    out.set(f.stock_id, c);
+    out.set(f.store_id, c);
   }
   return [...out.values()];
 }
@@ -629,7 +629,7 @@ export const LIBRARY_DOCUMENTS: StoredDocument[] = [
   libraryDoc(
     1,
     'Family emergency plan',
-    'family-emergency-plan.md',
+    'family-emergency-stow_plan.md',
     '# Family emergency plan\n\nMeeting place: Battery Park, by the north entrance. If the park is unsafe, meet at the Free Public Library on College Street.\n\nOut-of-town contact: Aunt Ruth, 802 555 0142.\n\nWater: 40 litres in the basement, rotated every six months. The generator is in the garage; fuel is in the red cans.\n',
   ),
   libraryDoc(
@@ -641,7 +641,7 @@ export const LIBRARY_DOCUMENTS: StoredDocument[] = [
 ];
 
 function source(
-  stock: string,
+  stores: string,
   item: string,
   title: string,
   category: Source['category'],
@@ -653,8 +653,8 @@ function source(
   extra: Partial<Source> = {},
 ): Source {
   return {
-    stock_id: stock,
-    item_id: item,
+    store_id: stores,
+    supply_id: item,
     title,
     summary: null,
     category,
@@ -669,7 +669,7 @@ function source(
     state: 'ready',
     freshness: 'fresh',
     last_checked_at: iso(-1 * DAY),
-    last_restocked_at: iso(-9 * DAY),
+    last_resupplied_at: iso(-9 * DAY),
     licence,
     attribution,
     url: null,
@@ -678,23 +678,23 @@ function source(
 }
 
 export const SOURCES: Source[] = [
-  source(STOCK.wikiMed, 'wikipedia-en-medicine', 'Wikipedia: medicine (English)', 'medical', 'library', 'Wikimedia Foundation', 'https://en.wikipedia.org/', { ...CC_BY_SA_4, varies: true }, 'Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'maxi', variant_title: 'Full articles with images', bytes: BOOKS[0]!.bytes, url: BOOKS[0]!.url }),
-  source(STOCK.mdwiki, 'mdwiki-en', 'WikiProjectMed medical encyclopedia (MDWiki)', 'medical', 'library', 'WikiProjectMed Foundation', 'https://mdwiki.org/', CC_BY_SA_4, 'WikiProjectMed and Wikipedia contributors, CC BY-SA. Packaged by Kiwix.', { variant: 'maxi', bytes: BOOKS[1]!.bytes, url: BOOKS[1]!.url, freshness: 'due' }),
-  source(STOCK.ifixit, 'ifixit', 'iFixit repair guides', 'repair-diy', 'library', 'iFixit', 'https://www.ifixit.com/', { spdx: 'CC-BY-NC-SA-3.0', name: 'Creative Commons Attribution-NonCommercial-ShareAlike 3.0', url: 'https://creativecommons.org/licenses/by-nc-sa/3.0/' }, 'iFixit and its community, CC BY-NC-SA 3.0. Packaged by Kiwix.', { variant: 'all', bytes: BOOKS[2]!.bytes, url: BOOKS[2]!.url }),
-  source(STOCK.appropedia, 'appropedia', 'Appropedia', 'survival', 'library', 'Appropedia Foundation', 'https://www.appropedia.org/', CC_BY_SA_4, 'Appropedia contributors, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'maxi', bytes: BOOKS[3]!.bytes, url: BOOKS[3]!.url, freshness: 'overdue', last_restocked_at: iso(-140 * DAY) }),
-  source(STOCK.wikivoyage, 'wikivoyage-en', 'Wikivoyage (English)', 'reference', 'library', 'Wikimedia Foundation', 'https://en.wikivoyage.org/', { ...CC_BY_SA_4, varies: true }, 'Wikivoyage contributors, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'maxi', bytes: BOOKS[4]!.bytes, url: BOOKS[4]!.url }),
-  source(STOCK.wikiEs, 'wikipedia-es', 'Wikipedia (Spanish)', 'reference', 'library', 'Wikimedia Foundation', 'https://es.wikipedia.org/', { ...CC_BY_SA_4, varies: true }, 'Colaboradores de Wikipedia, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'nopic', variant_title: 'Articles without images', bytes: BOOKS[5]!.bytes, url: BOOKS[5]!.url }),
-  source(STOCK.zimgit, 'zimgit-preparedness', 'Preparedness guides (zimgit)', 'survival', 'library', 'Kiwix', 'https://library.kiwix.org/', { spdx: 'LicenseRef-zimgit', name: 'Varies by document; terms to confirm', url: 'https://github.com/openzim/zimit', varies: true, review: true }, 'Collected by the Kiwix zimgit project from many publishers.', { bytes: BOOKS[6]!.bytes, url: BOOKS[6]!.url, freshness: 'due', state: 'updating' }),
-  source(STOCK.overview, 'overture-overview', 'World overview map (Overture)', 'maps', 'maps', 'Overture Maps Foundation', 'https://overturemaps.org/', { spdx: 'ODbL-1.0', name: 'Open Database License 1.0', url: 'https://opendatacommons.org/licenses/odbl/1-0/' }, '© OpenStreetMap contributors, Overture Maps Foundation', { variant: 'z6', variant_title: 'Countries and major cities (zoom 0 to 6)', version: RELEASE, bytes: 1_800_000_000, url: '/#/maps' }),
-  source(STOCK.region, 'overture-region', 'Regional map (Overture)', 'maps', 'maps', 'Overture Maps Foundation', 'https://overturemaps.org/', { spdx: 'ODbL-1.0 AND CDLA-Permissive-2.0 AND LicenseRef-Overture-Addresses', name: 'ODbL 1.0, CDLA Permissive 2.0 and per-source address licences', url: 'https://docs.overturemaps.org/attribution/', varies: true }, '© OpenStreetMap contributors, Overture Maps Foundation, and the sources listed at docs.overturemaps.org/attribution', { region: 'Burlington, Vermont', version: RELEASE, bytes: 412_000_000, url: '/#/maps', last_restocked_at: iso(-2 * DAY) }),
-  source(STOCK.search, 'overture-search', 'Offline place and address search (Overture)', 'maps', 'maps', 'Overture Maps Foundation', 'https://docs.overturemaps.org/', { spdx: 'CDLA-Permissive-2.0 AND ODbL-1.0 AND LicenseRef-Overture-Addresses', name: 'CDLA Permissive 2.0, ODbL 1.0 and per-source address licences', url: 'https://docs.overturemaps.org/attribution/', varies: true }, 'Overture Maps Foundation, © OpenStreetMap contributors, and the sources listed at docs.overturemaps.org/attribution', { region: 'Burlington, Vermont', version: RELEASE, bytes: 96_000_000 }),
-  source(STOCK.qwen, 'ollama-qwen3', 'Qwen3 chat model', 'ai', 'ask', 'Alibaba Qwen team', 'https://ollama.com/library/qwen3', { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' }, 'Alibaba Qwen team, Apache 2.0', { variant: '8b', variant_title: '8B parameters', version: 'qwen3:8b', bytes: 5_200_000_000, url: '/#/ask' }),
-  source(STOCK.nomic, 'ollama-nomic-embed-text', 'Nomic text embeddings', 'ai', 'ask', 'Nomic AI', 'https://ollama.com/library/nomic-embed-text', { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' }, 'Nomic AI, Apache 2.0', { variant: 'latest', bytes: 274_000_000 }),
-  source(STOCK.openstax, 'openstax-textbooks', 'OpenStax textbooks', 'education', 'files', 'OpenStax, Rice University', 'https://openstax.org/subjects', { spdx: 'CC-BY-4.0 AND CC-BY-NC-SA-4.0', name: 'Creative Commons Attribution 4.0 or Attribution-NonCommercial-ShareAlike 4.0, per book', url: 'https://openstax.org/license', varies: true }, 'OpenStax, Rice University. Each book is credited on its title page.', { variant: 'essential', bytes: 515_000_000, url: '/#/files' }),
-  source(STOCK.army, 'army-publications', 'US Army publications', 'survival', 'files', 'US Army', 'https://armypubs.army.mil/', US_GOV, 'US Army, public domain.', { bytes: 37_200_000, url: '/#/files' }),
-  source(STOCK.ollama, 'runtime-ollama', 'Ollama', 'runtime', null, 'Ollama', 'https://ollama.com/', { spdx: 'MIT', name: 'MIT License', url: 'https://opensource.org/license/mit' }, 'Ollama', { variant: 'macos-arm64', version: '0.12.6', bytes: 210_000_000 }),
-  source(STOCK.kiwix, 'runtime-kiwix-tools', 'kiwix-serve', 'runtime', null, 'Kiwix', 'https://kiwix.org/', { spdx: 'GPL-3.0-or-later', name: 'GNU General Public License v3.0 or later', url: 'https://github.com/kiwix/kiwix-tools/blob/main/COPYING' }, 'Kiwix', { variant: 'macos-arm64', version: '3.8.1', bytes: 32_000_000, source_code: { url: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz', archive_url: `/files/${STOCK.kiwix}/source/runtime-kiwix-tools-3.8.1-source.tar.xz`, archive_bytes: 531_604 } }),
-  source(STOCK.mapAssets, 'runtime-map-assets', 'Map fonts and icons', 'runtime', null, 'Protomaps', 'https://github.com/protomaps/basemaps-assets', { spdx: 'OFL-1.1 AND MIT', name: 'SIL Open Font License 1.1 (Noto Sans fonts) and MIT (sprites, from tangrams/icons)', url: 'https://github.com/protomaps/basemaps-assets#license' }, 'Noto Sans fonts (SIL OFL 1.1); sprites from Protomaps basemaps-assets, derived from tangrams/icons (MIT).', { bytes: 41_000_000 }),
+  source(Stores.wikiMed, 'wikipedia-en-medicine', 'Wikipedia: medicine (English)', 'medical', 'library', 'Wikimedia Foundation', 'https://en.wikipedia.org/', { ...CC_BY_SA_4, varies: true }, 'Wikipedia contributors, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'maxi', variant_title: 'Full articles with images', bytes: BOOKS[0]!.bytes, url: BOOKS[0]!.url }),
+  source(Stores.mdwiki, 'mdwiki-en', 'WikiProjectMed medical encyclopedia (MDWiki)', 'medical', 'library', 'WikiProjectMed Foundation', 'https://mdwiki.org/', CC_BY_SA_4, 'WikiProjectMed and Wikipedia contributors, CC BY-SA. Packaged by Kiwix.', { variant: 'maxi', bytes: BOOKS[1]!.bytes, url: BOOKS[1]!.url, freshness: 'due' }),
+  source(Stores.ifixit, 'ifixit', 'iFixit repair guides', 'repair-diy', 'library', 'iFixit', 'https://www.ifixit.com/', { spdx: 'CC-BY-NC-SA-3.0', name: 'Creative Commons Attribution-NonCommercial-ShareAlike 3.0', url: 'https://creativecommons.org/licenses/by-nc-sa/3.0/' }, 'iFixit and its community, CC BY-NC-SA 3.0. Packaged by Kiwix.', { variant: 'all', bytes: BOOKS[2]!.bytes, url: BOOKS[2]!.url }),
+  source(Stores.appropedia, 'appropedia', 'Appropedia', 'survival', 'library', 'Appropedia Foundation', 'https://www.appropedia.org/', CC_BY_SA_4, 'Appropedia contributors, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'maxi', bytes: BOOKS[3]!.bytes, url: BOOKS[3]!.url, freshness: 'overdue', last_resupplied_at: iso(-140 * DAY) }),
+  source(Stores.wikivoyage, 'wikivoyage-en', 'Wikivoyage (English)', 'reference', 'library', 'Wikimedia Foundation', 'https://en.wikivoyage.org/', { ...CC_BY_SA_4, varies: true }, 'Wikivoyage contributors, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'maxi', bytes: BOOKS[4]!.bytes, url: BOOKS[4]!.url }),
+  source(Stores.wikiEs, 'wikipedia-es', 'Wikipedia (Spanish)', 'reference', 'library', 'Wikimedia Foundation', 'https://es.wikipedia.org/', { ...CC_BY_SA_4, varies: true }, 'Colaboradores de Wikipedia, CC BY-SA 4.0. Packaged by Kiwix.', { variant: 'nopic', variant_title: 'Articles without images', bytes: BOOKS[5]!.bytes, url: BOOKS[5]!.url }),
+  source(Stores.zimgit, 'zimgit-preparedness', 'Preparedness guides (zimgit)', 'survival', 'library', 'Kiwix', 'https://library.kiwix.org/', { spdx: 'LicenseRef-zimgit', name: 'Varies by document; terms to confirm', url: 'https://github.com/openzim/zimit', varies: true, review: true }, 'Collected by the Kiwix zimgit project from many publishers.', { bytes: BOOKS[6]!.bytes, url: BOOKS[6]!.url, freshness: 'due', state: 'updating' }),
+  source(Stores.overview, 'overture-overview', 'World overview map (Overture)', 'maps', 'maps', 'Overture Maps Foundation', 'https://overturemaps.org/', { spdx: 'ODbL-1.0', name: 'Open Database License 1.0', url: 'https://opendatacommons.org/licenses/odbl/1-0/' }, '© OpenStreetMap contributors, Overture Maps Foundation', { variant: 'z6', variant_title: 'Countries and major cities (zoom 0 to 6)', version: RELEASE, bytes: 1_800_000_000, url: '/#/maps' }),
+  source(Stores.region, 'overture-region', 'Regional map (Overture)', 'maps', 'maps', 'Overture Maps Foundation', 'https://overturemaps.org/', { spdx: 'ODbL-1.0 AND CDLA-Permissive-2.0 AND LicenseRef-Overture-Addresses', name: 'ODbL 1.0, CDLA Permissive 2.0 and per-source address licences', url: 'https://docs.overturemaps.org/attribution/', varies: true }, '© OpenStreetMap contributors, Overture Maps Foundation, and the sources listed at docs.overturemaps.org/attribution', { region: 'Burlington, Vermont', version: RELEASE, bytes: 412_000_000, url: '/#/maps', last_resupplied_at: iso(-2 * DAY) }),
+  source(Stores.search, 'overture-search', 'Offline place and address search (Overture)', 'maps', 'maps', 'Overture Maps Foundation', 'https://docs.overturemaps.org/', { spdx: 'CDLA-Permissive-2.0 AND ODbL-1.0 AND LicenseRef-Overture-Addresses', name: 'CDLA Permissive 2.0, ODbL 1.0 and per-source address licences', url: 'https://docs.overturemaps.org/attribution/', varies: true }, 'Overture Maps Foundation, © OpenStreetMap contributors, and the sources listed at docs.overturemaps.org/attribution', { region: 'Burlington, Vermont', version: RELEASE, bytes: 96_000_000 }),
+  source(Stores.qwen, 'ollama-qwen3', 'Qwen3 chat model', 'ai', 'ask', 'Alibaba Qwen team', 'https://ollama.com/library/qwen3', { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' }, 'Alibaba Qwen team, Apache 2.0', { variant: '8b', variant_title: '8B parameters', version: 'qwen3:8b', bytes: 5_200_000_000, url: '/#/ask' }),
+  source(Stores.nomic, 'ollama-nomic-embed-text', 'Nomic text embeddings', 'ai', 'ask', 'Nomic AI', 'https://ollama.com/library/nomic-embed-text', { spdx: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' }, 'Nomic AI, Apache 2.0', { variant: 'latest', bytes: 274_000_000 }),
+  source(Stores.openstax, 'openstax-textbooks', 'OpenStax textbooks', 'education', 'files', 'OpenStax, Rice University', 'https://openstax.org/subjects', { spdx: 'CC-BY-4.0 AND CC-BY-NC-SA-4.0', name: 'Creative Commons Attribution 4.0 or Attribution-NonCommercial-ShareAlike 4.0, per book', url: 'https://openstax.org/license', varies: true }, 'OpenStax, Rice University. Each book is credited on its title page.', { variant: 'essential', bytes: 515_000_000, url: '/#/files' }),
+  source(Stores.army, 'army-publications', 'US Army publications', 'survival', 'files', 'US Army', 'https://armypubs.army.mil/', US_GOV, 'US Army, public domain.', { bytes: 37_200_000, url: '/#/files' }),
+  source(Stores.ollama, 'runtime-ollama', 'Ollama', 'runtime', null, 'Ollama', 'https://ollama.com/', { spdx: 'MIT', name: 'MIT License', url: 'https://opensource.org/license/mit' }, 'Ollama', { variant: 'macos-arm64', version: '0.12.6', bytes: 210_000_000 }),
+  source(Stores.kiwix, 'runtime-kiwix-tools', 'kiwix-serve', 'runtime', null, 'Kiwix', 'https://kiwix.org/', { spdx: 'GPL-3.0-or-later', name: 'GNU General Public License v3.0 or later', url: 'https://github.com/kiwix/kiwix-tools/blob/main/COPYING' }, 'Kiwix', { variant: 'macos-arm64', version: '3.8.1', bytes: 32_000_000, source_code: { url: 'https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz', archive_url: `/files/${Stores.kiwix}/source/runtime-kiwix-tools-3.8.1-source.tar.xz`, archive_bytes: 531_604 } }),
+  source(Stores.mapAssets, 'runtime-map-assets', 'Map fonts and icons', 'runtime', null, 'Protomaps', 'https://github.com/protomaps/basemaps-assets', { spdx: 'OFL-1.1 AND MIT', name: 'SIL Open Font License 1.1 (Noto Sans fonts) and MIT (sprites, from tangrams/icons)', url: 'https://github.com/protomaps/basemaps-assets#license' }, 'Noto Sans fonts (SIL OFL 1.1); sprites from Protomaps basemaps-assets, derived from tangrams/icons (MIT).', { bytes: 41_000_000 }),
 ];
 
 /** A tiny valid one-page PDF with a title line, for `/files/...`. */
@@ -702,7 +702,7 @@ export function minimalPdf(title: string): Uint8Array {
   const text = title.replace(/[()\\]/g, '');
   const stream = `BT /F1 24 Tf 72 720 Td (${text}) Tj ET`;
   const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Manifest /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
     `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,

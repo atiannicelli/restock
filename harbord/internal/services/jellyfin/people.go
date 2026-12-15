@@ -15,7 +15,7 @@ import (
 )
 
 // Person is someone in the household with their own media accounts. Snug Harbor has no accounts of its own: each person
-// gets an account in each stocked media app (Jellyfin and Immich), created from the Mac app.
+// gets an account in each stowed media app (Jellyfin and Immich), created from the Mac app.
 type Person struct {
 	ID        string         `json:"id"`
 	Name      string         `json:"name"`
@@ -36,9 +36,9 @@ type Account struct {
 }
 
 // AccountProvider is another media app that People creates accounts in (Immich). Accounts are created only while
-// the app is stocked; a password reset creates the ones that are missing.
+// the app is stowed; a password reset creates the ones that are missing.
 type AccountProvider interface {
-	Stocked() bool
+	Stowed() bool
 	// CreateAccount creates (or restores, if removed earlier) the account, with password.
 	CreateAccount(ctx context.Context, name, password string) (Account, error)
 	// DisableAccount takes the account away while keeping its data.
@@ -56,7 +56,7 @@ func (s *Service) SetPhotos(p AccountProvider) {
 func (s *Service) photosProvider() AccountProvider {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.photos != nil && s.photos.Stocked() {
+	if s.photos != nil && s.photos.Stowed() {
 		return s.photos
 	}
 	return nil
@@ -157,11 +157,11 @@ func (s *Service) disableJellyfin(ctx context.Context, a *Account) error {
 	return nil
 }
 
-func notStocked() error {
-	return problem.Conflict("media_not_stocked", "Neither Jellyfin nor Immich is stocked, so there are no accounts to create.")
+func notStowed() error {
+	return problem.Conflict("media_not_stowed", "Neither Jellyfin nor Immich is stowed, so there are no accounts to create.")
 }
 
-// AddPerson adds a person and creates their accounts in each stocked media app with one new password, which is
+// AddPerson adds a person and creates their accounts in each stowed media app with one new password, which is
 // returned only now. If an account can't be created, the ones already created are disabled again.
 func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, error) {
 	name = strings.Join(strings.Fields(name), " ")
@@ -178,12 +178,12 @@ func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, e
 		return Person{}, "", problem.Conflict("person_exists", name+" is already on the list.")
 	}
 	photos := s.photosProvider()
-	if !s.Stocked() && photos == nil {
-		return Person{}, "", notStocked()
+	if !s.Stowed() && photos == nil {
+		return Person{}, "", notStowed()
 	}
 	password := newPassword()
 	var acc PersonAccounts
-	if s.Stocked() {
+	if s.Stowed() {
 		if acc.Jellyfin, err = s.createJellyfin(ctx, name, password); err != nil {
 			return Person{}, "", err
 		}
@@ -207,7 +207,7 @@ func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, e
 	return p, password, nil
 }
 
-// RemovePerson disables the person's accounts, keeping their watch history and photos in case they come back, and
+// RemovePerson disables the person's accounts, keeping their watch logbook and photos in case they come back, and
 // takes them off the list.
 func (s *Service) RemovePerson(ctx context.Context, id string) error {
 	s.setupMu.Lock()
@@ -220,7 +220,7 @@ func (s *Service) RemovePerson(ctx context.Context, id string) error {
 	if i < 0 {
 		return problem.NotFound("No person " + id + ".")
 	}
-	if a := people[i].Accounts.Jellyfin; a != nil && s.Stocked() {
+	if a := people[i].Accounts.Jellyfin; a != nil && s.Stowed() {
 		if err := s.disableJellyfin(ctx, a); err != nil {
 			return err
 		}
@@ -236,7 +236,7 @@ func (s *Service) RemovePerson(ctx context.Context, id string) error {
 }
 
 // ResetPassword gives all the person's accounts one new password, returned only now. It also creates their account
-// in a media app stocked since they were added.
+// in a media app stowed since they were added.
 func (s *Service) ResetPassword(ctx context.Context, id string) (Person, string, error) {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
@@ -250,11 +250,11 @@ func (s *Service) ResetPassword(ctx context.Context, id string) (Person, string,
 	}
 	p := people[i]
 	photos := s.photosProvider()
-	if !s.Stocked() && photos == nil {
-		return Person{}, "", notStocked()
+	if !s.Stowed() && photos == nil {
+		return Person{}, "", notStowed()
 	}
 	password := newPassword()
-	if s.Stocked() {
+	if s.Stowed() {
 		if a := p.Accounts.Jellyfin; a != nil {
 			key, err := s.ready(ctx)
 			if err != nil {

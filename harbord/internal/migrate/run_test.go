@@ -187,3 +187,25 @@ func TestHarborIdentityPicksFreeIDWithoutRestock(t *testing.T) {
 		t.Errorf("uid %d gid %d", f.users["_harbor"], f.groups["_harbor"])
 	}
 }
+
+func TestCompatSymlinkKeepsTheOldPathWorkingAndRerunIsStillANoOp(t *testing.T) {
+	e := newEnv(t)
+	write(t, filepath.Join(e.oldState, "container", "volumes", "pg", "volume.img"), "db")
+	o := e.opts()
+	o.CompatSymlink = true
+	if r, err := Run(context.Background(), o); err != nil {
+		t.Fatalf("%v\n%+v", err, r)
+	}
+	fi, err := os.Lstat(e.oldState)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("old path is not a symlink: %v %v", fi, err)
+	}
+	// A path stored before the migration still resolves, to the same file.
+	if b, err := os.ReadFile(filepath.Join(e.oldState, "container", "volumes", "pg", "volume.img")); err != nil || string(b) != "db" {
+		t.Errorf("old path does not resolve: %v %q", err, b)
+	}
+	r, err := Run(context.Background(), o)
+	if err != nil || len(r.Steps) != 1 || !strings.Contains(r.Steps[0], "already migrated") {
+		t.Fatalf("rerun with the symlink in place: %v %+v", err, r)
+	}
+}

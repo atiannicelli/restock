@@ -39,7 +39,7 @@ var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 type Options struct {
 	Release string
 	Region  *model.Region
-	// Types are the catalog types ("places/place", "addresses/address", "divisions/division",
+	// Types are the manifest types ("places/place", "addresses/address", "divisions/division",
 	// "divisions/division_area"). Any divisions type reads both divisions and their areas.
 	Types []string
 	// Files are the GeoParquet paths or URLs of each collection (Place, Address, Division, DivisionArea).
@@ -73,7 +73,7 @@ type Stats struct {
 	Duration time.Duration    `json:"duration"`
 }
 
-// Collections returns the Overture collections a list of catalog types needs.
+// Collections returns the Overture collections a list of manifest types needs.
 func Collections(types []string) []string {
 	var out []string
 	add := func(c string) {

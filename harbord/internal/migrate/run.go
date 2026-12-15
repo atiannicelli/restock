@@ -24,7 +24,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	oldThere := exists(opts.OldStateDir)
 	newThere := exists(opts.NewStateDir)
 	switch {
-	case !oldThere && exists(marker):
+	case exists(marker): // checked first: a compatibility symlink can make the old path "exist" again
 		r.stepf("already migrated (marker %s); nothing to do", marker)
 		return finish(nil)
 	case oldThere && newThere && !isEmptyDir(opts.NewStateDir):
@@ -44,6 +44,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		}
 		if err := renameDir(opts, r, "state", opts.OldStateDir, opts.NewStateDir); err != nil {
 			return finish(err)
+		}
+		if opts.CompatSymlink {
+			leaveSymlink(opts, r)
 		}
 		if err := renameDir(opts, r, "log", opts.OldLogDir, opts.NewLogDir); err != nil {
 			r.warnf("%v", err) // logs are not worth stopping for
@@ -194,5 +197,18 @@ func stopOldServices(ctx context.Context, r *Report, opts Options) {
 		// Not loaded is fine.
 		_, _ = opts.Exec(ctx, "launchctl", "bootout", "system/"+label)
 		_, _ = opts.Exec(ctx, "launchctl", "disable", "system/"+label)
+	}
+}
+
+// leaveSymlink points the old state path at the new one. Apple's container runtime keeps its own metadata under the
+// state folder, and if that holds absolute paths into the old folder, the link keeps them working. It is harmless
+// otherwise and can be deleted once everything has run on the new install.
+func leaveSymlink(opts Options, r *Report) {
+	r.stepf("leave a symlink %s -> %s for anything that remembers the old path", opts.OldStateDir, opts.NewStateDir)
+	if opts.DryRun || exists(opts.OldStateDir) {
+		return
+	}
+	if err := os.Symlink(opts.NewStateDir, opts.OldStateDir); err != nil {
+		r.warnf("symlink %s: %v", opts.OldStateDir, err)
 	}
 }

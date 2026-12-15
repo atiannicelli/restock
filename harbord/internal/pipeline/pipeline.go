@@ -1,5 +1,5 @@
-// Package pipeline runs stock jobs: it queues them with the documented concurrency limits and moves each one
-// through check → preflight → download → verify → build → activate → health → cleanup, keeping the previous
+// Package pipeline runs stow jobs: it queues them with the documented concurrency limits and moves each one
+// through check → stow plan → download → verify → build → activate → health → cleanup, keeping the previous
 // working copy live until the new one passes its health check.
 package pipeline
 
@@ -14,47 +14,47 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/alerts"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/events"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/preflight"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/scheduler"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/stowplan"
 )
 
-// Volumes is what the pipeline needs from the volume manager; *volumes.Manager satisfies it.
-type Volumes interface {
-	List() []model.Volume
-	Get(id string) (model.Volume, bool)
-	// Root returns the SnugHarbor/ folder of an online volume.
+// Docks is what the pipeline needs from the dock manager; *docks.Manager satisfies it.
+type Docks interface {
+	List() []model.Dock
+	Get(id string) (model.Dock, bool)
+	// Root returns the SnugHarbor/ folder of an online dock.
 	Root(id string) (string, bool)
 }
 
-// Prechecker re-checks space before a restock downloads; *preflight.Planner satisfies it.
+// Prechecker re-checks space before a resupply downloads; *stowplan.Stow planner satisfies it.
 type Prechecker interface {
-	Recheck(ctx context.Context, e *model.StockEntry, req core.Request, v *core.Version, inflight int64) (preflight.RecheckResult, error)
+	Recheck(ctx context.Context, e *model.StoreEntry, req core.Request, v *core.Version, inflight int64) (stowplan.RecheckResult, error)
 }
 
-// Config wires the pipeline. DB, Catalog, Registry and Volumes are required.
+// Config wires the pipeline. DB, Manifest, Registry and Docks are required.
 type Config struct {
-	DB      *store.DB
-	Catalog func() *catalog.Snapshot
-	// RetiredItem returns the last catalog definition of an item that left the catalog, so its stock stays served
+	DB       *store.DB
+	Manifest func() *manifest.Snapshot
+	// RetiredItem returns the last manifest definition of an item that left the manifest, so its store entry stays served
 	// and can be adopted. Optional.
-	RetiredItem func(itemID string) (*catalog.Item, bool)
+	RetiredItem func(supplyID string) (*manifest.Supply, bool)
 	Registry    *core.Registry
 	Services    core.ServiceSet
-	Volumes     Volumes
-	// Prechecker runs the preflight phase; nil lets every job through.
+	Docks       Docks
+	// Prechecker runs the stow plan phase; nil lets every job through.
 	Prechecker Prechecker
 	Alerts     alerts.Raiser
 	Bus        *events.Bus
 	Settings   func() model.Settings
 	// Env is the base adapter environment; each job gets a copy with its own WorkDir and bandwidth cap.
 	Env         func() *core.Env
-	Credentials func(itemID string) *core.Credentials
+	Credentials func(supplyID string) *core.Credentials
 	// Online reports whether jobs that need the internet may run (connectivity is online).
 	Online func() bool
 	// LogDir holds job logs at <LogDir>/jobs/<job_id>.log; empty keeps logs in the store only.
@@ -78,16 +78,16 @@ const (
 	MaxRetryDelay = 10 * time.Minute
 
 	// Waiting reasons from the admin contract.
-	WaitOffline       = "offline"
-	WaitQueuePaused   = "queue_paused"
-	WaitConcurrency   = "concurrency"
-	WaitVolumeOffline = "volume_offline"
+	WaitOffline     = "offline"
+	WaitQueuePaused = "queue_paused"
+	WaitConcurrency = "concurrency"
+	WaitDockOffline = "dock_offline"
 )
 
 // Queue priorities: lower runs first.
 const (
 	prioManual = iota
-	prioPlan
+	prioStowPlan
 	prioSchedule
 )
 
@@ -133,7 +133,7 @@ type Pipeline struct {
 
 	entryMu sync.Mutex
 	logMu   sync.Mutex
-	// servMu serialises telling services what to serve; active maps the stock ids served in this process to their
+	// servMu serialises telling services what to serve; active maps the store ids served in this process to their
 	// served directory ("" for external stores).
 	servMu sync.Mutex
 	active map[string]string
@@ -147,10 +147,10 @@ const (
 )
 
 var (
-	_ Volumes           = (*volumes.Manager)(nil)
-	_ Prechecker        = (*preflight.Planner)(nil)
-	_ preflight.Applier = (*Pipeline)(nil)
-	_ scheduler.Stock   = (*Pipeline)(nil)
+	_ Docks            = (*docks.Manager)(nil)
+	_ Prechecker       = (*stowplan.StowPlanner)(nil)
+	_ stowplan.Applier = (*Pipeline)(nil)
+	_ scheduler.Stores = (*Pipeline)(nil)
 )
 
 // New makes a pipeline; zero optional fields get defaults. Call Run to start processing.
@@ -201,16 +201,16 @@ func New(cfg Config) *Pipeline {
 
 func (p *Pipeline) now() time.Time { return p.cfg.Now().UTC().Truncate(time.Millisecond) }
 
-func (p *Pipeline) snapshot() *catalog.Snapshot {
-	if p.cfg.Catalog == nil {
+func (p *Pipeline) snapshot() *manifest.Snapshot {
+	if p.cfg.Manifest == nil {
 		return nil
 	}
-	return p.cfg.Catalog()
+	return p.cfg.Manifest()
 }
 
-func (p *Pipeline) item(id string) *catalog.Item {
+func (p *Pipeline) item(id string) *manifest.Supply {
 	if s := p.snapshot(); s != nil {
-		if it, ok := s.Item(id); ok {
+		if it, ok := s.Supply(id); ok {
 			return it
 		}
 	}
@@ -219,21 +219,21 @@ func (p *Pipeline) item(id string) *catalog.Item {
 
 func (p *Pipeline) online() bool { return p.cfg.Online == nil || p.cfg.Online() }
 
-func (p *Pipeline) volumeOnline(id string) bool {
-	if p.cfg.Volumes == nil {
+func (p *Pipeline) dockOnline(id string) bool {
+	if p.cfg.Docks == nil {
 		return false
 	}
-	_, ok := p.cfg.Volumes.Root(id)
+	_, ok := p.cfg.Docks.Root(id)
 	return ok
 }
 
-// volumeBlocked reports whether a known volume is offline. Volumes the manager no longer knows don't block removal.
-func (p *Pipeline) volumeBlocked(id string, removal bool) bool {
-	if p.volumeOnline(id) {
+// dockBlocked reports whether a known dock is offline. Docks the manager no longer knows don't block removal.
+func (p *Pipeline) dockBlocked(id string, removal bool) bool {
+	if p.dockOnline(id) {
 		return false
 	}
-	if removal && p.cfg.Volumes != nil {
-		if _, known := p.cfg.Volumes.Get(id); !known {
+	if removal && p.cfg.Docks != nil {
+		if _, known := p.cfg.Docks.Get(id); !known {
 			return false
 		}
 	}
@@ -275,7 +275,7 @@ func (p *Pipeline) publish(typ string, data any) {
 }
 
 // Run loads unfinished jobs (running ones go back to the queue and resume), clears orphaned staging folders, has
-// services serve the stocked entries (see Reconcile) and dispatches jobs until ctx ends. Running jobs are interrupted
+// services serve the stowed entries (see Reconcile) and dispatches jobs until ctx ends. Running jobs are interrupted
 // on shutdown and resume on the next start.
 func (p *Pipeline) Run(ctx context.Context) {
 	p.mu.Lock()
@@ -288,7 +288,7 @@ func (p *Pipeline) Run(ctx context.Context) {
 	p.Reconcile(ctx)
 	var ch <-chan events.Event
 	if p.cfg.Bus != nil {
-		c, _, _, cancel := p.cfg.Bus.Subscribe([]string{events.Connectivity, events.VolumeChanged}, 0)
+		c, _, _, cancel := p.cfg.Bus.Subscribe([]string{events.Connectivity, events.DockChanged}, 0)
 		defer cancel()
 		ch = c
 	}
@@ -304,7 +304,7 @@ func (p *Pipeline) Run(ctx context.Context) {
 		case <-t.C:
 			p.signal()
 		case ev := <-ch:
-			if ev.Type == events.VolumeChanged {
+			if ev.Type == events.DockChanged {
 				p.sweepStaging()
 				p.Reconcile(ctx)
 			}
@@ -346,24 +346,24 @@ func (p *Pipeline) load(ctx context.Context) error {
 	p.loaded = true
 	active := map[string]string{}
 	for id, h := range p.jobs {
-		active[h.doc.StockID] = id
+		active[h.doc.StoreID] = id
 	}
 	p.mu.Unlock()
 	for _, h := range resumed {
 		p.save(ctx, h, "")
 	}
 	// Entries pointing at jobs that no longer exist get their state back.
-	entries, err := store.List[model.StockEntry](ctx, p.cfg.DB, store.KindStock, store.Query{})
+	entries, err := store.List[model.StoreEntry](ctx, p.cfg.DB, store.KindStore, store.Query{})
 	if err != nil {
 		return err
 	}
 	for i := range entries {
 		e := &entries[i]
-		if e.CurrentJobID == nil && e.State != model.StockStocking && e.State != model.StockUpdating && e.State != model.StockRemoving {
+		if e.CurrentJobID == nil && e.State != model.StoreStowing && e.State != model.StoreUpdating && e.State != model.StoreRemoving {
 			continue
 		}
 		jobID, busy := active[e.ID]
-		_, _ = p.UpdateEntry(ctx, e.ID, func(x *model.StockEntry) error {
+		_, _ = p.UpdateEntry(ctx, e.ID, func(x *model.StoreEntry) error {
 			if busy {
 				if x.CurrentJobID != nil && *x.CurrentJobID == jobID {
 					return errUnchanged
@@ -381,22 +381,22 @@ func (p *Pipeline) load(ctx context.Context) error {
 }
 
 // settledState is an entry's state when no job runs for it.
-func settledState(e *model.StockEntry) string {
+func settledState(e *model.StoreEntry) string {
 	switch {
-	case e.State == model.StockOffline:
-		return model.StockOffline
+	case e.State == model.StoreOffline:
+		return model.StoreOffline
 	case e.Version != nil:
-		return model.StockReady
-	case e.State == model.StockFailed:
-		return model.StockFailed
+		return model.StoreReady
+	case e.State == model.StoreFailed:
+		return model.StoreFailed
 	default:
-		return model.StockPending
+		return model.StorePending
 	}
 }
 
-// sweepStaging removes staging folders on online volumes that no queued or running job owns.
+// sweepStaging removes staging folders on online docks that no queued or running job owns.
 func (p *Pipeline) sweepStaging() {
-	if p.cfg.Volumes == nil {
+	if p.cfg.Docks == nil {
 		return
 	}
 	p.mu.Lock()
@@ -409,8 +409,8 @@ func (p *Pipeline) sweepStaging() {
 		owned[id] = true
 	}
 	p.mu.Unlock()
-	for _, v := range p.cfg.Volumes.List() {
-		root, ok := p.cfg.Volumes.Root(v.ID)
+	for _, v := range p.cfg.Docks.List() {
+		root, ok := p.cfg.Docks.Root(v.ID)
 		if !ok {
 			continue
 		}
@@ -457,9 +457,9 @@ func (p *Pipeline) queuedLocked() []*handle {
 	return out
 }
 
-func needsNetwork(kind string) bool { return kind == model.JobStock || kind == model.JobRestock }
+func needsNetwork(kind string) bool { return kind == model.JobStow || kind == model.JobResupply }
 
-func needsSlot(kind string) bool { return kind == model.JobStock || kind == model.JobRestock }
+func needsSlot(kind string) bool { return kind == model.JobStow || kind == model.JobResupply }
 
 func (p *Pipeline) classOf(h *handle) string {
 	if h.doc.Internal.ExpectBytes >= LargeThreshold {
@@ -513,12 +513,12 @@ func (p *Pipeline) blockerLocked(h *handle, busy map[string]bool) string {
 	switch {
 	case p.paused:
 		return WaitQueuePaused
-	case busy[d.StockID]:
+	case busy[d.StoreID]:
 		return WaitConcurrency
-	case p.volumeBlocked(d.Internal.VolumeID, d.Kind == model.JobRemove):
-		return WaitVolumeOffline
-	case d.Kind == model.JobMove && p.volumeBlocked(d.Internal.FromVolumeID, false):
-		return WaitVolumeOffline
+	case p.dockBlocked(d.Internal.DockID, d.Kind == model.JobRemove):
+		return WaitDockOffline
+	case d.Kind == model.JobMove && p.dockBlocked(d.Internal.FromDockID, false):
+		return WaitDockOffline
 	case needsNetwork(d.Kind) && !p.online():
 		return WaitOffline
 	case needsSlot(d.Kind) && !p.slotFreeLocked(p.classOf(h)):
@@ -543,7 +543,7 @@ func (p *Pipeline) dispatch(ctx context.Context) {
 	busy := map[string]bool{}
 	for _, h := range p.jobs {
 		if h.doc.State == model.JobRunning {
-			busy[h.doc.StockID] = true
+			busy[h.doc.StoreID] = true
 		}
 	}
 	for _, h := range p.queuedLocked() {
@@ -552,7 +552,7 @@ func (p *Pipeline) dispatch(ctx context.Context) {
 			if needsSlot(h.doc.Kind) {
 				p.takeSlotLocked(h, p.classOf(h))
 			}
-			busy[h.doc.StockID] = true
+			busy[h.doc.StoreID] = true
 			h.doc.State = model.JobRunning
 			h.doc.WaitingReason = nil
 			h.ctx, h.cancel = context.WithCancel(p.bg)
@@ -568,7 +568,7 @@ func (p *Pipeline) dispatch(ctx context.Context) {
 	p.mu.Unlock()
 	for _, w := range waits {
 		p.save(ctx, w.h, events.JobState)
-		p.mirrorWaiting(ctx, w.h.doc.StockID, w.h.doc.ID, w.reason)
+		p.mirrorWaiting(ctx, w.h.doc.StoreID, w.h.doc.ID, w.reason)
 	}
 	for _, h := range start {
 		p.wg.Add(1)
@@ -582,9 +582,9 @@ func (p *Pipeline) dispatch(ctx context.Context) {
 	}
 }
 
-// mirrorWaiting copies a queued job's waiting reason to its entry, for the stock list.
-func (p *Pipeline) mirrorWaiting(ctx context.Context, stockID, jobID string, reason *string) {
-	_, _ = p.UpdateEntry(ctx, stockID, func(e *model.StockEntry) error {
+// mirrorWaiting copies a queued job's waiting reason to its entry, for the store list.
+func (p *Pipeline) mirrorWaiting(ctx context.Context, storeID, jobID string, reason *string) {
+	_, _ = p.UpdateEntry(ctx, storeID, func(e *model.StoreEntry) error {
 		if e.CurrentJobID == nil || *e.CurrentJobID != jobID || sameStr(e.WaitingReason, reason) {
 			return errUnchanged
 		}
@@ -686,7 +686,7 @@ func (p *Pipeline) logf(jobID, level, format string, a ...any) {
 }
 
 // Bandwidth returns the measured download speed in bytes per second (a rolling average of recent downloads), or 0
-// before anything has been measured. Use it for preflight.Config.Bandwidth.
+// before anything has been measured. Use it for stowplan.Config.Bandwidth.
 func (p *Pipeline) Bandwidth() int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()

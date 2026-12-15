@@ -72,7 +72,7 @@ func (f *fixture) addTestdata(t *testing.T, path, name string, repl map[string]s
 	f.add(path, []byte(s))
 }
 
-func stock(t *testing.T, env *core.Env, req core.Request) (*core.Version, string) {
+func stores(t *testing.T, env *core.Env, req core.Request) (*core.Version, string) {
 	t.Helper()
 	ctx := context.Background()
 	a := Adapter{}
@@ -122,7 +122,7 @@ func TestHTMLNewestWithSidecar(t *testing.T) {
 		"select":       "newest",
 		"checksum":     map[string]any{"kind": "sidecar", "algorithm": "sha256", "url_suffix": ".sha256"},
 	}, nil)
-	v, out := stock(t, env, req)
+	v, out := stores(t, env, req)
 	if v.ID != "3.10.0" || len(v.Files) != 1 || v.Files[0].Checksum == nil || v.Files[0].Checksum.Value != hex.EncodeToString(sum[:]) {
 		t.Fatalf("%+v", v)
 	}
@@ -168,7 +168,7 @@ func TestHTMLAllLastModifiedIndexChecksum(t *testing.T) {
 		"checksum": map[string]any{"kind": "index", "algorithm": "md5",
 			"pattern": `(?P<file>dm_spl_release_[a-z_]+part\d+\.zip)[\s\S]*?MD5 checksum:\s*(?P<hash>[0-9a-f]{32})`},
 	}, nil)
-	v, out := stock(t, env, req)
+	v, out := stores(t, env, req)
 	if v.ID != "20260105T000000Z" || len(v.Files) != 2 || v.Files[0].Bytes != int64(len(p1)) || v.Files[1].Checksum.Value != hex.EncodeToString(m2[:]) {
 		t.Fatalf("%+v", v)
 	}
@@ -192,7 +192,7 @@ func TestHTMLScriptLinksUnpack(t *testing.T) {
 		"checksum":     map[string]any{"kind": "none"},
 		"unpack":       "zip",
 	}, nil)
-	v, out := stock(t, env, req)
+	v, out := stores(t, env, req)
 	if v.ID != "2024-10-31" {
 		t.Fatalf("%+v", v)
 	}
@@ -217,12 +217,12 @@ func TestJSONAllEtag(t *testing.T) {
 		"url_field":    "high_resolution_pdf_url",
 		"key_field":    "meta.slug",
 		"select":       "all",
-		"include":      []string{"biology-2e", "chemistry-2e", "us-history", "nutrition"},
+		"include":      []string{"biology-2e", "chemistry-2e", "us-logbook", "nutrition"},
 		"version_from": "etag",
 		"checksum":     map[string]any{"kind": "none"},
 	}
 	req := adaptertest.Request(t, Name, cfg, nil)
-	v, out := stock(t, env, req)
+	v, out := stores(t, env, req)
 	if len(v.Files) != 2 || v.Files[0].Name != "Biology2e-WEB.pdf" || v.Files[1].Name != "Chemistry2e-WEB.pdf" || v.Files[0].Bytes != 109 {
 		t.Fatalf("%+v", v.Files)
 	}
@@ -267,7 +267,7 @@ func TestJSONArgosAndRPi(t *testing.T) {
 		"url_field": "links[0]", "version_field": "package_version", "key_field": "code", "select": "all",
 		"include": []string{"translate-en_es", "translate-es_en"}, "checksum": map[string]any{"kind": "none"},
 	}, nil)
-	v, out := stock(t, env, req)
+	v, out := stores(t, env, req)
 	if len(v.Files) != 2 || len(v.ID) != 16 {
 		t.Fatalf("%+v", v)
 	}

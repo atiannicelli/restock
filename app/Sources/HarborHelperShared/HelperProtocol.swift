@@ -6,10 +6,10 @@ import Foundation
     func getVersion(withReply reply: @escaping @Sendable (String) -> Void)
     /// Creates the `_harbor` user and group and the Snug Harbor state and log folders.
     func prepareService(withReply reply: @escaping @Sendable (String?) -> Void)
-    /// Creates `SnugHarbor/` on the volume mounted at `path`, owned by `_harbor`, with ownership turned on and
+    /// Creates `SnugHarbor/` on the dock mounted at `path`, owned by `_harbor`, with ownership turned on and
     /// `staging/` kept out of Spotlight and Time Machine.
-    func prepareVolume(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void)
-    /// Applies one of the readiness settings, by `ReadinessSetting` raw value.
+    func prepareDock(atPath path: String, withReply reply: @escaping @Sendable (String?) -> Void)
+    /// Applies one of the seaworthiness settings, by `SeaworthySetting` raw value.
     func applySetting(_ setting: String, withReply reply: @escaping @Sendable (String?) -> Void)
     /// Installs Apple's `container` runtime from the installer package at `path`, after checking its hash against the
     /// releases Snug Harbor has tested and its signature against Apple's.
@@ -35,8 +35,8 @@ public enum HelperIdentity {
     }
 }
 
-/// The readiness settings the helper applies, named as in the admin API's `fix_action`.
-public enum ReadinessSetting: String, CaseIterable, Sendable {
+/// The seaworthiness settings the helper applies, named as in the admin API's `fix_action`.
+public enum SeaworthySetting: String, CaseIterable, Sendable {
     case autorestart
     case noSleep = "no_sleep"
     case automount

@@ -6,22 +6,22 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
 )
 
-// servedOf captures what an entry serves now, with its manifest entry when its volume is mounted.
-func (p *Pipeline) servedOf(e *model.StockEntry) served {
-	s := served{VolumeID: e.VolumeID, Path: e.Internal.Path, Files: append([]string(nil), e.Internal.Files...),
-		Meta: copyMeta(e.Internal.Meta), Version: e.Version, Bytes: e.Bytes, CatalogVersion: e.Internal.CatalogVersion,
+// servedOf captures what an entry serves now, with its inventory entry when its dock is mounted.
+func (p *Pipeline) servedOf(e *model.StoreEntry) served {
+	s := served{DockID: e.DockID, Path: e.Internal.Path, Files: append([]string(nil), e.Internal.Files...),
+		Meta: copyMeta(e.Internal.Meta), Version: e.Version, Bytes: e.Bytes, ManifestVersion: e.Internal.ManifestVersion,
 		ContentHash: e.Internal.ContentHash, Variant: e.Variant, Params: e.Params, Title: e.Title}
-	if root, ok := p.cfg.Volumes.Root(e.VolumeID); ok && e.Version != nil {
-		if m, err := volumes.ReadManifest(root); err == nil {
+	if root, ok := p.cfg.Docks.Root(e.DockID); ok && e.Version != nil {
+		if m, err := docks.ReadInventory(root); err == nil {
 			if me, ok := m.Entries[e.ID]; ok {
-				s.Manifest = &me
+				s.Inventory = &me
 			}
 		}
 	}
@@ -40,19 +40,19 @@ func copyMeta(m map[string]string) map[string]string {
 }
 
 // applyServed sets the entry's active-version fields from s.
-func applyServed(e *model.StockEntry, s served) {
-	e.VolumeID, e.Version, e.Bytes, e.Variant, e.Params, e.Title = s.VolumeID, s.Version, s.Bytes, s.Variant, s.Params, s.Title
+func applyServed(e *model.StoreEntry, s served) {
+	e.DockID, e.Version, e.Bytes, e.Variant, e.Params, e.Title = s.DockID, s.Version, s.Bytes, s.Variant, s.Params, s.Title
 	e.Internal.Path, e.Internal.Files, e.Internal.Meta = s.Path, s.Files, copyMeta(s.Meta)
-	e.Internal.CatalogVersion, e.Internal.ContentHash = s.CatalogVersion, s.ContentHash
+	e.Internal.ManifestVersion, e.Internal.ContentHash = s.ManifestVersion, s.ContentHash
 }
 
 // servedFor is what a service sees for s.
-func (p *Pipeline) servedFor(e *model.StockEntry, it *catalog.Item, s served) core.Served {
+func (p *Pipeline) servedFor(e *model.StoreEntry, it *manifest.Supply, s served) core.Served {
 	c := *e
 	applyServed(&c, s)
 	out := core.Served{Entry: &c, Item: it, Files: s.Files}
 	if s.Path != "" {
-		if root, ok := p.cfg.Volumes.Root(s.VolumeID); ok {
+		if root, ok := p.cfg.Docks.Root(s.DockID); ok {
 			out.Dir = filepath.Join(root, s.Path)
 		}
 	}
@@ -67,11 +67,11 @@ func (p *Pipeline) healthTimeout(svc core.Service) time.Duration {
 	return p.cfg.HealthTimeout
 }
 
-func sameLocation(a, b served) bool { return a.VolumeID == b.VolumeID && a.Path == b.Path }
+func sameLocation(a, b served) bool { return a.DockID == b.DockID && a.Path == b.Path }
 
 // swapIn runs activate, health and cleanup. Activation is not interrupted by a cancel; a cancel that arrives during
 // it rolls the swap back once activation finishes. Any failure leaves the previous version live.
-func (p *Pipeline) swapIn(h *handle, it *catalog.Item, a core.Adapter, env *core.Env, req core.Request, staged string, next func(prev served) served) error {
+func (p *Pipeline) swapIn(h *handle, it *manifest.Supply, a core.Adapter, env *core.Env, req core.Request, staged string, next func(prev served) served) error {
 	actx := context.WithoutCancel(h.ctx)
 	svc := p.cfg.Services.For(it)
 	defer func() {
@@ -85,7 +85,7 @@ func (p *Pipeline) swapIn(h *handle, it *catalog.Item, a core.Adapter, env *core
 		p.mu.Unlock()
 		sw := p.state(h).Swap
 		if sw == nil {
-			e, err := p.getEntry(actx, h.doc.StockID)
+			e, err := p.getEntry(actx, h.doc.StoreID)
 			if err != nil {
 				return err
 			}
@@ -113,7 +113,7 @@ func (p *Pipeline) swapIn(h *handle, it *catalog.Item, a core.Adapter, env *core
 			p.setPhase(h, model.PhaseHealth, "skipped")
 			return nil
 		}
-		e, err := p.getEntry(actx, h.doc.StockID)
+		e, err := p.getEntry(actx, h.doc.StoreID)
 		if err != nil {
 			return err
 		}
@@ -143,19 +143,19 @@ func (p *Pipeline) swapIn(h *handle, it *catalog.Item, a core.Adapter, env *core
 	})
 }
 
-// activate moves the new version into place, records it on the entry and the volume manifest, then has the service
+// activate moves the new version into place, records it on the entry and the dock inventory, then has the service
 // serve it. Every step is idempotent so a resumed job can repeat it.
-func (p *Pipeline) activate(ctx context.Context, h *handle, it *catalog.Item, svc core.Service, sw *swap) error {
-	root, ok := p.cfg.Volumes.Root(sw.Next.VolumeID)
+func (p *Pipeline) activate(ctx context.Context, h *handle, it *manifest.Supply, svc core.Service, sw *swap) error {
+	root, ok := p.cfg.Docks.Root(sw.Next.DockID)
 	if !ok {
-		return problem.Conflict("volume_offline", "The volume went offline during activation.")
+		return problem.Conflict("dock_offline", "The dock went offline during activation.")
 	}
 	if sw.Staged != "" && sw.Next.Path != "" {
 		if err := moveInto(sw.Staged, filepath.Join(root, sw.Next.Path)); err != nil {
 			return err
 		}
 	}
-	e, err := p.UpdateEntry(ctx, h.doc.StockID, func(x *model.StockEntry) error {
+	e, err := p.UpdateEntry(ctx, h.doc.StoreID, func(x *model.StoreEntry) error {
 		applyServed(x, sw.Next)
 		x.Internal.PreviousPath = sw.Prev.Path
 		return nil
@@ -163,9 +163,9 @@ func (p *Pipeline) activate(ctx context.Context, h *handle, it *catalog.Item, sv
 	if err != nil {
 		return err
 	}
-	if sw.Next.Manifest != nil {
-		if err := volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
-			m.Entries[h.doc.StockID] = *sw.Next.Manifest
+	if sw.Next.Inventory != nil {
+		if err := docks.UpdateInventory(root, func(m *docks.Inventory) error {
+			m.Entries[h.doc.StoreID] = *sw.Next.Inventory
 			return nil
 		}); err != nil {
 			return err
@@ -180,7 +180,7 @@ func (p *Pipeline) activate(ctx context.Context, h *handle, it *catalog.Item, sv
 			return err
 		}
 	}
-	p.active[h.doc.StockID] = srv.Dir
+	p.active[h.doc.StoreID] = srv.Dir
 	return nil
 }
 
@@ -191,11 +191,11 @@ func deref(s *string) string {
 	return *s
 }
 
-// rollback puts the previous version back: the entry, the service, the manifest, then deletes the new files.
-func (p *Pipeline) rollback(ctx context.Context, h *handle, it *catalog.Item, a core.Adapter, env *core.Env, req core.Request, svc core.Service, sw *swap) {
+// rollback puts the previous version back: the entry, the service, the inventory, then deletes the new files.
+func (p *Pipeline) rollback(ctx context.Context, h *handle, it *manifest.Supply, a core.Adapter, env *core.Env, req core.Request, svc core.Service, sw *swap) {
 	p.logf(h.doc.ID, "warn", "Rolling back to the previous version.")
-	id := h.doc.StockID
-	e, err := p.UpdateEntry(ctx, id, func(x *model.StockEntry) error {
+	id := h.doc.StoreID
+	e, err := p.UpdateEntry(ctx, id, func(x *model.StoreEntry) error {
 		applyServed(x, sw.Prev)
 		x.Internal.PreviousPath = ""
 		return nil
@@ -228,17 +228,17 @@ func (p *Pipeline) rollback(ctx context.Context, h *handle, it *catalog.Item, a 
 			p.logf(h.doc.ID, "error", "Rollback: the service didn't take the previous version back: %v", err)
 		}
 	}
-	if root, ok := p.cfg.Volumes.Root(sw.Next.VolumeID); ok {
-		err := volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
-			if sw.Prev.VolumeID == sw.Next.VolumeID && sw.Prev.Manifest != nil {
-				m.Entries[id] = *sw.Prev.Manifest
+	if root, ok := p.cfg.Docks.Root(sw.Next.DockID); ok {
+		err := docks.UpdateInventory(root, func(m *docks.Inventory) error {
+			if sw.Prev.DockID == sw.Next.DockID && sw.Prev.Inventory != nil {
+				m.Entries[id] = *sw.Prev.Inventory
 			} else {
 				delete(m.Entries, id)
 			}
 			return nil
 		})
 		if err != nil {
-			p.logf(h.doc.ID, "error", "Rollback: manifest: %v", err)
+			p.logf(h.doc.ID, "error", "Rollback: inventory: %v", err)
 		}
 		if sw.Next.Path != "" && !sameLocation(sw.Prev, sw.Next) {
 			if err := os.RemoveAll(filepath.Join(root, sw.Next.Path)); err != nil {
@@ -255,8 +255,8 @@ func (p *Pipeline) rollback(ctx context.Context, h *handle, it *catalog.Item, a 
 }
 
 // retire deletes the previous version once the new one is healthy.
-func (p *Pipeline) retire(ctx context.Context, h *handle, it *catalog.Item, a core.Adapter, env *core.Env, sw *swap) {
-	id := h.doc.StockID
+func (p *Pipeline) retire(ctx context.Context, h *handle, it *manifest.Supply, a core.Adapter, env *core.Env, sw *swap) {
+	id := h.doc.StoreID
 	if ext, ok := a.(core.ExternalStore); ok {
 		if sw.Prev.Version != nil && (deref(sw.Prev.Version) != deref(sw.Next.Version) || sw.Prev.Variant != sw.Next.Variant) {
 			if req, err := p.request(it, sw.Prev.Variant, sw.Prev.Params); err == nil {
@@ -266,15 +266,15 @@ func (p *Pipeline) retire(ctx context.Context, h *handle, it *catalog.Item, a co
 			}
 		}
 	} else if sw.Prev.Path != "" && !sameLocation(sw.Prev, sw.Next) {
-		if root, ok := p.cfg.Volumes.Root(sw.Prev.VolumeID); ok {
+		if root, ok := p.cfg.Docks.Root(sw.Prev.DockID); ok {
 			dir := filepath.Join(root, sw.Prev.Path)
 			if err := os.RemoveAll(dir); err != nil {
 				p.logf(h.doc.ID, "warn", "Couldn't delete the previous version: %v", err)
 			} else {
 				p.logf(h.doc.ID, "info", "Deleted the previous version.")
 			}
-			if sw.Prev.VolumeID != sw.Next.VolumeID {
-				_ = volumes.UpdateManifest(root, func(m *volumes.Manifest) error {
+			if sw.Prev.DockID != sw.Next.DockID {
+				_ = docks.UpdateInventory(root, func(m *docks.Inventory) error {
 					delete(m.Entries, id)
 					return nil
 				})
@@ -283,10 +283,10 @@ func (p *Pipeline) retire(ctx context.Context, h *handle, it *catalog.Item, a co
 				}
 			}
 		} else {
-			p.logf(h.doc.ID, "warn", "The previous version's volume is offline; its files were not deleted.")
+			p.logf(h.doc.ID, "warn", "The previous version's dock is offline; its files were not deleted.")
 		}
 	}
-	_, _ = p.UpdateEntry(ctx, id, func(x *model.StockEntry) error {
+	_, _ = p.UpdateEntry(ctx, id, func(x *model.StoreEntry) error {
 		if x.Internal.PreviousPath == "" {
 			return errUnchanged
 		}

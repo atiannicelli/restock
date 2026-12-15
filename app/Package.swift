@@ -41,7 +41,7 @@ let package = Package(
         .target(name: "HarborHelperShared"),
         // harbor-helper's privileged actions and caller validation, with every system command behind a runner.
         .target(name: "HarborHelperCore", dependencies: ["HarborHelperShared"]),
-        // The root LaunchDaemon the app calls over XPC to create _harbor, adopt volumes and apply readiness settings.
+        // The root LaunchDaemon the app calls over XPC to create _harbor, adopt docks and apply seaworthiness settings.
         .executableTarget(name: "harbor-helper", dependencies: ["HarborHelperCore"]),
         // The SwiftUI screens, shared by the app and the screenshot tool.
         .target(

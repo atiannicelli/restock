@@ -17,10 +17,10 @@ private func socketPath(_ name: String = #function) -> String {
         let api = AdminAPI.client(socketPath: path)
         let system = try await APIError.unwrap(api.getSystem()) { try $0.ok.body.json }
         #expect(system.setupCompletedAt != nil)
-        let stock = try await APIError.unwrap(api.listStock()) { try $0.ok.body.json.entries }
-        #expect(!stock.isEmpty)
-        let entry = try await APIError.unwrap(api.getStockEntry(path: .init(stockId: stock[0].id))) { try $0.ok.body.json }
-        #expect(entry.id == stock[0].id)
+        let stores = try await APIError.unwrap(api.listStores()) { try $0.ok.body.json.entries }
+        #expect(!stores.isEmpty)
+        let entry = try await APIError.unwrap(api.getStoreEntry(path: .init(storeId: stores[0].id))) { try $0.ok.body.json }
+        #expect(entry.id == stores[0].id)
     }
 
     @Test func problemResponsesBecomeAPIErrors() async throws {
@@ -29,7 +29,7 @@ private func socketPath(_ name: String = #function) -> String {
         defer { server.stop() }
         let api = AdminAPI.client(socketPath: path)
         let error = await #expect(throws: APIError.self) {
-            try await APIError.unwrap(api.getStockEntry(path: .init(stockId: "stk_missing"))) { try $0.ok.body.json }
+            try await APIError.unwrap(api.getStoreEntry(path: .init(storeId: "stk_missing"))) { try $0.ok.body.json }
         }
         #expect(error?.status == 404)
         #expect(error?.code == "not_found")

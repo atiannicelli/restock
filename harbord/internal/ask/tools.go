@@ -43,7 +43,7 @@ type Article struct {
 
 // LibrarySearcher backs search_library and read_article (kiwix-serve).
 type LibrarySearcher interface {
-	// Available reports whether any book is stocked and kiwix-serve is up.
+	// Available reports whether any book is stowed and kiwix-serve is up.
 	Available(ctx context.Context) bool
 	// Search runs a full-text search across every book, or only book when it isn't "".
 	Search(ctx context.Context, query, book string, limit int) ([]LibraryHit, error)

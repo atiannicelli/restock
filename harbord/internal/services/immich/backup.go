@@ -154,7 +154,7 @@ func (s *Service) Rollback(ctx context.Context) error {
 	srv := s.server
 	s.mu.Unlock()
 	if srv == nil {
-		return problem.Conflict("media_not_stocked", "Immich is not stocked.")
+		return problem.Conflict("media_not_stowed", "Immich is not stowed.")
 	}
 	st := s.state(ctx)
 	switch {
@@ -182,7 +182,7 @@ func (s *Service) Rollback(ctx context.Context) error {
 	return nil
 }
 
-// ApproveUpgrade lets a held version go ahead: the pending major upgrade, or the stocked version after a rollback.
+// ApproveUpgrade lets a held version go ahead: the pending major upgrade, or the stowed version after a rollback.
 func (s *Service) ApproveUpgrade(ctx context.Context, version string) error {
 	st := s.state(ctx)
 	s.mu.Lock()
@@ -212,8 +212,8 @@ func (s *Service) ApproveUpgrade(ctx context.Context, version string) error {
 	if s.alerts != nil {
 		s.alerts.Resolve(ctx, alerts.MediaUpgradeWaiting, model.Subject{ServiceID: ServiceID})
 	}
-	if s.restock != nil && p.StockID != "" {
-		return s.restock(context.WithoutCancel(ctx), p.StockID)
+	if s.resupply != nil && p.StoreID != "" {
+		return s.resupply(context.WithoutCancel(ctx), p.StoreID)
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func (s *Service) ApproveUpgrade(ctx context.Context, version string) error {
 // HoldUpgrade implements core.UpgradeGate. A new major version of Immich waits for the admin's approval, and so does
 // any version while the admin has rolled back.
 func (s *Service) HoldUpgrade(sv core.Served, active, next string) string {
-	if itemID(sv) != ServerItem || active == "" || next == "" || active == next {
+	if supplyID(sv) != ServerItem || active == "" || next == "" || active == next {
 		return ""
 	}
 	ctx := context.Background()
@@ -238,20 +238,20 @@ func (s *Service) HoldUpgrade(sv core.Served, active, next string) string {
 	default:
 		return ""
 	}
-	stockID := ""
+	storeID := ""
 	if sv.Entry != nil {
-		stockID = sv.Entry.ID
+		storeID = sv.Entry.ID
 	}
 	if st.Pending == nil || st.Pending.To != next {
 		if _, err := s.update(ctx, func(x *state) {
-			x.Pending = &pendingUpgrade{From: active, To: next, StockID: stockID, Since: s.now().UTC()}
+			x.Pending = &pendingUpgrade{From: active, To: next, StoreID: storeID, Since: s.now().UTC()}
 		}); err != nil {
 			s.log.Warn("immich: record pending upgrade", "err", err)
 		}
 	}
 	if s.alerts != nil {
 		s.alerts.Raise(ctx, alerts.MediaUpgradeWaiting, alerts.Info, "Immich upgrade waiting", why,
-			model.Subject{ServiceID: ServiceID, StockID: stockID})
+			model.Subject{ServiceID: ServiceID, StoreID: storeID})
 	}
 	return why
 }

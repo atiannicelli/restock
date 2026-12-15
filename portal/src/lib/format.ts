@@ -171,14 +171,14 @@ export const FRESHNESS_TITLES: Record<Freshness, string> = {
 };
 
 const REASONS: Record<NonNullable<UnavailableReason>, string> = {
-  not_stocked: 'Nothing is stocked for this yet.',
+  not_stowed: 'Nothing is stowed for this yet.',
   coming_later: 'Coming in a later version.',
   service_down: 'Its service isn’t running right now.',
-  volume_offline: 'The drive it’s stored on isn’t connected.',
-  no_search_index: 'Maps are stocked, but not the search index.',
+  dock_offline: 'The drive it’s stored on isn’t connected.',
+  no_search_index: 'Maps are stowed, but not the search index.',
   no_address_index: 'The search index has no addresses.',
-  no_model: 'No AI model is stocked.',
-  no_tools_model: 'No stocked AI model can look things up.',
+  no_model: 'No AI model is stowed.',
+  no_tools_model: 'No stowed AI model can look things up.',
   waiting_for_login: 'Photos starts when the admin logs in to the Mac.',
 };
 

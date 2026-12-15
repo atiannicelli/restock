@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/ids"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
@@ -24,18 +24,18 @@ type fixture struct {
 	srv     *Server
 	http    *httptest.Server
 	c       *apitest.Contract
-	entries []model.StockEntry
-	files   model.StockEntry
+	entries []model.StoreEntry
+	files   model.StoreEntry
 	root    string
 }
 
-func entry(item, variant, state string, bytes int64) model.StockEntry {
+func entry(item, variant, state string, bytes int64) model.StoreEntry {
 	now := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
 	v := "2026-11"
-	return model.StockEntry{
-		ID: ids.New(ids.Stock), ItemID: item, Title: item, Variant: variant, VolumeID: "vol_internal",
+	return model.StoreEntry{
+		ID: ids.New(ids.Stores), SupplyID: item, Title: item, Variant: variant, DockID: "vol_internal",
 		Params: model.Params{}, State: state, Version: &v, Bytes: &bytes, Freshness: "fresh",
-		LastRestockedAt: &now, Schedule: model.EffectiveSchedule{Kind: "interval", Every: "P1M", Source: "catalog"},
+		LastResuppliedAt: &now, Schedule: model.EffectiveSchedule{Kind: "interval", Every: "P1M", Source: "manifest"},
 		AddedAt: now,
 	}
 }
@@ -44,14 +44,14 @@ func newFixture(t *testing.T, mutate func(*Deps)) *fixture {
 	t.Helper()
 	repo, _ := filepath.Abs("../../../catalog")
 	if _, err := os.Stat(filepath.Join(repo, "items")); err != nil {
-		t.Skip("repository catalog not found")
+		t.Skip("repository manifest not found")
 	}
-	cs := &catalog.Store{LocalDir: repo, Dir: filepath.Join(t.TempDir(), "catalog")}
+	cs := &manifest.Store{LocalDir: repo, Dir: filepath.Join(t.TempDir(), "manifest")}
 	if err := cs.Load(); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	files := entry("openstax-textbooks", "essential", model.StockReady, 300)
+	files := entry("openstax-textbooks", "essential", model.StoreReady, 300)
 	files.Internal.Path = "files/" + files.ID + "/v1"
 	files.Internal.Files = []string{"biology-2e.pdf", "college-physics-2e.pdf", "sub/chemistry-2e.pdf"}
 	files.Internal.Meta = map[string]string{MetaFileTitle + "biology-2e.pdf": "Biology 2e", MetaFileLicence + "biology-2e.pdf": "CC-BY-4.0"}
@@ -63,21 +63,21 @@ func newFixture(t *testing.T, mutate func(*Deps)) *fixture {
 			t.Fatal(err)
 		}
 	}
-	lib := entry("appropedia", "maxi", model.StockUpdating, 1000)
-	maps := entry("overture-region", "essential", model.StockOffline, 5000)
+	lib := entry("appropedia", "maxi", model.StoreUpdating, 1000)
+	maps := entry("overture-region", "essential", model.StoreOffline, 5000)
 	maps.Params = model.Params{"region": map[string]any{"name": "Rhode Island", "bbox": []float64{-71.9, 41.1, -71.1, 42.0}}}
-	pending := entry("ollama-gemma3", "4b", model.StockPending, 0)
+	pending := entry("ollama-gemma3", "4b", model.StorePending, 0)
 	pending.Version, pending.Bytes, pending.Freshness = nil, nil, "unknown"
 	next := time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
 	lib.NextCheckAt = &next
-	entries := []model.StockEntry{files, lib, maps, pending}
+	entries := []model.StoreEntry{files, lib, maps, pending}
 
 	d := Deps{
-		Config:  &config.Config{GatewayPort: 18080},
-		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Catalog: cs.Snapshot,
-		Stock:   func(context.Context) ([]model.StockEntry, error) { return entries, nil },
-		VolumeRoot: func(id string) (string, bool) {
+		Config:   &config.Config{GatewayPort: 18080},
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Manifest: cs.Snapshot,
+		Stores:   func(context.Context) ([]model.StoreEntry, error) { return entries, nil },
+		DockRoot: func(id string) (string, bool) {
 			return root, id == "vol_internal"
 		},
 		Now: func() time.Time { return time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC) },
@@ -112,24 +112,24 @@ func (f *fixture) get(t *testing.T, path string, code int, v any) []byte {
 func TestStatus(t *testing.T) {
 	f := newFixture(t, nil)
 	var st struct {
-		URLs  []string `json:"urls"`
-		Stock struct {
+		URLs   []string `json:"urls"`
+		Stores struct {
 			Entries, Ready, Updating, Offline, Fresh int
 			Bytes                                    int64
-		} `json:"stock"`
-		Next           *time.Time `json:"next_restock_at"`
-		CatalogVersion *string    `json:"catalog_version"`
+		} `json:"stores"`
+		Next            *time.Time `json:"next_resupply_at"`
+		ManifestVersion *string    `json:"manifest_version"`
 	}
 	f.get(t, "/status", 200, &st)
-	if st.Stock.Entries != 3 || st.Stock.Ready != 1 || st.Stock.Updating != 1 || st.Stock.Offline != 1 ||
-		st.Stock.Fresh != 3 || st.Stock.Bytes != 6300 {
-		t.Errorf("stock summary = %+v", st.Stock)
+	if st.Stores.Entries != 3 || st.Stores.Ready != 1 || st.Stores.Updating != 1 || st.Stores.Offline != 1 ||
+		st.Stores.Fresh != 3 || st.Stores.Bytes != 6300 {
+		t.Errorf("store summary = %+v", st.Stores)
 	}
 	if len(st.URLs) != 1 || st.URLs[0] != "http://127.0.0.1:18080/" {
 		t.Errorf("urls = %v", st.URLs)
 	}
 	if st.Next == nil || !st.Next.Equal(time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)) {
-		t.Errorf("next_restock_at = %v", st.Next)
+		t.Errorf("next_resupply_at = %v", st.Next)
 	}
 
 	by := "auto"
@@ -140,7 +140,7 @@ func TestStatus(t *testing.T) {
 		}
 		d.Connectivity = func() Connectivity { return Connectivity{State: "offline", Since: at} }
 		res, lvl := "passed", "full"
-		d.Readiness = func(context.Context) Readiness { return Readiness{Result: &res, Level: &lvl, FinishedAt: &at} }
+		d.Seaworthy = func(context.Context) Seaworthy { return Seaworthy{Result: &res, Level: &lvl, FinishedAt: &at} }
 	})
 	f.get(t, "/status", 200, &st)
 	if len(st.URLs) != 2 {
@@ -150,7 +150,7 @@ func TestStatus(t *testing.T) {
 
 func TestSections(t *testing.T) {
 	f := newFixture(t, func(d *Deps) {
-		d.Sections = map[string]SectionState{"library": func(context.Context, []model.StockEntry) (bool, string) {
+		d.Sections = map[string]SectionState{"library": func(context.Context, []model.StoreEntry) (bool, string) {
 			return false, ""
 		}}
 	})
@@ -179,12 +179,12 @@ func TestSections(t *testing.T) {
 		}
 	}
 	check("library", false, "service_down", 1)
-	check("maps", false, "volume_offline", 1)
-	check("ask", false, "not_stocked", 0)
+	check("maps", false, "dock_offline", 1)
+	check("ask", false, "not_stowed", 0)
 	check("files", true, "", 1)
 	check("learn", false, "coming_later", 0)
-	check("media", false, "not_stocked", 0)
-	check("photos", false, "not_stocked", 0)
+	check("media", false, "not_stowed", 0)
+	check("photos", false, "not_stowed", 0)
 	check("sources", true, "", 3)
 }
 
@@ -214,7 +214,7 @@ func TestSearch(t *testing.T) {
 		t.Errorf("library group = %v", lib)
 	}
 	if out.Groups[1]["reason"] != "service_down" || out.Groups[2]["reason"] != "no_address_index" ||
-		out.Groups[4]["reason"] != "not_stocked" {
+		out.Groups[4]["reason"] != "not_stowed" {
 		t.Errorf("groups = %v", out.Groups)
 	}
 	f.get(t, "/search?q=water&groups=documents,library", 200, &out)
@@ -256,7 +256,7 @@ func TestFiles(t *testing.T) {
 	if out.Total != 0 || len(out.Collections) != 0 {
 		t.Errorf("category filter = %+v", out)
 	}
-	f.get(t, "/files?stock_id=bad", 422, nil)
+	f.get(t, "/files?store_id=bad", 422, nil)
 
 	req := httptest.NewRequest("GET", "/files/x", nil)
 	if p, ok := f.srv.FilePath(req, f.files.ID, "sub/../sub/chemistry-2e.pdf"); !ok || filepath.Base(p) != "chemistry-2e.pdf" {
@@ -267,12 +267,12 @@ func TestFiles(t *testing.T) {
 	}
 
 	empty := newFixture(t, func(d *Deps) {
-		d.Stock = func(context.Context) ([]model.StockEntry, error) { return nil, nil }
+		d.Stores = func(context.Context) ([]model.StoreEntry, error) { return nil, nil }
 	})
 	b := empty.get(t, "/files", 503, nil)
 	var p map[string]any
 	json.Unmarshal(b, &p)
-	if p["section"] != "files" || p["reason"] != "not_stocked" {
+	if p["section"] != "files" || p["reason"] != "not_stowed" {
 		t.Errorf("problem = %s", b)
 	}
 }
@@ -288,7 +288,7 @@ func TestSourcesAndPhase2(t *testing.T) {
 	}
 	var region *string
 	for _, s := range out.Sources {
-		if s.ItemID == "overture-region" {
+		if s.SupplyID == "overture-region" {
 			region = s.Region
 			if s.State != "offline" {
 				t.Errorf("maps state = %s", s.State)
@@ -312,7 +312,7 @@ func TestSourcesAndPhase2(t *testing.T) {
 }
 
 func TestSourceCodeLinks(t *testing.T) {
-	kt := entry("runtime-kiwix-tools", "macos-arm64", model.StockReady, 600)
+	kt := entry("runtime-kiwix-tools", "macos-arm64", model.StoreReady, 600)
 	v := "3.8.2"
 	kt.Version = &v
 	kt.Internal.Path = "runtimes/" + kt.ID + "/v1"
@@ -320,12 +320,12 @@ func TestSourceCodeLinks(t *testing.T) {
 	kt.Internal.Files = []string{"kiwix-tools.tar.gz", name}
 	var root string
 	f := newFixture(t, func(d *Deps) {
-		prev := d.Stock
-		d.Stock = func(ctx context.Context) ([]model.StockEntry, error) {
+		prev := d.Stores
+		d.Stores = func(ctx context.Context) ([]model.StoreEntry, error) {
 			es, err := prev(ctx)
 			return append(es, kt), err
 		}
-		root, _ = d.VolumeRoot("vol_internal")
+		root, _ = d.DockRoot("vol_internal")
 	})
 	sources := func() map[string]source {
 		var out struct {
@@ -334,14 +334,14 @@ func TestSourceCodeLinks(t *testing.T) {
 		f.get(t, "/sources", 200, &out)
 		m := map[string]source{}
 		for _, s := range out.Sources {
-			m[s.ItemID] = s
+			m[s.SupplyID] = s
 		}
 		return m
 	}
 	upstream := "https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.2.tar.xz"
 	sc := sources()["runtime-kiwix-tools"].SourceCode
 	if sc == nil || sc.URL != upstream || sc.ArchiveURL != nil || sc.ArchiveBytes != nil {
-		t.Fatalf("source code before stocking = %+v", sc)
+		t.Fatalf("source code before stowing = %+v", sc)
 	}
 	p := filepath.Join(root, kt.Internal.Path, filepath.FromSlash(name))
 	os.MkdirAll(filepath.Dir(p), 0o755)

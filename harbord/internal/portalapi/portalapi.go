@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/api"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 )
@@ -37,29 +37,29 @@ type Connectivity struct {
 	Since time.Time
 }
 
-// Readiness is the latest full or offline_drill readiness run.
-type Readiness struct {
+// Seaworthiness is the latest full or offline_drill seaworthiness run.
+type Seaworthy struct {
 	Result     *string
 	Level      *string
 	FinishedAt *time.Time
 }
 
-// SectionState reports whether a section can serve, overriding the stock-based default. It is only called when the
-// section has stocked entries that are online.
-type SectionState func(ctx context.Context, entries []model.StockEntry) (available bool, reason string)
+// SectionState reports whether a section can serve, overriding the stow-based default. It is only called when the
+// section has stowed entries that are online.
+type SectionState func(ctx context.Context, entries []model.StoreEntry) (available bool, reason string)
 
 // Deps wires the portal API to the rest of the daemon. Every hook is optional.
 type Deps struct {
-	Config  *config.Config
-	Log     *slog.Logger
-	Catalog func() *catalog.Snapshot
-	// Stock returns every stock entry, including daemon-only fields.
-	Stock func(ctx context.Context) ([]model.StockEntry, error)
-	// VolumeRoot returns the mounted root of a volume (the folder that holds SnugHarbor/).
-	VolumeRoot   func(volumeID string) (string, bool)
+	Config   *config.Config
+	Log      *slog.Logger
+	Manifest func() *manifest.Snapshot
+	// Stow returns every store entry, including daemon-only fields.
+	Stores func(ctx context.Context) ([]model.StoreEntry, error)
+	// DockRoot returns the mounted root of a dock (the folder that holds SnugHarbor/).
+	DockRoot     func(dockID string) (string, bool)
 	Lan          func() Lan
 	Connectivity func() Connectivity
-	Readiness    func(ctx context.Context) Readiness
+	Seaworthy    func(ctx context.Context) Seaworthy
 	// Sections overrides the availability of a section (library: kiwix-serve health, ask: model state).
 	Sections map[string]SectionState
 	// Searchers run one unified-search group each, keyed by SearchGroupId.
@@ -81,11 +81,11 @@ func New(d Deps) *Server {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	if d.Catalog == nil {
-		d.Catalog = func() *catalog.Snapshot { return nil }
+	if d.Manifest == nil {
+		d.Manifest = func() *manifest.Snapshot { return nil }
 	}
-	if d.Stock == nil {
-		d.Stock = func(context.Context) ([]model.StockEntry, error) { return nil, nil }
+	if d.Stores == nil {
+		d.Stores = func(context.Context) ([]model.StoreEntry, error) { return nil, nil }
 	}
 	s := &Server{d: d, mux: http.NewServeMux()}
 	s.routes()
@@ -131,20 +131,20 @@ func SectionUnavailable(section, reason string) *problem.Error {
 		With("section", section).With("reason", reason)
 }
 
-// serving reports whether an entry has a version to serve (or would, were its volume mounted).
-func serving(e *model.StockEntry) bool {
+// serving reports whether an entry has a version to serve (or would, were its dock mounted).
+func serving(e *model.StoreEntry) bool {
 	switch e.State {
-	case model.StockReady, model.StockUpdating, model.StockOffline:
+	case model.StoreReady, model.StoreUpdating, model.StoreOffline:
 		return true
 	}
 	return false
 }
 
-func servingState(e *model.StockEntry) string {
+func servingState(e *model.StoreEntry) string {
 	switch e.State {
-	case model.StockUpdating:
+	case model.StoreUpdating:
 		return "updating"
-	case model.StockOffline:
+	case model.StoreOffline:
 		return "offline"
 	}
 	return "ready"
@@ -152,7 +152,7 @@ func servingState(e *model.StockEntry) string {
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	entries, err := s.d.Stock(ctx)
+	entries, err := s.d.Stores(ctx)
 	if err != nil {
 		return err
 	}
@@ -172,12 +172,12 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	if s.d.Connectivity != nil {
 		conn = s.d.Connectivity()
 	}
-	rd := Readiness{}
-	if s.d.Readiness != nil {
-		rd = s.d.Readiness(ctx)
+	rd := Seaworthy{}
+	if s.d.Seaworthy != nil {
+		rd = s.d.Seaworthy(ctx)
 	}
 
-	type stockSummary struct {
+	type storeSummary struct {
 		Entries  int   `json:"entries"`
 		Ready    int   `json:"ready"`
 		Updating int   `json:"updating"`
@@ -187,7 +187,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 		Overdue  int   `json:"overdue"`
 		Bytes    int64 `json:"bytes"`
 	}
-	var st stockSummary
+	var st storeSummary
 	var last, next *time.Time
 	for i := range entries {
 		e := &entries[i]
@@ -218,12 +218,12 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 		if e.Bytes != nil {
 			st.Bytes += *e.Bytes
 		}
-		if e.LastRestockedAt != nil && (last == nil || e.LastRestockedAt.After(*last)) {
-			last = e.LastRestockedAt
+		if e.LastResuppliedAt != nil && (last == nil || e.LastResuppliedAt.After(*last)) {
+			last = e.LastResuppliedAt
 		}
 	}
 	var catVersion *string
-	if snap := s.d.Catalog(); snap != nil && snap.Version() != "" {
+	if snap := s.d.Manifest(); snap != nil && snap.Version() != "" {
 		v := snap.Version()
 		catVersion = &v
 	}
@@ -243,15 +243,15 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 			"enabled_by": lan.EnabledBy,
 			"enabled_at": utcPtr(lan.EnabledAt),
 		},
-		"readiness": map[string]any{
+		"seaworthy": map[string]any{
 			"result":      rd.Result,
 			"level":       rd.Level,
 			"finished_at": utcPtr(rd.FinishedAt),
 		},
-		"stock":           st,
-		"last_restock_at": utcPtr(last),
-		"next_restock_at": utcPtr(next),
-		"catalog_version": catVersion,
+		"stores":           st,
+		"last_resupply_at": utcPtr(last),
+		"next_resupply_at": utcPtr(next),
+		"manifest_version": catVersion,
 	})
 }
 

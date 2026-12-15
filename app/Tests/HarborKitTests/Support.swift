@@ -3,8 +3,8 @@ import HarborAPI
 import HarborKit
 import HarborMock
 
-let internalVolume = "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10"
-let stockpileVolume = "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f"
+let internalDock = "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10"
+let storesDock = "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f"
 let usRegion = Schemas.Region(id: "us", name: "United States", bbox: [-125, 24, -66, 50])
 
 @MainActor
@@ -15,10 +15,10 @@ func connectedStore(fresh: Bool = false, helper: any PrivilegedHelper = FakePriv
 }
 
 @MainActor
-func loadedCatalog(_ store: HarborStore) async -> CatalogModel {
-    let catalog = CatalogModel(store: store)
-    await catalog.load()
-    return catalog
+func loadedManifest(_ store: HarborStore) async -> ManifestModel {
+    let manifest = ManifestModel(store: store)
+    await manifest.load()
+    return manifest
 }
 
 @MainActor
@@ -84,9 +84,9 @@ final class GatedHelper: PrivilegedHelper, @unchecked Sendable {
         throw error
     }
 
-    func prepareVolume(mountPoint: String) async throws {}
+    func prepareDock(mountPoint: String) async throws {}
 
     func installContainerRuntime(package path: String) async throws {}
 
-    func apply(_ action: Schemas.ReadinessCheck.FixActionPayload) async throws {}
+    func apply(_ action: Schemas.SeaworthyCheck.FixActionPayload) async throws {}
 }

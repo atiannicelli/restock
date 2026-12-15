@@ -261,7 +261,7 @@ public final class DaemonController {
         }
     }
 
-    /// Stops and unregisters harbord, then the helper. Stock on the drives and the `_harbor` account are left alone.
+    /// Stops and unregisters harbord, then the helper. Stow on the drives and the `_harbor` account are left alone.
     public func uninstall() async {
         error = nil
         progress = "Uninstalling…"

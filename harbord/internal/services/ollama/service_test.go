@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/ollamaapi"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/supervisor"
@@ -220,20 +220,20 @@ func (h *harness) runtime() core.Served {
 	}
 	v := "0.40.21"
 	return core.Served{
-		Entry: &model.StockEntry{ID: "stk_01JD0000000000000000000001", ItemID: "runtime-ollama", State: model.StockReady, Version: &v},
-		Item:  &catalog.Item{ID: "runtime-ollama", Category: "runtime", Serve: catalog.Serve{Service: ServiceID}},
+		Entry: &model.StoreEntry{ID: "stk_01JD0000000000000000000001", SupplyID: "runtime-ollama", State: model.StoreReady, Version: &v},
+		Item:  &manifest.Supply{ID: "runtime-ollama", Category: "runtime", Serve: manifest.Serve{Service: ServiceID}},
 		Dir:   dir,
 	}
 }
 
-func modelEntry(stockID, name string) core.Served {
+func modelEntry(storeID, name string) core.Served {
 	v := "sha256:1f2e3d"
 	return core.Served{
-		Entry: &model.StockEntry{
-			ID: stockID, ItemID: "ai-" + strings.ReplaceAll(name, ":", "-"), State: model.StockReady, Version: &v,
-			Internal: model.StockInternal{Meta: map[string]string{"ollama_name": name}},
+		Entry: &model.StoreEntry{
+			ID: storeID, SupplyID: "ai-" + strings.ReplaceAll(name, ":", "-"), State: model.StoreReady, Version: &v,
+			Internal: model.StoreInternal{Meta: map[string]string{"ollama_name": name}},
 		},
-		Item: &catalog.Item{ID: "ai-model", Category: "ai", Serve: catalog.Serve{Service: ServiceID}},
+		Item: &manifest.Supply{ID: "ai-model", Category: "ai", Serve: manifest.Serve{Service: ServiceID}},
 	}
 }
 
@@ -271,7 +271,7 @@ func TestRunsOnlyWithModels(t *testing.T) {
 		t.Errorf("reason = %q", r)
 	}
 	if err := h.svc.Pull(ctx, "qwen3:0.6b", nil); !errors.Is(err, ErrDown) {
-		t.Errorf("pull with the models volume offline: %v", err)
+		t.Errorf("pull with the models dock offline: %v", err)
 	}
 
 	h.setModelsDir(filepath.Join(h.dir, "models-vol", "Snug Harbor", "models"))
@@ -398,7 +398,7 @@ func TestPullStartsOllama(t *testing.T) {
 		t.Errorf("delete again: %v", err)
 	}
 
-	// With no model stocked, Ollama stops once the linger period passes.
+	// With no model stowed, Ollama stops once the linger period passes.
 	waitState(t, p, supervisor.Stopped)
 	if r := reason(p); r != reasonNoModels {
 		t.Errorf("reason = %q", r)

@@ -28,7 +28,7 @@ func tarBin() string {
 	return "tar"
 }
 
-// Kinds lists the unpack kinds the catalog allows besides "none".
+// Kinds lists the unpack kinds the manifest allows besides "none".
 var Kinds = []string{"zip", "tar.gz", "tar.xz"}
 
 // Supported reports whether kind is an unpack kind (not "none").
@@ -183,5 +183,5 @@ func IsBSDTar() bool {
 	return err == nil && bytes.Contains(out, []byte("bsdtar"))
 }
 
-// ErrUnsupported is returned for unpack kinds the catalog doesn't define.
+// ErrUnsupported is returned for unpack kinds the manifest doesn't define.
 var ErrUnsupported = errors.New("unsupported unpack kind")

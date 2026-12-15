@@ -80,7 +80,7 @@ export function SearchPage({ route }: PageProps) {
 
   const groups = data?.groups ?? [];
   const withResults = groups.filter((g) => g.available && g.results.length > 0);
-  const unavailable = groups.filter((g) => !g.available && g.reason !== 'coming_later' && g.reason !== 'not_stocked');
+  const unavailable = groups.filter((g) => !g.available && g.reason !== 'coming_later' && g.reason !== 'not_stowed');
 
   return (
     <>

@@ -39,12 +39,12 @@ function FileItem({ file }: { file: FileEntry }) {
 
 export function Files({ route }: PageProps) {
   const q = route.params.get('q')?.trim() ?? '';
-  const stock = route.params.get('stock') || undefined;
+  const stores = route.params.get('stores') || undefined;
   const offset = Math.max(0, Number(route.params.get('offset')) || 0);
   useDocumentTitle('Files');
   const { data, error, loading, reload } = useAsync(
-    (signal) => api.files({ q: q || undefined, stock_id: stock, limit: PAGE, offset }, signal),
-    [q, stock, offset],
+    (signal) => api.files({ q: q || undefined, store_id: stores, limit: PAGE, offset }, signal),
+    [q, stores, offset],
   );
 
   if (isApiError(error, 'section_unavailable')) {
@@ -62,7 +62,7 @@ export function Files({ route }: PageProps) {
     <>
       <div class="page-header">
         <h1>Files</h1>
-        <p>Textbooks, manuals and other downloads stocked on this Mac. They open in your browser.</p>
+        <p>Textbooks, manuals and other downloads stowed on this Mac. They open in your browser.</p>
       </div>
       <form
         class="search-row"
@@ -70,7 +70,7 @@ export function Files({ route }: PageProps) {
         onSubmit={(e) => {
           e.preventDefault();
           const value = new FormData(e.currentTarget).get('q');
-          navigate('/files', { q: typeof value === 'string' ? value.trim() : '', stock });
+          navigate('/files', { q: typeof value === 'string' ? value.trim() : '', stores });
         }}
       >
         <label class="search-field">
@@ -84,11 +84,11 @@ export function Files({ route }: PageProps) {
       </form>
       {data && data.collections.length > 1 && (
         <div class="chips filters" role="group" aria-label="Collections">
-          <a class="chip" href={href('/files', { q })} aria-current={stock ? undefined : 'true'}>
+          <a class="chip" href={href('/files', { q })} aria-current={stores ? undefined : 'true'}>
             All
           </a>
           {data.collections.map((c) => (
-            <a key={c.stock_id} class="chip" href={href('/files', { q, stock: c.stock_id })} aria-current={stock === c.stock_id ? 'true' : undefined}>
+            <a key={c.store_id} class="chip" href={href('/files', { q, stores: c.store_id })} aria-current={stores === c.store_id ? 'true' : undefined}>
               {c.title} <span class="muted">({formatNumber(c.file_count)})</span>
             </a>
           ))}
@@ -99,7 +99,7 @@ export function Files({ route }: PageProps) {
       ) : !data ? (
         <Loading />
       ) : data.files.length === 0 ? (
-        <Empty>{q ? `No files match “${q}”.` : 'No files are stocked yet.'}</Empty>
+        <Empty>{q ? `No files match “${q}”.` : 'No files are stowed yet.'}</Empty>
       ) : (
         <section aria-labelledby="files-title" aria-busy={loading}>
           <h2 id="files-title" class="small muted">
@@ -115,12 +115,12 @@ export function Files({ route }: PageProps) {
           </ul>
           <nav class="pager" aria-label="Result pages">
             {data.offset > 0 && (
-              <a class="button button-secondary" href={href('/files', { q, stock, offset: Math.max(0, data.offset - PAGE) })}>
+              <a class="button button-secondary" href={href('/files', { q, stores, offset: Math.max(0, data.offset - PAGE) })}>
                 Previous
               </a>
             )}
             {data.next_offset !== null && (
-              <a class="button button-secondary" href={href('/files', { q, stock, offset: data.next_offset })}>
+              <a class="button button-secondary" href={href('/files', { q, stores, offset: data.next_offset })}>
                 Next
               </a>
             )}

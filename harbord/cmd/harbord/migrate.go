@@ -14,6 +14,7 @@ func migrateCmd(args []string) int {
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "report what would change without changing it")
 	skipLaunchd := fs.Bool("skip-launchd", false, "skip launchctl/dscl service and identity operations")
+	compat := fs.Bool("compat-symlink", true, "leave a symlink at the old state path, for runtime metadata that remembers it")
 	skipChown := fs.Bool("skip-chown", false, "skip ownership changes")
 	adoptVolumes := fs.Bool("adopt-volumes", true, "rename <mount>/Restock -> <mount>/SnugHarbor when found")
 	oldState := fs.String("old-state-dir", migrate.OldStateDir, "old Restock state dir")
@@ -35,6 +36,7 @@ func migrateCmd(args []string) int {
 		DryRun:          *dry,
 		SkipLaunchd:     *skipLaunchd,
 		SkipChown:       *skipChown,
+		CompatSymlink:   *compat,
 	})
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")

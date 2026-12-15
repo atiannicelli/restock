@@ -1,4 +1,4 @@
-// Bundles api/portal.openapi.yaml (with its catalog refs) and generates src/api/schema.d.ts from it.
+// Bundles api/portal.openapi.yaml (with its manifest refs) and generates src/api/schema.d.ts from it.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

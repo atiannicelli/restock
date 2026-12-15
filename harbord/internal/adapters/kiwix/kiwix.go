@@ -18,11 +18,11 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// Name is the adapter name in the catalog.
+// Name is the adapter name in the manifest.
 const Name = "kiwix-opds"
 
-// DefaultCatalog is the Kiwix OPDS v2 entries feed.
-const DefaultCatalog = "https://opds.library.kiwix.org/catalog/v2/entries"
+// DefaultManifest is the Kiwix OPDS v2 entries feed.
+const DefaultManifest = "https://opds.library.kiwix.org/catalog/v2/entries"
 
 const (
 	acquisitionRel = "http://opds-spec.org/acquisition/open-access"
@@ -39,8 +39,8 @@ type Book struct {
 
 // Config is $defs/config-kiwix-opds.
 type Config struct {
-	CatalogURL string `json:"catalog_url,omitempty"`
-	Books      []Book `json:"books"`
+	ManifestURL string `json:"manifest_url,omitempty"`
+	Books       []Book `json:"books"`
 }
 
 func decode(req core.Request) (*Config, error) {
@@ -56,13 +56,13 @@ func decode(req core.Request) (*Config, error) {
 			return nil, fmt.Errorf("%s: bad book name %q", Name, b.Name)
 		}
 	}
-	if c.CatalogURL == "" {
-		c.CatalogURL = DefaultCatalog
+	if c.ManifestURL == "" {
+		c.ManifestURL = DefaultManifest
 	}
 	return &c, nil
 }
 
-// Entry is an OPDS catalog entry.
+// Entry is an OPDS manifest entry.
 type Entry struct {
 	ID      string  `xml:"id"`
 	Title   string  `xml:"title"`
@@ -113,11 +113,11 @@ func (e *Entry) Date() time.Time {
 	return time.Time{}
 }
 
-// Entries returns the catalog entries for a book name.
-func Entries(ctx context.Context, env *core.Env, catalogURL, name string) ([]Entry, *url.URL, error) {
-	u, err := url.Parse(catalogURL)
+// Entries returns the manifest entries for a book name.
+func Entries(ctx context.Context, env *core.Env, manifestURL, name string) ([]Entry, *url.URL, error) {
+	u, err := url.Parse(manifestURL)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: bad catalog_url: %w", Name, err)
+		return nil, nil, fmt.Errorf("%s: bad manifest_url: %w", Name, err)
 	}
 	q := u.Query()
 	q.Set("name", name)
@@ -127,11 +127,11 @@ func Entries(ctx context.Context, env *core.Env, catalogURL, name string) ([]Ent
 	h.Set("Accept", "application/atom+xml")
 	body, _, err := download.Get(ctx, env.HTTP, u.String(), h, maxFeed)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: catalog: %w", Name, err)
+		return nil, nil, fmt.Errorf("%s: manifest: %w", Name, err)
 	}
 	var f feed
 	if err := xml.Unmarshal(body, &f); err != nil {
-		return nil, nil, fmt.Errorf("%s: %w: catalog is not an OPDS feed: %v", Name, core.ErrFormat, err)
+		return nil, nil, fmt.Errorf("%s: %w: manifest is not an OPDS feed: %v", Name, core.ErrFormat, err)
 	}
 	return f.Entries, u, nil
 }
@@ -172,13 +172,13 @@ func (Adapter) Check(ctx context.Context, env *core.Env, req core.Request) (*cor
 	books := make([]any, 0, len(c.Books))
 	var newest time.Time
 	for _, b := range c.Books {
-		entries, base, err := Entries(ctx, env, c.CatalogURL, b.Name)
+		entries, base, err := Entries(ctx, env, c.ManifestURL, b.Name)
 		if err != nil {
 			return nil, err
 		}
 		e := Newest(entries, b)
 		if e == nil {
-			return nil, fmt.Errorf("%s: %w: no book %q with flavour %q in %s", Name, core.ErrNotFound, b.Name, b.Flavour, c.CatalogURL)
+			return nil, fmt.Errorf("%s: %w: no book %q with flavour %q in %s", Name, core.ErrNotFound, b.Name, b.Flavour, c.ManifestURL)
 		}
 		f, err := remoteFile(ctx, env, base, e)
 		if err != nil {

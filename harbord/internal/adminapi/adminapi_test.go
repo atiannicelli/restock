@@ -21,14 +21,14 @@ import (
 
 	"github.com/atiannicelli/snug-harbor/harbord/internal/alerts"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/apitest"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalogsvc"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/config"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/docks"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/events"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifestsvc"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/settings"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
-	"github.com/atiannicelli/snug-harbor/harbord/internal/volumes"
 )
 
 type fixture struct {
@@ -46,13 +46,13 @@ func newFixture(t *testing.T) *fixture {
 	dir := t.TempDir()
 	repo, _ := filepath.Abs("../../../catalog")
 	if _, err := os.Stat(filepath.Join(repo, "items")); err != nil {
-		t.Skip("repository catalog not found")
+		t.Skip("repository manifest not found")
 	}
 	cfg := &config.Config{StateDir: dir, LogDir: filepath.Join(dir, "logs"), GatewayPort: 18080}
 	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.Open(filepath.Join(dir, "harbord.db"))
+	db, err := store.Open(filepath.Join(dir, "harbor.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,24 +63,24 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs := &catalog.Store{LocalDir: repo, Dir: filepath.Join(dir, "catalog")}
+	cs := &manifest.Store{LocalDir: repo, Dir: filepath.Join(dir, "manifest")}
 	if err := cs.Load(); err != nil {
 		t.Fatal(err)
 	}
 	al := alerts.New(db, bus, log)
-	csvc := catalogsvc.New(cs, db, bus, al, set, log)
+	csvc := manifestsvc.New(cs, db, bus, al, set, log)
 	if err := csvc.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
-	disc := &volumes.DevDiscoverer{Dirs: []string{filepath.Join(dir, "stockpile")}, Capacity: 500e9, Free: 200e9}
-	vm := volumes.NewManager(disc, db, bus, log, nil, set.Reserve)
+	disc := &docks.DevDiscoverer{Dirs: []string{filepath.Join(dir, "stores")}, Capacity: 500e9, Free: 200e9}
+	vm := docks.NewManager(disc, db, bus, log, nil, set.Reserve)
 	if err := vm.Load(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := vm.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s := New(Deps{Config: cfg, DB: db, Bus: bus, Log: log, Catalog: csvc, Volumes: vm, Alerts: al, Settings: set})
+	s := New(Deps{Config: cfg, DB: db, Bus: bus, Log: log, Manifest: csvc, Docks: vm, Alerts: al, Settings: set})
 	hs := httptest.NewServer(s.Handler())
 	t.Cleanup(hs.Close)
 	return &fixture{srv: s, http: hs, c: apitest.Admin(t), cfg: cfg, al: al, bus: bus}
@@ -113,9 +113,9 @@ func want(t *testing.T, resp *http.Response, code int, body []byte) {
 
 func TestReadOperations(t *testing.T) {
 	f := newFixture(t)
-	for _, p := range []string{"/health", "/system", "/settings", "/volumes", "/catalog", "/catalog/categories",
+	for _, p := range []string{"/health", "/system", "/settings", "/docks", "/manifest", "/catalog/categories",
 		"/catalog/items", "/catalog/items?include_hidden=true", "/catalog/items?category=maps&q=overture",
-		"/catalog/items?stocked=false&phase=mvp", "/catalog/items/overture-region", "/catalog/kits",
+		"/catalog/items?stowed=false&phase=mvp", "/catalog/items/overture-region", "/catalog/loadouts",
 		"/catalog/custom-items", "/regions?q=united", "/alerts", "/alerts?state=all&limit=5"} {
 		resp, b := f.do(t, "GET", p, "")
 		want(t, resp, 200, b)
@@ -129,13 +129,13 @@ func TestReadOperations(t *testing.T) {
 }
 
 func TestRegionRank(t *testing.T) {
-	alaska := catalog.RegionEntry{ID: "d-ak", Name: "Alaska"}
-	kalasin := catalog.RegionEntry{ID: "d-ka", Name: "Kalasin Province", LocalName: "จังหวัดกาฬสินธุ์"}
-	newYork := catalog.RegionEntry{ID: "d-ny", Name: "New York"}
-	bavaria := catalog.RegionEntry{ID: "d-by", Name: "Bavaria", LocalName: "Bayern"}
-	baden := catalog.RegionEntry{ID: "d-bw", Name: "Baden-Württemberg"}
+	alaska := manifest.RegionEntry{ID: "d-ak", Name: "Alaska"}
+	kalasin := manifest.RegionEntry{ID: "d-ka", Name: "Kalasin Province", LocalName: "จังหวัดกาฬสินธุ์"}
+	newYork := manifest.RegionEntry{ID: "d-ny", Name: "New York"}
+	bavaria := manifest.RegionEntry{ID: "d-by", Name: "Bavaria", LocalName: "Bayern"}
+	baden := manifest.RegionEntry{ID: "d-bw", Name: "Baden-Württemberg"}
 	tests := []struct {
-		e      catalog.RegionEntry
+		e      manifest.RegionEntry
 		q      string
 		rank   int
 		wantOK bool
@@ -159,25 +159,25 @@ func TestRegionRank(t *testing.T) {
 	}
 }
 
-func TestKitsSmallestFirst(t *testing.T) {
+func TestLoadoutsSmallestFirst(t *testing.T) {
 	f := newFixture(t)
-	resp, b := f.do(t, "GET", "/catalog/kits", "")
+	resp, b := f.do(t, "GET", "/catalog/loadouts", "")
 	want(t, resp, 200, b)
 	var out struct {
-		Kits []kitView `json:"kits"`
+		Loadouts []loadoutView `json:"loadouts"`
 	}
-	if err := json.Unmarshal(b, &out); err != nil || len(out.Kits) == 0 {
+	if err := json.Unmarshal(b, &out); err != nil || len(out.Loadouts) == 0 {
 		t.Fatalf("%v %s", err, b)
 	}
-	for i, k := range out.Kits {
+	for i, k := range out.Loadouts {
 		if k.ApproxBytes <= 0 {
-			t.Errorf("kit %s has no size", k.ID)
+			t.Errorf("loadout %s has no size", k.ID)
 		}
-		if i > 0 && k.DriveBytes < out.Kits[i-1].DriveBytes {
-			t.Errorf("kits out of order: %s before %s", out.Kits[i-1].ID, k.ID)
+		if i > 0 && k.DriveBytes < out.Loadouts[i-1].DriveBytes {
+			t.Errorf("loadouts out of order: %s before %s", out.Loadouts[i-1].ID, k.ID)
 		}
 	}
-	resp, b = f.do(t, "GET", "/catalog/kits/"+out.Kits[0].ID, "")
+	resp, b = f.do(t, "GET", "/catalog/loadouts/"+out.Loadouts[0].ID, "")
 	want(t, resp, 200, b)
 }
 
@@ -193,8 +193,8 @@ func TestModelFitAndPhases(t *testing.T) {
 	}
 	var sawModel, sawShipped bool
 	for _, it := range out.Items {
-		item, _ := f.srv.d.Catalog.Store.Snapshot().Item(it.ID)
-		shipped := catalog.ServiceShipped(item)
+		item, _ := f.srv.d.Manifest.Store.Snapshot().Supply(it.ID)
+		shipped := manifest.ServiceShipped(item)
 		if shipped && it.Phase != "mvp" {
 			sawShipped = true
 			if !it.Status.Available {
@@ -216,7 +216,7 @@ func TestModelFitAndPhases(t *testing.T) {
 	}
 }
 
-func TestSettingsAndVolumes(t *testing.T) {
+func TestSettingsAndDocks(t *testing.T) {
 	f := newFixture(t)
 	resp, b := f.do(t, "PATCH", "/settings", `{"storage":{"reserve_percent":20}}`)
 	want(t, resp, 200, b)
@@ -225,30 +225,30 @@ func TestSettingsAndVolumes(t *testing.T) {
 	resp, b = f.do(t, "PATCH", "/settings", `{"nope":1}`)
 	want(t, resp, 422, b)
 
-	resp, b = f.do(t, "GET", "/volumes", "")
+	resp, b = f.do(t, "GET", "/docks", "")
 	want(t, resp, 200, b)
 	var vs struct {
-		Volumes []model.Volume `json:"volumes"`
+		Docks []model.Dock `json:"docks"`
 	}
 	_ = json.Unmarshal(b, &vs)
-	if len(vs.Volumes) != 1 {
-		t.Fatalf("volumes: %s", b)
+	if len(vs.Docks) != 1 {
+		t.Fatalf("docks: %s", b)
 	}
-	id := vs.Volumes[0].ID
-	if vs.Volumes[0].ReserveBytes != 100e9 {
-		t.Fatalf("reserve after settings change: %d", vs.Volumes[0].ReserveBytes)
+	id := vs.Docks[0].ID
+	if vs.Docks[0].ReserveBytes != 100e9 {
+		t.Fatalf("reserve after settings change: %d", vs.Docks[0].ReserveBytes)
 	}
-	resp, b = f.do(t, "PATCH", "/volumes/"+id, `{"reserve_override_bytes":5000000000}`)
+	resp, b = f.do(t, "PATCH", "/docks/"+id, `{"reserve_override_bytes":5000000000}`)
 	want(t, resp, 200, b)
-	resp, b = f.do(t, "PATCH", "/volumes/"+id, `{"primary":false}`)
+	resp, b = f.do(t, "PATCH", "/docks/"+id, `{"primary":false}`)
 	want(t, resp, 422, b)
-	resp, b = f.do(t, "POST", "/volumes/"+id+"/adopt", `{"primary":true}`)
+	resp, b = f.do(t, "POST", "/docks/"+id+"/adopt", `{"primary":true}`)
 	want(t, resp, 200, b)
-	resp, b = f.do(t, "GET", "/volumes/vol-missing", "")
+	resp, b = f.do(t, "GET", "/docks/vol-missing", "")
 	want(t, resp, 404, b)
 }
 
-func TestCustomItems(t *testing.T) {
+func TestCustomCargo(t *testing.T) {
 	f := newFixture(t)
 	in := `{"title":"Field Manual","category":"survival","adapter":"http-file",
 		"config":{"url":"https://example.org/manual.pdf"},"licence":{"name":"Public domain"},
@@ -296,11 +296,11 @@ func TestAlerts(t *testing.T) {
 
 func TestEventsStream(t *testing.T) {
 	f := newFixture(t)
-	f.bus.Publish(events.CatalogUpdated, map[string]any{"version": "x"})
+	f.bus.Publish(events.ManifestUpdated, map[string]any{"version": "x"})
 	first := f.bus.Seq()
 	f.bus.Publish(events.AlertRaised, map[string]any{"id": "a"})
 
-	req, _ := http.NewRequest("GET", f.http.URL+Prefix+"/events?types=alert,volume.changed", nil)
+	req, _ := http.NewRequest("GET", f.http.URL+Prefix+"/events?types=alert,dock.changed", nil)
 	req.Header.Set("Last-Event-ID", "1")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -336,10 +336,10 @@ func TestEventsStream(t *testing.T) {
 	if typ != "alert" {
 		t.Fatalf("replayed %s (first seq %d)", typ, first)
 	}
-	f.bus.Publish(events.CatalogUpdated, nil)
-	f.bus.Publish(events.VolumeChanged, map[string]any{"id": "v"})
+	f.bus.Publish(events.ManifestUpdated, nil)
+	f.bus.Publish(events.DockChanged, map[string]any{"id": "v"})
 	_, typ, data := next()
-	if typ != "volume.changed" || !strings.Contains(data, `"type":"volume.changed"`) {
+	if typ != "dock.changed" || !strings.Contains(data, `"type":"dock.changed"`) {
 		t.Fatalf("got %s %s", typ, data)
 	}
 
@@ -412,7 +412,7 @@ func TestUnixSocket(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	f.srv.d.Config.SocketGroup = "nonexistent-restock-group"
+	f.srv.d.Config.SocketGroup = "nonexistent-resupply-group"
 	done := make(chan error, 1)
 	go func() { done <- f.srv.Serve(ctx, l) }()
 	cl := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

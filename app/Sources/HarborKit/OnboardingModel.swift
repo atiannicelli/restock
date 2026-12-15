@@ -2,13 +2,13 @@ import Foundation
 import Observation
 import HarborAPI
 
-/// First run: install harbord, choose drives, get the Mac ready to run unattended, pick a starter kit, and
-/// review its storage plan before anything downloads.
+/// First run: install harbord, choose drives, get the Mac ready to run unattended, pick a loadout, and
+/// review its stow plan before anything downloads.
 @MainActor
 @Observable
 public final class OnboardingModel {
     public enum Step: Int, CaseIterable, Comparable, Sendable {
-        case welcome, daemon, drives, checklist, kit, plan, done
+        case welcome, daemon, drives, checklist, loadout, stowPlan, done
 
         public static func < (lhs: Step, rhs: Step) -> Bool { lhs.rawValue < rhs.rawValue }
 
@@ -17,9 +17,9 @@ public final class OnboardingModel {
             case .welcome: "Welcome"
             case .daemon: "Background service"
             case .drives: "Drives"
-            case .checklist: "Server readiness"
-            case .kit: "Starter kit"
-            case .plan: "Storage plan"
+            case .checklist: "Server seaworthiness"
+            case .loadout: "Loadout"
+            case .stowPlan: "Stow plan"
             case .done: "Done"
             }
         }
@@ -29,7 +29,7 @@ public final class OnboardingModel {
         public enum Result: Equatable, Sendable { case pass, warn, fail, unknown }
         public enum Fix: Equatable, Sendable {
             /// harbor-helper can apply it; `command` is the manual fallback.
-            case automatic(Schemas.ReadinessCheck.FixActionPayload, command: String?)
+            case automatic(Schemas.SeaworthyCheck.FixActionPayload, command: String?)
             /// Register the daemon or open Login Items & Extensions.
             case backgroundItem
             /// The user reserves the address on the router, then harbord records it; `instructions` says how.
@@ -48,7 +48,7 @@ public final class OnboardingModel {
 
     public let store: HarborStore
     public let daemon: DaemonController
-    public let catalog: CatalogModel
+    public let manifest: ManifestModel
     public var helper: any PrivilegedHelper { daemon.helper }
     let appVersion: String
 
@@ -56,20 +56,20 @@ public final class OnboardingModel {
     public private(set) var checking = false
     public private(set) var fixing: String?
     public private(set) var fixError: String?
-    public var selectedKitId: String?
+    public var selectedLoadoutId: String?
     public var region: Schemas.Region?
-    public var kitVolumeId: String?
-    public private(set) var plan: PlanModel?
+    public var loadoutDockId: String?
+    public private(set) var stowPlan: StowPlanModel?
 
     public init(
         store: HarborStore,
         daemon: DaemonController,
-        catalog: CatalogModel,
+        manifest: ManifestModel,
         appVersion: String = "0"
     ) {
         self.store = store
         self.daemon = daemon
-        self.catalog = catalog
+        self.manifest = manifest
         self.appVersion = appVersion
     }
 
@@ -79,10 +79,10 @@ public final class OnboardingModel {
         switch step {
         case .welcome: true
         case .daemon: daemon.status == .enabled && store.connection == .connected
-        case .drives: store.volumes.contains { $0.adopted && $0.primary }
+        case .drives: store.docks.contains { $0.adopted && $0.primary }
         case .checklist: !checking
-        case .kit: selectedKit != nil && (!kitNeedsRegion || region != nil)
-        case .plan: plan?.phase == .applied
+        case .loadout: selectedLoadout != nil && (!loadoutNeedsRegion || region != nil)
+        case .stowPlan: stowPlan?.phase == .applied
         case .done: false
         }
     }
@@ -104,11 +104,11 @@ public final class OnboardingModel {
             daemon.refresh()
         case .checklist:
             if serverRun == nil { await runChecks() }
-        case .kit:
-            await catalog.load()
-            if kitVolumeId == nil { kitVolumeId = store.volumes.first { $0.primary }?.id }
-        case .plan:
-            await makePlan()
+        case .loadout:
+            await manifest.load()
+            if loadoutDockId == nil { loadoutDockId = store.docks.first { $0.primary }?.id }
+        case .stowPlan:
+            await makeStowPlan()
         case .done:
             await store.completeSetup()
         case .welcome, .drives:
@@ -116,8 +116,8 @@ public final class OnboardingModel {
         }
     }
 
-    /// Finishes without a starter kit; items can be added from the catalog later.
-    public func skipKit() async {
+    /// Finishes without a loadout; items can be added from the manifest later.
+    public func skipLoadout() async {
         step = .done
         await store.completeSetup()
     }
@@ -138,8 +138,8 @@ public final class OnboardingModel {
     // MARK: Checklist
 
     /// The newest finished run that has server checks.
-    public var serverRun: Schemas.ReadinessRun? {
-        [store.readiness?.quick, store.readiness?.full]
+    public var serverRun: Schemas.SeaworthyRun? {
+        [store.seaworthy?.quick, store.seaworthy?.full]
             .compactMap { $0 }
             .filter { run in run.checks.contains { $0.group == .server } }
             .max { $0.startedAt < $1.startedAt }
@@ -160,7 +160,7 @@ public final class OnboardingModel {
         checklist.filter { $0.result != .pass }.count
     }
 
-    static func item(_ check: Schemas.ReadinessCheck) -> ChecklistItem {
+    static func item(_ check: Schemas.SeaworthyCheck) -> ChecklistItem {
         let result: ChecklistItem.Result = switch check.result {
         case .pass: .pass
         case .warn: .warn
@@ -218,21 +218,21 @@ public final class OnboardingModel {
     public func runChecks() async {
         checking = true
         defer { checking = false }
-        await runReadinessToEnd(.quick)
+        await runSeaworthyToEnd(.quick)
     }
 
-    /// Starts a readiness run and follows it until it finishes.
-    func runReadinessToEnd(_ level: Schemas.ReadinessLevel) async {
-        await store.runReadiness(level)
-        guard var run = store.readiness?.running else { return }
+    /// Starts a seaworthiness run and follows it until it finishes.
+    func runSeaworthyToEnd(_ level: Schemas.SeaworthyLevel) async {
+        await store.runSeaworthy(level)
+        guard var run = store.seaworthy?.running else { return }
         let deadline = Date().addingTimeInterval(120)
         while run.finishedAt == nil, Date() < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(500))
             guard let latest = try? await APIError.unwrap(
-                store.api.getReadinessRun(path: .init(runId: run.id)), { try $0.ok.body.json }
+                store.api.getSeaworthyRun(path: .init(runId: run.id)), { try $0.ok.body.json }
             ) else { continue }
             run = latest
-            store.applyReadiness(latest)
+            store.applySeaworthy(latest)
         }
     }
 
@@ -245,7 +245,7 @@ public final class OnboardingModel {
         case .automatic(let action, _):
             do {
                 try await helper.apply(action)
-                await runReadinessToEnd(.quick)
+                await runSeaworthyToEnd(.quick)
             } catch {
                 fixError = HarborStore.describe(error)
             }
@@ -257,7 +257,7 @@ public final class OnboardingModel {
             }
         case .confirmFixedAddress:
             if await store.updateLanSettings(.init(fixedAddressConfirmed: true)) {
-                await runReadinessToEnd(.quick)
+                await runSeaworthyToEnd(.quick)
             } else {
                 fixError = store.lastError
             }
@@ -269,31 +269,31 @@ public final class OnboardingModel {
         }
     }
 
-    // MARK: Kit and plan
+    // MARK: Loadout and stow plan
 
-    public var selectedKit: Schemas.Kit? {
-        catalog.kits.first { $0.id == selectedKitId }
+    public var selectedLoadout: Schemas.Loadout? {
+        manifest.loadouts.first { $0.id == selectedLoadoutId }
     }
 
-    public var kitNeedsRegion: Bool {
-        selectedKit.map(CatalogModel.kitNeedsRegion) ?? false
+    public var loadoutNeedsRegion: Bool {
+        selectedLoadout.map(ManifestModel.loadoutNeedsRegion) ?? false
     }
 
-    /// Kits whose drive size fits the target drive's free space, smallest first.
-    public var recommendedKitId: String? {
-        let free = store.volume(id: kitVolumeId)?.freeBytes ?? store.volumes.first { $0.primary }?.freeBytes ?? 0
-        return catalog.kits.filter { $0.driveBytes <= free }.max { $0.driveBytes < $1.driveBytes }?.id
+    /// Loadouts whose drive size fits the target drive's free space, smallest first.
+    public var recommendedLoadoutId: String? {
+        let free = store.dock(id: loadoutDockId)?.freeBytes ?? store.docks.first { $0.primary }?.freeBytes ?? 0
+        return manifest.loadouts.filter { $0.driveBytes <= free }.max { $0.driveBytes < $1.driveBytes }?.id
     }
 
-    public func makePlan() async {
-        guard let kit = selectedKit else { return }
-        let model = plan ?? PlanModel(store: store)
-        plan = model
-        await model.create(CatalogModel.kitRequest(kit, region: region, volumeId: kitVolumeId))
+    public func makeStowPlan() async {
+        guard let loadout = selectedLoadout else { return }
+        let model = stowPlan ?? StowPlanModel(store: store)
+        stowPlan = model
+        await model.create(ManifestModel.loadoutRequest(loadout, region: region, dockId: loadoutDockId))
     }
 
-    public func applyPlan() async {
-        guard let plan, await plan.apply() else { return }
+    public func applyStowPlan() async {
+        guard let stowPlan, await stowPlan.apply() else { return }
         await next()
     }
 }

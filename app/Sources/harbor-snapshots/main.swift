@@ -7,7 +7,7 @@ import HarborUI
 import SwiftUI
 
 // Renders the main screens against the frozen mock admin server to PNG files, or with --socket against a running
-// harbord (read-only apart from a storage plan it discards).
+// harbord (read-only apart from a stow plan it discards).
 // Usage: harbor-snapshots [--socket PATH] [output-dir]
 
 @MainActor
@@ -116,8 +116,8 @@ func makeEnvironment(socket: String, daemon: DaemonStatus = .enabled) -> AppEnvi
 }
 
 let usRegion = Schemas.Region(id: "us", name: "United States", bbox: [-125, 24, -66, 50])
-let internalVolume = "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10"
-let stockpileVolume = "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f"
+let internalDock = "0b6f3a52-6c1e-4f1d-9a77-2f1c3e5d7a10"
+let storesDock = "6f1c2d4e-8b1a-4c3e-9d5f-0a1b2c3d4e5f"
 
 @MainActor
 func runLive(socket: String, output: URL) async throws {
@@ -125,27 +125,27 @@ func runLive(socket: String, output: URL) async throws {
     let env = makeEnvironment(socket: socket)
     env.store.start()
     await env.store.refresh()
-    await env.catalog.load()
+    await env.manifest.load()
     guard env.store.connection == .connected else { throw SnapshotError.setup("harbord not reachable at \(socket)") }
     try await Task.sleep(for: .seconds(1))
 
-    for screen in [Screen.status, .stock, .catalog, .storage, .readiness, .sharing] {
+    for screen in [Screen.status, .stores, .manifest, .storage, .seaworthy, .sharing] {
         env.screen = screen
         try await snap.capture("live-\(screen.rawValue)", width: 1180, height: 800, settle: .seconds(2)) { SnapshotWindow(env: env) }
     }
     try await snap.capture("live-menu-bar", width: 340) { MenuBarContent(env: env) { _ in } }
 
-    guard let kit = env.catalog.kits.first(where: { $0.id == "pocket-128gb" }) ?? env.catalog.kits.first else {
-        throw SnapshotError.setup("no kits in the catalog")
+    guard let loadout = env.manifest.loadouts.first(where: { $0.id == "pocket-128gb" }) ?? env.manifest.loadouts.first else {
+        throw SnapshotError.setup("no loadouts in the manifest")
     }
     let region = Schemas.Region(id: "nantucket", name: "Nantucket town", bbox: [-70.115, 41.270, -70.085, 41.295])
-    let volume = env.store.volumes.first { $0.primary }?.id
-    let plan = PlanModel(store: env.store)
-    await plan.create(CatalogModel.kitRequest(kit, region: region, volumeId: volume))
-    guard let made = plan.plan else { throw SnapshotError.setup("plan not created: \(String(describing: plan.phase))") }
-    print("plan \(made.id) \(made.status.rawValue) fit \(made.fit.rawValue)")
-    try await snap.capture("live-plan", width: 860, height: 1400) { PlanSheet(model: plan) {} }
-    await plan.discard()
+    let dock = env.store.docks.first { $0.primary }?.id
+    let stowPlan = StowPlanModel(store: env.store)
+    await stowPlan.create(ManifestModel.loadoutRequest(loadout, region: region, dockId: dock))
+    guard let made = stowPlan.stowPlan else { throw SnapshotError.setup("stow plan not created: \(String(describing: stowPlan.phase))") }
+    print("stow_plan \(made.id) \(made.status.rawValue) fit \(made.fit.rawValue)")
+    try await snap.capture("live-stow_plan", width: 860, height: 1400) { StowPlanSheet(model: stowPlan) {} }
+    await stowPlan.discard()
     env.store.stop()
 }
 
@@ -175,27 +175,27 @@ func run() async throws {
         freshServer.stop()
     }
 
-    // A configured server mid-restock.
+    // A configured server mid-resupply.
     let env = makeEnvironment(socket: configuredSocket)
     env.store.start()
     await env.store.refresh()
-    await env.catalog.load()
+    await env.manifest.load()
     guard env.store.connection == .connected else { throw SnapshotError.setup("mock not reachable") }
 
-    for screen in [Screen.status, .stock, .storage, .readiness] {
+    for screen in [Screen.status, .stores, .storage, .seaworthy] {
         env.screen = screen
         try await snap.capture("main-\(screen.rawValue)", width: 1180, height: 800) { SnapshotWindow(env: env) }
     }
 
-    env.screen = .catalog
-    try await snap.capture("main-catalog-kits", width: 1180, height: 800) { SnapshotWindow(env: env) }
-    env.catalog.category = .reference
+    env.screen = .manifest
+    try await snap.capture("main-manifest-loadouts", width: 1180, height: 800) { SnapshotWindow(env: env) }
+    env.manifest.category = .reference
     for id in ["wikipedia-es", "wikivoyage-en", "protomaps-basemap", "ollama-gemma3"] {
-        if let item = env.catalog.item(id: id) { env.catalog.pick(item, region: env.catalog.needsRegion(item) ? usRegion : nil) }
+        if let item = env.manifest.supply(id: id) { env.manifest.pick(item, region: env.manifest.needsRegion(item) ? usRegion : nil) }
     }
-    env.catalog.targetVolumeId = stockpileVolume
-    try await snap.capture("main-catalog-items", width: 1180, height: 800) { SnapshotWindow(env: env) }
-    env.catalog.clearPicks()
+    env.manifest.targetDockId = storesDock
+    try await snap.capture("main-manifest-items", width: 1180, height: 800) { SnapshotWindow(env: env) }
+    env.manifest.clearPicks()
 
     await env.store.setSharing(true)
     try await Task.sleep(for: .milliseconds(300))
@@ -215,25 +215,25 @@ func run() async throws {
             MediaCredentialsSheet(credentials: credentials, serverURL: env.media.serverURL, qrURL: env.media.qrURL) {}
         }
     }
-    // Settings › Photos before Immich is stocked.
+    // Settings › Photos before Immich is stowed.
     await env.photos.load()
     try await snap.capture("settings-photos", width: 560, height: 260) { PhotosSettings(env: env) }
     try await snap.capture("menu-bar-marks", width: 824, settle: .milliseconds(200)) { MarkStates() }
 
-    // The storage plan sheet: a kit that fits, and the same size kit forced onto the boot drive.
-    guard let archive = env.catalog.kits.first(where: { $0.id == "archive-8tb" }),
-          let community = env.catalog.kits.first(where: { $0.id == "community-2tb" })
-    else { throw SnapshotError.setup("kits missing") }
-    let green = PlanModel(store: env.store)
-    await green.create(CatalogModel.kitRequest(archive, region: usRegion, volumeId: stockpileVolume))
-    try await snap.capture("plan-green", width: 860, height: 1400) { PlanSheet(model: green) {} }
+    // The stow plan sheet: a loadout that fits, and the same size loadout forced onto the boot drive.
+    guard let archive = env.manifest.loadouts.first(where: { $0.id == "archive-8tb" }),
+          let community = env.manifest.loadouts.first(where: { $0.id == "community-2tb" })
+    else { throw SnapshotError.setup("loadouts missing") }
+    let green = StowPlanModel(store: env.store)
+    await green.create(ManifestModel.loadoutRequest(archive, region: usRegion, dockId: storesDock))
+    try await snap.capture("stow_plan-green", width: 860, height: 1400) { StowPlanSheet(model: green) {} }
     await green.discard()
 
-    let red = PlanModel(store: env.store)
-    await red.create(CatalogModel.kitRequest(community, region: usRegion, volumeId: internalVolume))
-    try await snap.capture("plan-red", width: 860, height: 1400) { PlanSheet(model: red) {} }
+    let red = StowPlanModel(store: env.store)
+    await red.create(ManifestModel.loadoutRequest(community, region: usRegion, dockId: internalDock))
+    try await snap.capture("stow_plan-red", width: 860, height: 1400) { StowPlanSheet(model: red) {} }
     red.overrideChosen = true
-    try await snap.capture("plan-red-override", width: 860, height: 1400) { PlanSheet(model: red) {} }
+    try await snap.capture("stow_plan-red-override", width: 860, height: 1400) { StowPlanSheet(model: red) {} }
     await red.discard()
 
     // First run: onboarding against an unconfigured server.
@@ -245,12 +245,12 @@ func run() async throws {
     onboarding.step = .checklist
     await onboarding.runChecks()
     try await snap.capture("onboarding-checklist", width: 900, height: 660) { OnboardingView(model: onboarding) {} }
-    onboarding.step = .kit
-    await first.catalog.load()
-    onboarding.kitVolumeId = first.store.volumes.first { $0.primary }?.id ?? stockpileVolume
-    onboarding.selectedKitId = onboarding.recommendedKitId ?? "household-512gb"
+    onboarding.step = .loadout
+    await first.manifest.load()
+    onboarding.loadoutDockId = first.store.docks.first { $0.primary }?.id ?? storesDock
+    onboarding.selectedLoadoutId = onboarding.recommendedLoadoutId ?? "household-512gb"
     onboarding.region = usRegion
-    try await snap.capture("onboarding-kit", width: 900, height: 660) { OnboardingView(model: onboarding) {} }
+    try await snap.capture("onboarding-loadout", width: 900, height: 660) { OnboardingView(model: onboarding) {} }
 
     first.store.stop()
     env.store.stop()

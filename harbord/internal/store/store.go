@@ -1,4 +1,4 @@
-// Package store is harbord's SQLite state database (harbord.db). Resources are stored as JSON documents keyed by
+// Package store is harbord's SQLite state database (harbor.db). Resources are stored as JSON documents keyed by
 // kind and id; ULID ids sort by creation time, so id order is time order and doubles as the paging cursor.
 //
 // Build with -tags sqlite_fts5: the search index and documents store need FTS5.
@@ -18,19 +18,19 @@ import (
 
 // Kinds of stored documents.
 const (
-	KindStock       = "stock"
+	KindStore       = "stores"
 	KindJob         = "job"
-	KindPlan        = "plan"
+	KindStowPlan    = "stow_plan"
 	KindAlert       = "alert"
-	KindHistory     = "history" // id is <stock_id>/<job_id>
-	KindVolume      = "volume"
-	KindCustomItem  = "custom_item"
-	KindReadiness   = "readiness"
+	KindLogbook     = "logbook" // id is <store_id>/<job_id>
+	KindDock        = "dock"
+	KindCustomCargo = "custom_cargo"
+	KindSeaworthy   = "seaworthy"
 	KindAskSession  = "ask_session"
 	KindAskMessage  = "ask_message"
 	KindDocument    = "document"
-	KindTrend       = "storage_trend" // id is <date>/<volume_id>
-	KindRetiredItem = "retired_item"  // last catalog definition of a stocked item
+	KindTrend       = "storage_trend" // id is <date>/<dock_id>
+	KindRetiredItem = "retired_item"  // last manifest definition of a stowed item
 )
 
 var ErrNotFound = errors.New("not found")
@@ -128,7 +128,7 @@ func (d *DB) PutKV(ctx context.Context, key string, v any) error {
 	return err
 }
 
-// Stored is implemented by types with a storage encoding different from their API JSON (StockEntry).
+// Stored is implemented by types with a storage encoding different from their API JSON (StoreEntry).
 type Stored interface {
 	MarshalStored() ([]byte, error)
 	UnmarshalStored([]byte) error

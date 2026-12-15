@@ -1,4 +1,4 @@
-// Package aimodel lists the stocked Ollama models from the stock list and the catalog.
+// Package aimodel lists the stowed Ollama models from the store list and the manifest.
 package aimodel
 
 import (
@@ -6,22 +6,22 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
 )
 
-// Stocked is a stocked model with an active version.
-type Stocked struct {
-	Entry model.StockEntry
-	Item  *catalog.Item
+// Stowed is a stowed model with an active version.
+type Stowed struct {
+	Entry model.StoreEntry
+	Item  *manifest.Supply
 	// Name is the Ollama model name, for example "qwen3:8b".
 	Name     string
 	RAMBytes int64
 }
 
 // OllamaName is the Ollama name the item's variant pulls.
-func OllamaName(it *catalog.Item, variant string) string {
+func OllamaName(it *manifest.Supply, variant string) string {
 	raw, err := it.ResolvedSource(variant)
 	if err != nil {
 		return ""
@@ -39,18 +39,18 @@ func OllamaName(it *catalog.Item, variant string) string {
 	return c.Model + ":" + c.Tag
 }
 
-// List returns the stocked models that have an active version, largest first.
-func List(ctx context.Context, db *store.DB, snap *catalog.Snapshot) ([]Stocked, error) {
-	entries, err := store.List[model.StockEntry](ctx, db, store.KindStock, store.Query{})
+// List returns the stowed models that have an active version, largest first.
+func List(ctx context.Context, db *store.DB, snap *manifest.Snapshot) ([]Stowed, error) {
+	entries, err := store.List[model.StoreEntry](ctx, db, store.KindStore, store.Query{})
 	if err != nil {
 		return nil, err
 	}
-	var out []Stocked
+	var out []Stowed
 	for _, e := range entries {
-		if e.Version == nil || e.State == model.StockRemoving {
+		if e.Version == nil || e.State == model.StoreRemoving {
 			continue
 		}
-		it, ok := snap.Item(e.ItemID)
+		it, ok := snap.Supply(e.SupplyID)
 		if !ok || it.Model == nil {
 			continue
 		}
@@ -61,7 +61,7 @@ func List(ctx context.Context, db *store.DB, snap *catalog.Snapshot) ([]Stocked,
 		if name == "" {
 			continue
 		}
-		s := Stocked{Entry: e, Item: it, Name: name}
+		s := Stowed{Entry: e, Item: it, Name: name}
 		if v, err := it.Variant(e.Variant); err == nil {
 			s.RAMBytes = v.RAMBytes
 		}

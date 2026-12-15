@@ -198,8 +198,8 @@ func (s *Service) announceLocked(model string) {
 
 func unavailable(reason string) error {
 	detail := map[string]string{
-		ReasonNoModel:      "No chat model is stocked.",
-		ReasonNoToolsModel: "No stocked chat model can use tools.",
+		ReasonNoModel:      "No chat model is stowed.",
+		ReasonNoToolsModel: "No stowed chat model can use tools.",
 		ReasonServiceDown:  "Ollama isn't running.",
 	}[reason]
 	return problem.New(http.StatusServiceUnavailable, "section_unavailable", detail).

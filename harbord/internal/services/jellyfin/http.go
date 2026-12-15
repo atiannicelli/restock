@@ -169,7 +169,7 @@ func (s *Service) MountPortal(mux *http.ServeMux, prefix string, section func(ct
 }
 
 // SectionState is the portal's media section hook: available while Jellyfin runs.
-func (s *Service) SectionState(context.Context, []model.StockEntry) (bool, string) {
+func (s *Service) SectionState(context.Context, []model.StoreEntry) (bool, string) {
 	if s.Running() {
 		return true, ""
 	}
@@ -177,7 +177,7 @@ func (s *Service) SectionState(context.Context, []model.StockEntry) (bool, strin
 	ff := s.ffmpeg
 	s.mu.Unlock()
 	if ff == nil {
-		return false, "not_stocked"
+		return false, "not_stowed"
 	}
 	return false, "service_down"
 }

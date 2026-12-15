@@ -1,5 +1,5 @@
 // Package gateway is the only listener reachable from the LAN. It serves the embedded portal, the portal API, the
-// kiwix-serve library, map tiles and stocked files on 127.0.0.1 at all times, and on every interface while LAN sharing
+// kiwix-serve library, map tiles and stowed files on 127.0.0.1 at all times, and on every interface while LAN sharing
 // is on. LAN clients get a read-only gateway apart from Ask. The admin API is never served here.
 package gateway
 
@@ -41,14 +41,14 @@ type Options struct {
 	Portal http.Handler
 	// KiwixAddr is kiwix-serve's host:port. By default, Config.KiwixAddr().
 	KiwixAddr string
-	// MapFile resolves /maps/data/{stock_id}/{theme}.pmtiles to a file. theme is the file name without ".pmtiles".
-	MapFile func(stockID, theme string) (path string, ok bool)
+	// MapFile resolves /maps/data/{store_id}/{theme}.pmtiles to a file. theme is the file name without ".pmtiles".
+	MapFile func(storeID, theme string) (path string, ok bool)
 	// MapAssetsDir is the directory behind /maps/assets/ (glyphs and sprites).
 	MapAssetsDir func() string
-	// FilesDir resolves /files/{stock_id}/ to the stock entry's files directory.
-	FilesDir func(stockID string) (dir string, ok bool)
-	// SourceDir resolves /files/{stock_id}/source/ to the source code stocked with a copyleft item.
-	SourceDir func(stockID string) (dir string, ok bool)
+	// FilesDir resolves /files/{store_id}/ to the store entry's files directory.
+	FilesDir func(storeID string) (dir string, ok bool)
+	// SourceDir resolves /files/{store_id}/source/ to the source code stowed with a copyleft item.
+	SourceDir func(storeID string) (dir string, ok bool)
 	// Extra mounts more handlers by path prefix, such as "/learn/" for Phase 2 services.
 	Extra map[string]http.Handler
 	// Apps mounts web apps with their own accounts by path prefix, such as "/media/" for Jellyfin. See App.

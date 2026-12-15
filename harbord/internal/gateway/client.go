@@ -15,7 +15,7 @@ const ClientCookie = "harbor_client"
 
 // LegacyClientCookie is the name this cookie had before the rename. Browsers that still hold it keep their id, and so
 // their Ask conversations; it is read but never set.
-const LegacyClientCookie = "restock_client"
+const LegacyClientCookie = "resupply_client"
 
 const clientCookieMaxAge = 365 * 24 * 60 * 60
 

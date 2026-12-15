@@ -11,31 +11,31 @@ import Testing
     {
         let store = try await connectedStore(helper: helper)
         if let runtimeInstalled, let mock = store.api as? MockAdminAPI {
-            await mock.stockPhotos(runtimeInstalled: runtimeInstalled)
+            await mock.storePhotos(runtimeInstalled: runtimeInstalled)
         }
         let model = PhotosModel(store: store, passwords: FakePasswordStore())
         await model.load()
         return model
     }
 
-    @Test func unstockedImmichNeedsNothingFromTheRuntime() async throws {
+    @Test func unstowedImmichNeedsNothingFromTheRuntime() async throws {
         let model = try await photos()
         #expect(model.lastError == nil)
-        #expect(!model.isStocked)
+        #expect(!model.isStowed)
         #expect(model.status?.state == .unavailable)
         #expect(model.runtimeAction == nil)
     }
 
-    @Test func stockedImmichIsServedOnItsOwnPort() async throws {
+    @Test func stowedImmichIsServedOnItsOwnPort() async throws {
         let model = try await photos(runtimeInstalled: "1.7.1")
-        #expect(model.isStocked)
+        #expect(model.isStowed)
         #expect(model.runtimeAction == nil)
         #expect(model.serverURL?.hasSuffix(":2283") == true)
         #expect(model.webURL?.absoluteString.hasSuffix(":2283/") == true)
         #expect(!model.waitingForLogin)
     }
 
-    @Test func missingRuntimeIsInstalledFromTheStockedPackage() async throws {
+    @Test func missingRuntimeIsInstalledFromTheStowedPackage() async throws {
         let helper = FakePrivilegedHelper()
         let model = try await photos(runtimeInstalled: .some(nil), helper: helper)
         #expect(model.runtimeAction == .install(version: "1.7.1"))
@@ -58,10 +58,10 @@ import Testing
         #expect(model.lastError?.contains("signed by Apple") == true)
     }
 
-    @Test func addingImmichStocksItsModelsAndRuntime() async throws {
+    @Test func addingImmichStowsItsModelsAndRuntime() async throws {
         let store = try await connectedStore()
-        let output = try await store.api.createPlan(.init(query: .init(wait: 30), body: .json(PhotosModel.addRequest(volumeId: nil))))
-        let plan = try output.created.body.json
-        #expect(Set(plan.changes.map(\.itemId)).isSuperset(of: ["immich", "immich-ml-models", "runtime-container"]))
+        let output = try await store.api.createStowPlan(.init(query: .init(wait: 30), body: .json(PhotosModel.addRequest(dockId: nil))))
+        let stowPlan = try output.created.body.json
+        #expect(Set(stowPlan.changes.map(\.supplyId)).isSuperset(of: ["immich", "immich-ml-models", "runtime-container"]))
     }
 }

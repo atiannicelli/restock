@@ -38,17 +38,17 @@ struct StatusView: View {
                 }
             }
             Spacer()
-            if let run = store.latestReadiness {
+            if let run = store.latestSeaworthy {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("Offline readiness").font(.caption).foregroundStyle(.secondary)
-                    Label(readinessText(run), systemImage: run.state == .passed ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                    Text("Seaworthy check").font(.caption).foregroundStyle(.secondary)
+                    Label(seaworthyText(run), systemImage: run.state == .passed ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
                         .foregroundStyle(run.state == .passed ? .green : run.state == .failed ? .red : .orange)
                 }
             }
         }
     }
 
-    private func readinessText(_ run: Schemas.ReadinessRun) -> String {
+    private func seaworthyText(_ run: Schemas.SeaworthyRun) -> String {
         let summary = run.summary
         return "\(summary.pass) passed, \(summary.warn) warnings, \(summary.fail) failed"
     }
@@ -77,7 +77,7 @@ struct StatusView: View {
     private var jobs: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Restocking").font(.headline)
+                Text("Resupplying").font(.headline)
                 Spacer()
                 if let queue = store.queue {
                     Toggle("Pause all", isOn: Binding(

@@ -14,7 +14,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 )
 
-// Name is the adapter name in the catalog.
+// Name is the adapter name in the manifest.
 const Name = "http-file"
 
 // Config is $defs/config-http-file.

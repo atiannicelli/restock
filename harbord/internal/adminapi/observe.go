@@ -23,10 +23,10 @@ import (
 var Heartbeat = 15 * time.Second
 
 var eventTypes = map[string]bool{
-	events.JobProgress: true, events.JobState: true, events.StockUpdated: true, events.StockRemoved: true,
-	events.PlanUpdated: true, events.PlanStale: true, events.QueueState: true, events.ServiceState: true,
-	events.LanState: true, events.Connectivity: true, events.AlertRaised: true, events.CatalogUpdated: true,
-	events.VolumeChanged: true, events.ReadinessUpdated: true, events.Resync: true,
+	events.JobProgress: true, events.JobState: true, events.StoreUpdated: true, events.StoreRemoved: true,
+	events.StowPlanUpdated: true, events.StowPlanStale: true, events.QueueState: true, events.ServiceState: true,
+	events.LanState: true, events.Connectivity: true, events.AlertRaised: true, events.ManifestUpdated: true,
+	events.DockChanged: true, events.SeaworthyUpdated: true, events.Resync: true,
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) error {
@@ -263,8 +263,8 @@ func (s *Server) logBundle(w http.ResponseWriter, r *http.Request) error {
 	}
 	addJSON("host.json", sysinfo.Get())
 	addJSON("settings.json", s.d.Settings.Get())
-	addJSON("volumes.json", s.d.Volumes.List())
-	addJSON("catalog.json", s.d.Catalog.Info())
+	addJSON("docks.json", s.d.Docks.List())
+	addJSON("catalog.json", s.d.Manifest.Info())
 	if list, _, err := s.d.Alerts.List(ctx, "all", 500, ""); err == nil {
 		addJSON("alerts.json", list)
 	}

@@ -30,14 +30,14 @@ public struct MediaSettings: View {
                 }
             }
             if let status = model.status {
-                if model.isStocked {
+                if model.isStowed {
                     server(status)
                     upgrades(status)
                     storage(status)
                     backups(status)
                     people
                 } else {
-                    notStocked
+                    notStowed
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -68,17 +68,17 @@ public struct MediaSettings: View {
         }
     }
 
-    // MARK: Not stocked
+    // MARK: Not stowed
 
-    private var notStocked: some View {
+    private var notStowed: some View {
         Section {
             Text("Jellyfin streams your films, TV, music and audiobooks to the Jellyfin apps on phones, tablets and TVs, and to any browser on your network. Everyone on the network can see your media.")
             if model.drives.isEmpty {
                 Text("Snug Harbor has no drive to keep media on yet. Add one under Storage.").foregroundStyle(.secondary)
             } else {
                 Picker("Keep media on", selection: $drive) {
-                    ForEach(model.drives) { volume in
-                        Text("\(volume.name) — \(Format.bytes(volume.freeBytes)) free").tag(Optional(volume.id))
+                    ForEach(model.drives) { dock in
+                        Text("\(dock.name) — \(Format.bytes(dock.freeBytes)) free").tag(Optional(dock.id))
                     }
                 }
                 if model.drives.first(where: { $0.id == drive })?.kind == ._internal {
@@ -88,7 +88,7 @@ public struct MediaSettings: View {
             }
             HStack {
                 Spacer()
-                Button("Add Jellyfin…") { env.review(MediaModel.addRequest(volumeId: drive)) }
+                Button("Add Jellyfin…") { env.review(MediaModel.addRequest(dockId: drive)) }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.drives.isEmpty)
             }
@@ -246,7 +246,7 @@ public struct MediaSettings: View {
                         .foregroundStyle(.green)
                 } else {
                     Label(tm.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text("Snug Harbor doesn't back up media itself. Time Machine keeps a copy of your media and of Jellyfin's accounts and watch history.")
+                    Text("Snug Harbor doesn't back up media itself. Time Machine keeps a copy of your media and of Jellyfin's accounts and watch logbook.")
                         .font(.callout).foregroundStyle(.secondary)
                     HStack {
                         Spacer()
@@ -292,7 +292,7 @@ public struct MediaSettings: View {
         } header: {
             Text("People")
         } footer: {
-            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show, and their own Immich account for their photos when Immich is stocked. Anyone on the network can also sign in to Jellyfin as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
+            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show, and their own Immich account for their photos when Immich is stowed. Anyone on the network can also sign in to Jellyfin as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

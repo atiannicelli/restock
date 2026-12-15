@@ -73,20 +73,20 @@ extension Components.Schemas.Event {
     public var type: Components.Schemas.EventType {
         switch self {
         case .alert(let e): e.value1._type
-        case .catalog_updated(let e): e.value1._type
+        case .manifest_updated(let e): e.value1._type
         case .connectivity(let e): e.value1._type
         case .job_progress(let e): e.value1._type
         case .job_state(let e): e.value1._type
         case .lan_state(let e): e.value1._type
-        case .plan_stale(let e): e.value1._type
-        case .plan_updated(let e): e.value1._type
+        case .stowPlan_stale(let e): e.value1._type
+        case .stowPlan_updated(let e): e.value1._type
         case .queue_state(let e): e.value1._type
-        case .readiness_updated(let e): e.value1._type
+        case .seaworthy_updated(let e): e.value1._type
         case .resync(let e): e.value1._type
         case .service_state(let e): e.value1._type
-        case .stock_removed(let e): e.value1._type
-        case .stock_updated(let e): e.value1._type
-        case .volume_changed(let e): e.value1._type
+        case .stores_removed(let e): e.value1._type
+        case .stores_updated(let e): e.value1._type
+        case .dock_changed(let e): e.value1._type
         }
     }
 }

@@ -4,14 +4,14 @@ import OpenAPIRuntime
 import HarborAPI
 
 /// An in-memory harbord that implements the admin API from fixtures, for developing and testing the app without
-/// the daemon. It runs jobs, resolves plans, toggles sharing and walks the offline drill.
+/// the daemon. It runs jobs, resolves stow plans, toggles sharing and walks the offline drill.
 public actor MockAdminAPI: APIProtocol {
     public struct Options: Sendable {
         /// How often running jobs advance. `nil` freezes the scenario, which tests and screenshots rely on.
         public var tick: Duration?
         /// Multiplies download rates so long jobs finish while you watch.
         public var speed: Double
-        /// How long a new plan stays `resolving` when the client doesn't pass `wait`.
+        /// How long a new stow plan stays `resolving` when the client doesn't pass `wait`.
         public var resolveDelay: Duration
 
         public init(tick: Duration? = .seconds(1), speed: Double = 1, resolveDelay: Duration = .milliseconds(1500)) {
@@ -24,50 +24,50 @@ public actor MockAdminAPI: APIProtocol {
     }
 
     public internal(set) var state: MockState
-    public let catalog: MockCatalog
+    public let manifest: MockManifest
     public nonisolated let events: EventHub
     let options: Options
-    var catalogInfo: Schemas.CatalogInfo
+    var manifestInfo: Schemas.ManifestInfo
     var aiSettings: Schemas.AiSettings
     var credentials: Set<String> = []
     var media = MockMedia()
     var photos = MockPhotos()
-    /// Free plus SnugHarbor-used bytes per volume, so free space follows what Snug Harbor stores.
+    /// Free plus SnugHarbor-used bytes per dock, so free space follows what Snug Harbor stores.
     var available: [String: Int64] = [:]
     var counter = 0
     var ticker: Task<Void, Never>?
 
     public init(
-        catalog: MockCatalog, state: MockState, events: EventHub = EventHub(), options: Options = Options()
+        manifest: MockManifest, state: MockState, events: EventHub = EventHub(), options: Options = Options()
     ) {
-        self.catalog = catalog
+        self.manifest = manifest
         self.state = state
         self.events = events
         self.options = options
         let now = Date()
-        catalogInfo = Schemas.CatalogInfo(
-            version: catalog.version, builtAt: catalog.builtAt, commit: catalog.commit, source: .synced,
+        manifestInfo = Schemas.ManifestInfo(
+            version: manifest.version, builtAt: manifest.builtAt, commit: manifest.commit, source: .synced,
             lastSyncAt: now.addingTimeInterval(-3 * 3600), lastSyncResult: .notModified,
-            nextSyncAt: now.addingTimeInterval(21 * 3600), itemCount: catalog.items.count,
-            kitCount: catalog.kits.count)
-        let chat = state.stock.first { catalog.item($0.itemId)?.model?.roles.contains(.ask) == true }
+            nextSyncAt: now.addingTimeInterval(21 * 3600), itemCount: manifest.supplies.count,
+            loadoutCount: manifest.loadouts.count)
+        let chat = state.stores.first { manifest.supply($0.supplyId)?.model?.roles.contains(.ask) == true }
         aiSettings = Schemas.AiSettings(
             chatModel: chat.map { .init(value1: $0.id) }, keepAlive: "5m", maxToolRounds: 6, maxQueue: 8,
             allowUploads: true, uploadMaxBytes: 50_000_000, uploadsPerSession: 5, sessionRetentionDays: 30)
-        self.state.system.catalogVersion = catalog.version
+        self.state.system.manifestVersion = manifest.version
         var available: [String: Int64] = [:]
-        for volume in state.volumes {
-            let used = state.stock.filter { $0.volumeId == volume.id }.reduce(Int64(0)) { $0 + Int64($1.bytes ?? 0) }
-            available[volume.id] = volume.freeBytes + used
+        for dock in state.docks {
+            let used = state.stores.filter { $0.dockId == dock.id }.reduce(Int64(0)) { $0 + Int64($1.bytes ?? 0) }
+            available[dock.id] = dock.freeBytes + used
         }
         self.available = available
-        self.state.volumes = Self.refreshed(self.state, catalog: catalog, available: available)
+        self.state.docks = Self.refreshed(self.state, manifest: manifest, available: available)
     }
 
-    /// The bundled scenario: a configured server mid-restock, or a first run with `fresh`.
+    /// The bundled scenario: a configured server mid-resupply, or a first run with `fresh`.
     public static func fixture(fresh: Bool = false, options: Options = Options()) throws -> MockAdminAPI {
         MockAdminAPI(
-            catalog: try MockCatalog.bundled(), state: try MockFixtures.state(fresh: fresh), options: options)
+            manifest: try MockManifest.bundled(), state: try MockFixtures.state(fresh: fresh), options: options)
     }
 
     public func start() {
@@ -114,7 +114,7 @@ public actor MockAdminAPI: APIProtocol {
 
     // MARK: Helpers
 
-    var planner: MockPlanner { MockPlanner(catalog: catalog, state: state) }
+    var stowPlanner: MockStowPlanner { MockStowPlanner(manifest: manifest, state: state) }
 
     func newId(_ prefix: String) -> String {
         counter += 1
@@ -169,36 +169,36 @@ public actor MockAdminAPI: APIProtocol {
         events.publish(type.rawValue, data)
     }
 
-    func stockIndex(_ id: String) -> Int? { state.stock.firstIndex { $0.id == id } }
+    func storeIndex(_ id: String) -> Int? { state.stores.firstIndex { $0.id == id } }
     func jobIndex(_ id: String) -> Int? { state.jobs.firstIndex { $0.id == id } }
 
-    /// Recomputes the derived volume fields from the stock list.
-    func refreshVolumes() {
-        state.volumes = Self.refreshed(state, catalog: catalog, available: available)
+    /// Recomputes the derived dock fields from the store list.
+    func refreshDocks() {
+        state.docks = Self.refreshed(state, manifest: manifest, available: available)
     }
 
-    static func refreshed(_ state: MockState, catalog: MockCatalog, available: [String: Int64]) -> [Schemas.Volume] {
-        let planner = MockPlanner(catalog: catalog, state: state)
-        var volumes = state.volumes
-        for index in volumes.indices {
-            let id = volumes[index].id
-            let entries = state.stock.filter { $0.volumeId == id }
+    static func refreshed(_ state: MockState, manifest: MockManifest, available: [String: Int64]) -> [Schemas.Dock] {
+        let stowPlanner = MockStowPlanner(manifest: manifest, state: state)
+        var docks = state.docks
+        for index in docks.indices {
+            let id = docks[index].id
+            let entries = state.stores.filter { $0.dockId == id }
             let used = entries.reduce(Int64(0)) { $0 + Int64($1.bytes ?? 0) }
-            volumes[index].entryCount = entries.count
-            volumes[index].restockUsedBytes = used
-            if let available = available[id] { volumes[index].freeBytes = max(0, available - used) }
-            volumes[index].reserveBytes = planner.reserve(for: volumes[index])
+            docks[index].entryCount = entries.count
+            docks[index].storesUsedBytes = used
+            if let available = available[id] { docks[index].freeBytes = max(0, available - used) }
+            docks[index].reserveBytes = stowPlanner.reserve(for: docks[index])
         }
-        return volumes
+        return docks
     }
 
-    /// Ready plans no longer describe the disk once the stock list or free space moves.
-    func markPlansStale(_ reason: Schemas.PlanStaleEvent.Value2Payload.DataPayload.ReasonPayload, except: String? = nil) {
-        for index in state.plans.indices where state.plans[index].status == .ready && state.plans[index].id != except {
-            state.plans[index].status = .stale
-            state.plans[index].updatedAt = Date()
-            publish(.plan_stale, Schemas.PlanStaleEvent.Value2Payload.DataPayload(
-                planId: state.plans[index].id, reason: reason))
+    /// Ready stow plans no longer describe the disk once the store list or free space moves.
+    func markStowPlansStale(_ reason: Schemas.StowPlanStaleEvent.Value2Payload.DataPayload.ReasonPayload, except: String? = nil) {
+        for index in state.stowPlans.indices where state.stowPlans[index].status == .ready && state.stowPlans[index].id != except {
+            state.stowPlans[index].status = .stale
+            state.stowPlans[index].updatedAt = Date()
+            publish(.stowPlan_stale, Schemas.StowPlanStaleEvent.Value2Payload.DataPayload(
+                stowPlanId: state.stowPlans[index].id, reason: reason))
         }
     }
 
@@ -218,39 +218,39 @@ public actor MockAdminAPI: APIProtocol {
 
     static func phases(for kind: Schemas.JobKind, item: Schemas.Schema?) -> [Schemas.JobPhase] {
         switch kind {
-        case .stock, .restock:
+        case .stow, .resupply:
             let builds = (item?.size.workRatio ?? 0) > 0
-            return [.check, .preflight, .download, .verify] + (builds ? [.build] : []) + [.activate, .health, .cleanup]
+            return [.check, .stowPlan, .download, .verify] + (builds ? [.build] : []) + [.activate, .health, .cleanup]
         case .verify: return [.verify]
-        case .move: return [.preflight, .verify, .activate, .cleanup]
+        case .move: return [.stowPlan, .verify, .activate, .cleanup]
         case .remove: return [.cleanup]
         }
     }
 
     func makeJob(
-        for entry: Schemas.StockEntry, kind: Schemas.JobKind, trigger: Schemas.JobTrigger, planId: String? = nil
+        for entry: Schemas.StoreEntry, kind: Schemas.JobKind, trigger: Schemas.JobTrigger, stowPlanId: String? = nil
     ) -> Schemas.Job {
-        let item = catalog.item(entry.itemId)
+        let item = manifest.supply(entry.supplyId)
         let variant = item?.variants.first { $0.id == entry.variant }
         let total: Int? = switch kind {
-        case .stock, .restock: variant?.approxBytes
+        case .stow, .resupply: variant?.approxBytes
         case .verify, .move: entry.bytes
         case .remove: nil
         }
         return Schemas.Job(
-            id: newId("job"), stockId: entry.id, itemId: entry.itemId, title: entry.title, kind: kind,
+            id: newId("job"), storeId: entry.id, supplyId: entry.supplyId, title: entry.title, kind: kind,
             trigger: trigger, state: .queued,
             phases: Self.phases(for: kind, item: item).map { .init(phase: $0, state: .pending) },
-            progress: .init(bytesDone: 0, bytesTotal: total), fromVersion: entry.version, planId: planId,
+            progress: .init(bytesDone: 0, bytesTotal: total), fromVersion: entry.version, stowPlanId: stowPlanId,
             createdAt: Date())
     }
 
     func enqueue(_ job: Schemas.Job) {
         state.jobs.insert(job, at: 0)
-        if let index = stockIndex(job.stockId) {
-            state.stock[index].currentJobId = job.id
-            state.stock[index].waitingReason = state.queuePaused ? .queuePaused : .concurrency
-            publish(.stock_updated, state.stock[index])
+        if let index = storeIndex(job.storeId) {
+            state.stores[index].currentJobId = job.id
+            state.stores[index].waitingReason = state.queuePaused ? .queuePaused : .concurrency
+            publish(.stores_updated, state.stores[index])
         }
         publish(.job_state, state.jobs[0])
         startQueuedJobs()
@@ -287,7 +287,7 @@ public actor MockAdminAPI: APIProtocol {
                 reason = .queuePaused
             } else if job.waitingReason == .window && job.trigger != .manual {
                 reason = .window
-            } else if !online && (job.kind == .stock || job.kind == .restock) {
+            } else if !online && (job.kind == .stow || job.kind == .resupply) {
                 reason = .offline
             } else if isLarge(job) ? large >= 1 : small >= state.settings.downloads.maxSmallDownloads {
                 reason = .concurrency
@@ -297,7 +297,7 @@ public actor MockAdminAPI: APIProtocol {
             if let reason {
                 if job.waitingReason != reason {
                     state.jobs[index].waitingReason = reason
-                    if let stock = stockIndex(job.stockId) { state.stock[stock].waitingReason = reason }
+                    if let stores = storeIndex(job.storeId) { state.stores[stores].waitingReason = reason }
                 }
                 continue
             }
@@ -312,16 +312,16 @@ public actor MockAdminAPI: APIProtocol {
                 state.jobs[index].phases[first].startedAt = now
                 state.jobs[index].phase = .init(value1: state.jobs[index].phases[first].phase)
             }
-            if let stock = stockIndex(job.stockId) {
-                state.stock[stock].waitingReason = nil
-                state.stock[stock].currentJobId = job.id
+            if let stores = storeIndex(job.storeId) {
+                state.stores[stores].waitingReason = nil
+                state.stores[stores].currentJobId = job.id
                 switch job.kind {
-                case .stock: state.stock[stock].state = .stocking
-                case .restock, .move: state.stock[stock].state = state.stock[stock].bytes == nil ? .stocking : .updating
-                case .remove: state.stock[stock].state = .removing
+                case .stow: state.stores[stores].state = .stowing
+                case .resupply, .move: state.stores[stores].state = state.stores[stores].bytes == nil ? .stowing : .updating
+                case .remove: state.stores[stores].state = .removing
                 case .verify: break
                 }
-                publish(.stock_updated, state.stock[stock])
+                publish(.stores_updated, state.stores[stores])
             }
             publish(.job_state, state.jobs[index])
         }
@@ -353,7 +353,7 @@ public actor MockAdminAPI: APIProtocol {
             progress.etaSeconds = rate > 0 ? Int((Int64(total) - progress.bytesDone) / Int64(rate)) : nil
             state.jobs[index].progress = progress
             publish(.job_progress, Schemas.JobProgressEvent.Value2Payload.DataPayload(
-                jobId: state.jobs[index].id, stockId: state.jobs[index].stockId, phase: phase, progress: progress))
+                jobId: state.jobs[index].id, storeId: state.jobs[index].storeId, phase: phase, progress: progress))
             if progress.bytesDone < Int64(total) { return }
         }
         state.jobs[index].phases[current].state = .done
@@ -373,7 +373,7 @@ public actor MockAdminAPI: APIProtocol {
     static func message(for phase: Schemas.JobPhase, title: String) -> String {
         switch phase {
         case .check: "Checking for a new release"
-        case .preflight: "Checking free space"
+        case .stowPlan: "Checking free space"
         case .download: "Downloading \(title)"
         case .verify: "Verifying checksums"
         case .build: "Building the search index"
@@ -393,10 +393,10 @@ public actor MockAdminAPI: APIProtocol {
         job.progress.rateBps = nil
         job.progress.message = nil
         let version = Self.releaseVersion(now)
-        if job.kind == .stock || job.kind == .restock { job.toVersion = version }
+        if job.kind == .stow || job.kind == .resupply { job.toVersion = version }
         job.resultMessage = switch job.kind {
-        case .stock: "Stocked \(version)."
-        case .restock: "Updated to \(version)."
+        case .stow: "Stowed \(version)."
+        case .resupply: "Updated to \(version)."
         case .verify: "Every file matches its checksum."
         case .move: "Moved."
         case .remove: "Removed."
@@ -404,13 +404,13 @@ public actor MockAdminAPI: APIProtocol {
         state.jobs[index] = job
         publish(.job_state, job)
 
-        guard let stock = stockIndex(job.stockId) else { return }
-        let volumeId = state.stock[stock].volumeId
+        guard let stores = storeIndex(job.storeId) else { return }
+        let dockId = state.stores[stores].dockId
         if job.kind == .remove {
-            state.stock.remove(at: stock)
-            publish(.stock_removed, Schemas.StockRemovedEvent.Value2Payload.DataPayload(stockId: job.stockId))
+            state.stores.remove(at: stores)
+            publish(.stores_removed, Schemas.StoreRemovedEvent.Value2Payload.DataPayload(storeId: job.storeId))
         } else {
-            var entry = state.stock[stock]
+            var entry = state.stores[stores]
             entry.state = .ready
             entry.currentJobId = nil
             entry.waitingReason = nil
@@ -418,20 +418,20 @@ public actor MockAdminAPI: APIProtocol {
             entry.lastResult = .succeeded
             entry.lastError = nil
             entry.freshness = .fresh
-            if job.kind == .stock || job.kind == .restock {
+            if job.kind == .stow || job.kind == .resupply {
                 entry.version = version
-                entry.lastRestockedAt = now
-                entry.bytes = Int(planner.stored(entry.withBytes(nil)))
+                entry.lastResuppliedAt = now
+                entry.bytes = Int(stowPlanner.stored(entry.withBytes(nil)))
                 entry.served = true
-                entry.portalPath = entry.portalPath ?? "/library/\(entry.itemId)"
+                entry.portalPath = entry.portalPath ?? "/library/\(entry.supplyId)"
             }
             entry.nextCheckAt = now.addingTimeInterval(7 * 86400)
-            state.stock[stock] = entry
-            publish(.stock_updated, entry)
+            state.stores[stores] = entry
+            publish(.stores_updated, entry)
         }
-        refreshVolumes()
-        if let volume = state.volumes.first(where: { $0.id == volumeId }) { publish(.volume_changed, volume) }
-        markPlansStale(.stockChanged)
+        refreshDocks()
+        if let dock = state.docks.first(where: { $0.id == dockId }) { publish(.dock_changed, dock) }
+        markStowPlansStale(.storeChanged)
         publishQueue()
     }
 
@@ -441,11 +441,11 @@ public actor MockAdminAPI: APIProtocol {
     }
 }
 
-extension Schemas.StockEntry {
+extension Schemas.StoreEntry {
     func withBytes(_ bytes: Int?) -> Self {
         var copy = self
         copy.bytes = bytes
-        copy.state = .stocking
+        copy.state = .stowing
         return copy
     }
 }

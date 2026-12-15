@@ -88,7 +88,7 @@ export function Media(_: PageProps) {
       <>
         {header}
         <Unavailable reason={unavailable} title="Media isn't available">
-          {unavailable === 'not_stocked' && <p>Add Jellyfin in Settings › Media in the Snug Harbor app on the Mac.</p>}
+          {unavailable === 'not_stowed' && <p>Add Jellyfin in Settings › Media in the Snug Harbor app on the Mac.</p>}
         </Unavailable>
       </>
     );

@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/atiannicelli/snug-harbor/harbord/internal/catalog"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
@@ -26,15 +26,15 @@ type Store struct {
 }
 
 // Open loads the stored settings, falling back to the defaults.
-func Open(ctx context.Context, db *store.DB, defaultCatalogURL string) (*Store, error) {
-	s := &Store{db: db, cur: model.DefaultSettings(defaultCatalogURL)}
+func Open(ctx context.Context, db *store.DB, defaultManifestURL string) (*Store, error) {
+	s := &Store{db: db, cur: model.DefaultSettings(defaultManifestURL)}
 	var raw json.RawMessage
 	ok, err := db.GetKV(ctx, kvKey, &raw)
 	if err != nil {
 		return nil, err
 	}
 	if ok {
-		merged, err := catalog.MergePatch(mustJSON(s.cur), raw)
+		merged, err := manifest.MergePatch(mustJSON(s.cur), raw)
 		if err != nil {
 			return nil, err
 		}
@@ -84,10 +84,10 @@ func (s *Store) Patch(ctx context.Context, patch json.RawMessage) (model.Setting
 			ReservePercent  *float64 `json:"reserve_percent"`
 			ReserveMinBytes *int64   `json:"reserve_min_bytes"`
 		} `json:"storage"`
-		Catalog *struct {
+		Manifest *struct {
 			URL      *string `json:"url"`
 			AutoSync *bool   `json:"auto_sync"`
-		} `json:"catalog"`
+		} `json:"manifest"`
 		SetupCompletedAt *json.RawMessage `json:"setup_completed_at"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(patch))
@@ -96,7 +96,7 @@ func (s *Store) Patch(ctx context.Context, patch json.RawMessage) (model.Setting
 		return model.Settings{}, problem.InvalidParams(err.Error())
 	}
 	s.mu.Lock()
-	merged, err := catalog.MergePatch(mustJSON(s.cur), patch)
+	merged, err := manifest.MergePatch(mustJSON(s.cur), patch)
 	if err != nil {
 		s.mu.Unlock()
 		return model.Settings{}, problem.InvalidParams(err.Error())
@@ -141,7 +141,7 @@ func validate(v model.Settings) []problem.FieldError {
 	if v.Storage.ReserveMinBytes < 0 {
 		add("/storage/reserve_min_bytes", "must not be negative")
 	}
-	if u, err := url.Parse(v.Catalog.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	if u, err := url.Parse(v.Manifest.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		add("/catalog/url", "must be an http(s) URL")
 	}
 	return errs

@@ -245,7 +245,7 @@ export const api = {
   documents: (query: { q?: string } = {}, signal?: AbortSignal) =>
     getJSON<{ documents: Document[] }>('/documents', query, signal),
   files: (
-    query: { stock_id?: string; category?: Category; q?: string; limit?: number; offset?: number } = {},
+    query: { store_id?: string; category?: Category; q?: string; limit?: number; offset?: number } = {},
     signal?: AbortSignal,
   ) => getJSON<FileList>('/files', query, signal),
   sources: (signal?: AbortSignal) => getJSON<{ sources: Source[] }>('/sources', undefined, signal),

@@ -21,7 +21,7 @@ Both contracts:
   contract's description;
 - stream live updates as server-sent events whose `data:` lines each hold one JSON event, with a `type` discriminator;
 - mark later-phase operations with `x-phase`, which return `501 not_implemented` until that phase ships;
-- reference `catalog/schema.json` for catalog categories, licences, schedules and item configuration, so the catalog
+- reference `catalog/schema.json` for manifest categories, licences, schedules and item configuration, so the manifest
   has one definition.
 
 They differ in paging. Admin lists use cursors (`cursor` and `next_cursor`) because they change while you read them.
@@ -46,7 +46,7 @@ as the portal API.
 | `#/maps?group=&lat=&lon=&near=` | Maps, listing the nearest places in an emergency group | `group`: a group id from `GET /places/categories`. `lat`, `lon`: the starting point (optional; without them the portal starts from the selected place or pin, the person's location, or the middle of the map). `near`: the starting point's name, display only (default `here`) |
 | `#/ask?session=&q=` | Ask | `session`: an Ask session id (`ses_…`). A session owned by another browser shows a not-here message (the API returns 404). `q`: a question to fill in; it isn't sent until the person taps Ask |
 | `#/search?q=` | Search across the library, places, addresses, divisions and documents | `q`: search text |
-| `#/files?q=&stock=&offset=` | Files | `q`: filter text. `stock`: a stock id (`stk_…`), as `stock_id` in `GET /files`. `offset`: the page offset |
+| `#/files?q=&stores=&offset=` | Files | `q`: filter text. `stores`: a store id (`stk_…`), as `store_id` in `GET /files`. `offset`: the page offset |
 
 Use one map form per link; if several are present, `place` wins, then `group`, `q`, `lat`/`lon` and `bbox`. Any
 `#/maps` route also takes `style`, a style id from `GET /maps` (`styles[].id`). It overrides the browser's saved

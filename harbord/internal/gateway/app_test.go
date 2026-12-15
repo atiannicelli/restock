@@ -246,7 +246,7 @@ func TestPortAppListens(t *testing.T) {
 func TestMapCORS(t *testing.T) {
 	f := newFixture(t, "")
 	f.g.lanOn.Store(true)
-	resp := f.do(req{path: "/maps/data/" + stockID + "/buildings.pmtiles", remote: lanPeer,
+	resp := f.do(req{path: "/maps/data/" + storeID + "/buildings.pmtiles", remote: lanPeer,
 		header: map[string]string{"Origin": "http://harbor.local:2283", "Range": "bytes=0-9"}})
 	if resp.StatusCode != 206 || resp.Header.Get("Access-Control-Allow-Origin") != "*" ||
 		!strings.Contains(resp.Header.Get("Access-Control-Expose-Headers"), "Content-Range") {
@@ -256,7 +256,7 @@ func TestMapCORS(t *testing.T) {
 		header: map[string]string{"Origin": "http://harbor.local:2283", "Access-Control-Request-Headers": "range"}})
 	if resp.StatusCode != 204 || resp.Header.Get("Access-Control-Allow-Origin") != "*" ||
 		!strings.Contains(resp.Header.Get("Access-Control-Allow-Headers"), "Range") {
-		t.Errorf("preflight: %d %v", resp.StatusCode, resp.Header)
+		t.Errorf("stow_plan: %d %v", resp.StatusCode, resp.Header)
 	}
 	if resp := f.do(req{path: "/api/v1/status"}); resp.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Errorf("CORS outside the maps")

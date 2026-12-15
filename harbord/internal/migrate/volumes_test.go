@@ -200,12 +200,12 @@ func TestJellyfinPathsRewritten(t *testing.T) {
 
 func TestRewriteLeavesLongerIdentifiersAlone(t *testing.T) {
 	repls := pathReplacements(Options{OldStateDir: "/old", NewStateDir: "/new", OldInternalRoot: "/u/Restock", NewInternalRoot: "/u/SnugHarbor"})
-	in := `{"last_restocked_at":"x","next_restock_at":"y","owner":"_restock","user":"/Users/_restock","chown":"_restock:_restock","bonjour_name":"restock"}`
+	in := `{"last_root":"/Volumes/Disko/Restock","last_restocked_at":"x","next_restock_at":"y","owner":"_restock","user":"/Users/_restock","chown":"_restock:_restock","bonjour_name":"restock"}`
 	got, changed := applyRepls(in, repls)
 	if !changed {
 		t.Fatal("nothing rewritten")
 	}
-	for _, want := range []string{`"last_restocked_at"`, `"next_restock_at"`, `"owner":"_harbor"`, `"/Users/_harbor"`, `"_harbor:_harbor"`, `"bonjour_name":"harbor"`} {
+	for _, want := range []string{`"last_root":"/Volumes/Disko/SnugHarbor"`, `"last_restocked_at"`, `"next_restock_at"`, `"owner":"_harbor"`, `"/Users/_harbor"`, `"_harbor:_harbor"`, `"bonjour_name":"harbor"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %s", want, got)
 		}
