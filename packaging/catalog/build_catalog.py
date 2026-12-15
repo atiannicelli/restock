@@ -2,12 +2,12 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6"]
 # ///
-"""Build an unsigned catalog.json from catalog/items/*.yaml and catalog/loadouts/*.yaml.
+"""Build an unsigned catalog.json from catalog/items/*.yaml and catalog/kits/*.yaml.
 
-Releases and the published manifest use `harbord manifest build`, which signs (see publish_manifest.sh). This builder
+Releases and the published catalog use `harbord catalog build`, which signs (see publish_catalog.sh). This builder
 writes the same shape without needing Go, for the app's mock fixtures and for local app builds without harbord:
 
-    uv run packaging/catalog/build_manifest.py --out build/catalog/v1
+    uv run packaging/catalog/build_catalog.py --out build/catalog/v1
 
 The version is the UTC build time (for example 20261204T101500Z). Pass --version to pin it, which the mock fixtures do
 so that rebuilding them gives the same bytes.
@@ -26,7 +26,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / "manifest"
+CATALOG = ROOT / "catalog"
 
 
 def load(directory: Path) -> list[dict]:
@@ -54,7 +54,7 @@ def commit() -> str | None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True, help="directory to write catalog.json into")
-    parser.add_argument("--version", help="manifest version, YYYYMMDDTHHMMSSZ (default: now)")
+    parser.add_argument("--version", help="catalog version, YYYYMMDDTHHMMSSZ (default: now)")
     parser.add_argument("--commit", help="commit to record (default: GITHUB_SHA or git HEAD)")
     args = parser.parse_args()
 
@@ -62,22 +62,22 @@ def main() -> None:
         built_at = dt.datetime.strptime(args.version, "%Y%m%dT%H%M%SZ").replace(tzinfo=dt.UTC)
     else:
         built_at = dt.datetime.now(dt.UTC).replace(microsecond=0)
-    manifest = {
+    catalog = {
         "schema_version": 1,
         "version": built_at.strftime("%Y%m%dT%H%M%SZ"),
         "built_at": built_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "commit": args.commit or commit(),
-        "items": load(MANIFEST / "items"),
-        "loadouts": load(MANIFEST / "loadouts"),
+        "items": load(CATALOG / "items"),
+        "kits": load(CATALOG / "kits"),
     }
-    if manifest["commit"] is None:
-        del manifest["commit"]
+    if catalog["commit"] is None:
+        del catalog["commit"]
 
     args.out.mkdir(parents=True, exist_ok=True)
     target = args.out / "catalog.json"
     # Dates in YAML (none today) would load as date objects; str() keeps them as ISO 8601.
-    target.write_text(json.dumps(manifest, indent=1, sort_keys=False, ensure_ascii=False, default=str) + "\n")
-    print(f"wrote {target}: {len(manifest['items'])} items, {len(manifest['loadouts'])} loadouts, version {manifest['version']}")
+    target.write_text(json.dumps(catalog, indent=1, sort_keys=False, ensure_ascii=False, default=str) + "\n")
+    print(f"wrote {target}: {len(catalog['items'])} items, {len(catalog['kits'])} kits, version {catalog['version']}")
 
 
 if __name__ == "__main__":

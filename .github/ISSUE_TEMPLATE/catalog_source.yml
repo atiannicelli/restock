@@ -1,6 +1,6 @@
 name: Manifest source
 description: Suggest content for Snug Harbor to stow.
-labels: [manifest]
+labels: [catalog]
 body:
   - type: markdown
     attributes:
