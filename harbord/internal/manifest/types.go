@@ -94,7 +94,7 @@ type SourceCode struct {
 	ApproxBytes int64  `json:"approx_bytes"`
 	// Stow asks Snug Harbor to stow an archive larger than MaxStowedSourceBytes, up to MaxForcedSourceBytes. It is for
 	// AGPL servers such as Immich, whose users must be able to get the source over the network they use it on.
-	Stores bool `json:"stock,omitempty"`
+	Stow bool `json:"stock,omitempty"`
 }
 
 // URLFor is the source archive for one version.
@@ -109,7 +109,7 @@ func (s *SourceCode) Stowed() bool {
 
 // MaxBytes is the largest archive Snug Harbor downloads for the supply.
 func (s *SourceCode) MaxBytes() int64 {
-	if s != nil && s.Stores {
+	if s != nil && s.Stow {
 		return MaxForcedSourceBytes
 	}
 	return MaxStowedSourceBytes

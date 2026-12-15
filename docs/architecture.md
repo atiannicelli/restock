@@ -231,7 +231,7 @@ Snug Harbor keeps its own state on the internal disk:
 
 ```
 /Library/Application Support/SnugHarbor/
-  harbord.db          # SQLite: stores entries, schedules, jobs, logbook, stowPlans, alerts, settings, Ask sessions
+  harbord.db          # SQLite: store entries, schedules, jobs, logbook, stow plans, alerts, settings, Ask sessions
   catalog/             # catalog.json, regions.json and their .minisig files (last good copy)
   kiwix/library.xml    # generated: every active ZIM on every dock
   maps/styles/         # generated MapLibre styles

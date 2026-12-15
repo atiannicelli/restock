@@ -31,7 +31,7 @@ test:
 vet:
 	$(GO) vet $(GOFLAGS) ./...
 
-# Run the daemon as the current user with a temporary stockpile and the repository catalog.
+# Run the daemon as the current user with a temporary dock and the repository catalog.
 dev: build
 	./bin/harbord --dev --local-catalog ../catalog
 

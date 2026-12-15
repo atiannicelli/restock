@@ -93,7 +93,7 @@ func TestRunMigratesStateDBAndVolumeRoot(t *testing.T) {
 		t.Fatalf("old path still present: %s", v)
 	}
 	var doc string
-	if err := db2.QueryRow(`SELECT data FROM docs WHERE kind='stock' AND id='stk_1'`).Scan(&doc); err != nil {
+	if err := db2.QueryRow(`SELECT data FROM docs WHERE kind='stores' AND id='stk_1'`).Scan(&doc); err != nil {
 		t.Fatal(err)
 	}
 	if !contains(doc, "/Volumes/Disko/SnugHarbor/Media/Movies") || !contains(doc, "_harbor") {

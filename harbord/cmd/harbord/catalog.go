@@ -84,7 +84,7 @@ func catalogCmd(args []string) int {
 				return 1
 			}
 			if sk != nil {
-				sig := minisign.SignWithComments(*sk, data, "restock "+name+" "+f.Version, "")
+				sig := minisign.SignWithComments(*sk, data, "snug-harbor "+name+" "+f.Version, "")
 				if err := os.WriteFile(filepath.Join(*out, name+".minisig"), sig, 0o644); err != nil {
 					fmt.Fprintln(os.Stderr, err)
 					return 1

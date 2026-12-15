@@ -149,7 +149,7 @@ func migrateDB(ctx context.Context, opts Options, r *Report) error {
 	if err := rewriteDocs(ctx, db, r, repls); err != nil {
 		return err
 	}
-	return nil
+	return migrateDomain(ctx, db, r)
 }
 
 type replacement struct {

@@ -85,3 +85,37 @@ The current mini is a real server (Mac mini, admin socket at `/Library/Applicati
 7. Cutover/rollout: repo/pages/appcast/Homebrew mirror + in-place mini upgrade
 
 All migration PRs should reference #17 and state how they satisfy the no-redownload/no-data-loss invariant.
+
+## Decisions made while implementing #21
+
+These refine the tables above. Where they differ, this section wins.
+
+- **Wire names.** Routes, JSON keys, enum values and event types use the snake_case form of each term: `/stores`,
+  `store_id`, `supply_id`, `dock_id`, `stow_plan_id`, `loadout_id`, `manifest_version`, `last_resupplied_at`,
+  job kinds `stow` and `resupply`, entry state `stowing`, phase `stow_plan`, events `stores.updated`, `stow_plan.stale`
+  and `seaworthy.updated`.
+- **`restock_used_bytes` became `stores_used_bytes`**, not `resupply_used_bytes`: it is the space the stores use on a
+  dock, which has nothing to do with resupplying.
+- **Stored ids and content paths are unchanged.** `stk_` ids, `pln_`, `job_`, `alr_`, `doc_` and `rdy_` prefixes and
+  the `library/stk_<id>/<version>/` folders stay, so no content moves and Jellyfin and Immich keep their paths.
+- **The published catalog format is unchanged.** `catalog.json`, `regions.json`, their `.minisig` files, the `items`
+  and `kits` keys, the `catalog/` source folder, the `.../catalog/v1/` URL, the `$defs` names in `catalog/schema.json`
+  and the `harbord catalog` subcommand keep their names. Code, the API and the UI call the same thing the manifest,
+  its supplies and its loadouts. `docs/catalog.md` documents the format and keeps its wording.
+- **The per-dock file is the inventory.** `stockpile.json` is now `stores.json`, and the Go type is `Inventory`, which
+  frees the name Manifest. The migrator rewrites it and keeps `stockpile.json.pre-snugharbor`.
+- **Left alone on purpose:** Apple container volumes and the on-disk `volumes/` folder the runtime owns, Immich's
+  Postgres volume backup record, Overture's STAC catalog, macOS `/Volumes` and `/System/Volumes`, the Ask package's
+  chat `history`, `window.history`, and library-document text such as "emergency plan".
+- **Immich and Jellyfin account emails** moved to `@harbor.local` (#28). Existing accounts keep working because they
+  are tracked by id.
+
+## What the state migrator renames (#21)
+
+`harbord migrate` rewrites, in `harbor.db`: the `docs.kind` values (`stock` to `stores`, `plan` to `stow_plan`,
+`history` to `logbook`, `volume` to `dock`, `custom_item` to `custom_cargo`, `readiness` to `seaworthy`); the JSON keys
+in every document and setting (`stock_id`, `item_id`, `volume_id`, `plan_id`, `kit_id`, `last_restocked_at`,
+`catalog_version`, the `catalog` settings block and the rest of `jsonKeys` in `internal/migrate/domain.go`); the enum
+values in the fields they belong to (`state`, `kind`, `trigger`, `phase`, `source`, `added_by`, alert and problem
+`code`); and the KV key `catalog_sync` (now `manifest_sync`). Free text is never touched. Each dock's `stockpile.json`
+becomes `stores.json` the same way. It is safe to run twice.
