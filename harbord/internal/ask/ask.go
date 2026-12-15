@@ -146,6 +146,9 @@ type Service struct {
 	base     context.Context
 	stopBase context.CancelFunc
 	wg       sync.WaitGroup
+	// lifeMu orders Start against Close: the daemon starts Ask from its boot goroutine, and Stop can arrive at any time.
+	lifeMu sync.Mutex
+	closed bool
 
 	mu       sync.Mutex
 	active   map[string]*run   // model name → generating run
@@ -209,7 +212,13 @@ func (s *Service) Start(ctx context.Context) error {
 	if err := s.recover(ctx); err != nil {
 		return err
 	}
+	s.lifeMu.Lock()
+	if s.closed { // Close came first: there is nothing to start
+		s.lifeMu.Unlock()
+		return nil
+	}
 	s.wg.Add(1)
+	s.lifeMu.Unlock()
 	go func() {
 		defer s.wg.Done()
 		t := time.NewTicker(s.opts.SweepEvery)
@@ -235,6 +244,9 @@ func (s *Service) Start(ctx context.Context) error {
 // Close stops every answer in progress and waits for them to be saved.
 func (s *Service) Close() {
 	s.stopBase()
+	s.lifeMu.Lock()
+	s.closed = true
+	s.lifeMu.Unlock()
 	s.wg.Wait()
 }
 
