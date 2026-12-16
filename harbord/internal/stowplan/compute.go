@@ -530,15 +530,9 @@ func acknowledgement(pl *model.StowPlan) model.Acknowledgement {
 			break
 		}
 	}
-	for _, c := range pl.Changes {
-		if c.LicenceReview && (c.Change.Op == "add" || c.Change.Op == "change") {
-			a.Reasons = append(a.Reasons, "licence_review")
-			break
-		}
-	}
 	a.Required = len(a.Reasons) > 0
 	if a.Required {
-		a.Text = map[string]string{"override_storage": AckStorage, "override_model": AckModel, "licence_review": AckLicence}[a.Reasons[0]]
+		a.Text = map[string]string{"override_storage": AckStorage, "override_model": AckModel}[a.Reasons[0]]
 	}
 	return a
 }

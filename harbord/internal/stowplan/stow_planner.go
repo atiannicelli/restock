@@ -414,7 +414,6 @@ func (p *StowPlanner) Discard(ctx context.Context, id string) error {
 const (
 	AckStorage = "I understand this may fill the drive"
 	AckModel   = "I understand this model may not run well on this Mac"
-	AckLicence = "I understand some items' licences are still under review"
 )
 
 // Apply checks the override and acknowledgement gate, then hands the stow plan to the applier and marks it applied.

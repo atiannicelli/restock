@@ -330,10 +330,10 @@ func TestStowPlanResolveErrors(t *testing.T) {
 	if !has(pl.Blockers, "resolve_failed") || !has(pl.Blockers, "credentials_required") || pl.Changes[0].Resolution.State != "failed" {
 		t.Errorf("blockers %v", codes(pl.Blockers))
 	}
-	if !has(pl.Warnings, "licence_review") || pl.Acknowledgement.Text != AckLicence {
+	if !has(pl.Warnings, "licence_review") || pl.Acknowledgement.Required {
 		t.Errorf("warnings %v ack %+v", codes(pl.Warnings), pl.Acknowledgement)
 	}
-	if _, _, err := h.p.Apply(context.Background(), pl.ID, model.ApplyStowPlanRequest{Override: true, Acknowledgement: AckLicence}, &fakeApplier{}); probCode(err) != "stow_plan_blocked" {
+	if _, _, err := h.p.Apply(context.Background(), pl.ID, model.ApplyStowPlanRequest{Override: true}, &fakeApplier{}); probCode(err) != "stow_plan_blocked" {
 		t.Errorf("non-overridable blockers must block: %v", err)
 	}
 }
