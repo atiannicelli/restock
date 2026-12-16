@@ -2820,7 +2820,7 @@ components:
             name:
               type: string
             review:
-              description: The licence is still being reviewed. Stow plans that include the item need an acknowledgement.
+              description: The licence is still being reviewed. Stow plans that include the item show a warning, but need no acknowledgement.
               type: boolean
         has_params:
           description: The item needs parameters (such as a region) when it is added.
@@ -3683,13 +3683,12 @@ components:
               type: array
               items:
                 type: string
-                enum: [override_storage, override_model, licence_review]
+                enum: [override_storage, override_model]
             text:
               description: |
                 The exact text the user confirms, chosen by the server from the first entry in `reasons`:
                 `override_storage` gives "I understand this may fill the drive", `override_model` gives "I understand
-                this model may not run well on this Mac" and `licence_review` gives "I understand some items' licences
-                are still under review". Empty when `required` is false. Show it as given; don't build it in the client.
+                this model may not run well on this Mac". Empty when `required` is false. Show it as given; don't build it in the client.
               type: string
         job_ids:
           description: Jobs queued when the stow plan was applied.

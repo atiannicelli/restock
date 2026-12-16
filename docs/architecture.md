@@ -401,15 +401,13 @@ make it fit, each with the bytes it saves. Each suggestion is a ready-made chang
 - a smaller model;
 - moving an item to a dock with room.
 
-**Override.** Applying a red stow plan, a stow plan with a model that may not run well on this Mac, or a stow plan with items whose
-licence is still under review needs `override: true` and the stow plan's `acknowledgement.text`, echoed back exactly. The
+**Override.** Applying a red stow plan, or a stow plan with a model that may not run well on this Mac needs `override: true` and the stow plan's `acknowledgement.text`, echoed back exactly. The
 server picks the text from the first reason that applies, so the app shows the right one:
 
 | Reason | Text |
 |---|---|
 | Storage (red stow plan) | I understand this may fill the drive |
 | Model too large for this Mac's memory | I understand this model may not run well on this Mac |
-| Licence under review | I understand some items' licences are still under review |
 
 **Staleness.** A stow plan is computed against a snapshot of free space and the store list. If either changes enough to
 change the status (or any change to the store list happens), the stow plan becomes `stale` and must be recomputed before it

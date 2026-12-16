@@ -16,7 +16,6 @@ public struct MockStowPlanner: Sendable {
         switch reasons.first {
         case .overrideStorage: "I understand this may fill the drive"
         case .overrideModel: "I understand this model may not run well on this Mac"
-        case .licenceReview: "I understand some items' licences are still under review"
         case nil: ""
         }
     }
@@ -491,7 +490,6 @@ public struct MockStowPlanner: Sendable {
         var reasons: [Schemas.StowPlan.AcknowledgementPayload.ReasonsPayloadPayload] = []
         if fit == .red { reasons.append(.overrideStorage) }
         if blockers.contains(where: { $0.code == .modelTooLarge }) { reasons.append(.overrideModel) }
-        if planned.contains(where: \.licenceReview) { reasons.append(.licenceReview) }
 
         let bandwidth = state.bandwidthBps
         let categories = Self.byCategory(docks.isEmpty ? [] : docks.flatMap { dock in
