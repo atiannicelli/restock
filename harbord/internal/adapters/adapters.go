@@ -12,6 +12,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/adapters/httpfile"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/adapters/httpindex"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/adapters/kiwix"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/adapters/kolibri"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/adapters/ollama"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/adapters/overturetiles"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/core"
@@ -29,6 +30,7 @@ func Register(reg *core.Registry) {
 	reg.AddAdapter(overturetiles.Adapter{})
 	reg.AddAdapter(containerimage.Adapter{})
 	reg.AddAdapter(hfmodels.Adapter{})
+	reg.AddAdapter(kolibri.Adapter{})
 
 	check := checkVia(reg)
 	reg.AddResolver(kiwix.LengthResolver{Check: check})
@@ -41,6 +43,7 @@ func Register(reg *core.Registry) {
 	reg.AddResolver(overturetiles.DryRunResolver{Check: check})
 	reg.AddResolver(containerimage.ManifestResolver{})
 	reg.AddResolver(hfmodels.TreeResolver{})
+	reg.AddResolver(kolibri.StudioResolver{})
 }
 
 func checkVia(reg *core.Registry) fileset.CheckFunc {
