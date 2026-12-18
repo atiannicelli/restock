@@ -430,7 +430,7 @@ func (s *Service) spec(py *pythonEntry, rt *runtimeEntry, contentDirs []string) 
 		"--port", fmt.Sprint(s.cfg.KolibriPort),
 	}
 	if s.cfg.KolibriZipPort > 0 {
-		args = append(args, "--zip_port", fmt.Sprint(s.cfg.KolibriZipPort))
+		args = append(args, "--zip-port", fmt.Sprint(s.cfg.KolibriZipPort))
 	}
 	return &supervisor.Spec{
 		Binary:  py.binary,
@@ -533,7 +533,7 @@ func (s *Service) runScan(ctx context.Context, chanSig string, py pythonEntry, r
 
 	sctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	args := []string{rt.pex, "manage", "scanforcontent", "--channel-import-mode", "newer"}
+	args := []string{rt.pex, "manage", "--skip-update", "scanforcontent", "--channel-import-mode", "newer"}
 	out, err := s.run(sctx, py.binary, args, s.kolibriEnv(contentDirs), s.cfg.KolibriDir())
 	if err != nil {
 		return fmt.Errorf("scanforcontent: %v: %s", err, strings.TrimSpace(string(out)))
@@ -590,7 +590,7 @@ func (s *Service) ensureFacility(ctx context.Context, py pythonEntry, rt runtime
 	)
 	sctx, scancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer scancel()
-	out, err := s.run(sctx, py.binary, []string{rt.pex, "manage", "shell", "-c", repairFacilityScript}, env, s.cfg.KolibriDir())
+	out, err := s.run(sctx, py.binary, []string{rt.pex, "manage", "--skip-update", "shell", "-c", repairFacilityScript}, env, s.cfg.KolibriDir())
 	if err != nil {
 		return fmt.Errorf("create default facility: %v: %s", err, strings.TrimSpace(string(out)))
 	}
