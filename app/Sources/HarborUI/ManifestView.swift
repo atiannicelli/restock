@@ -2,22 +2,31 @@ import HarborAPI
 import HarborKit
 import SwiftUI
 
-/// Browse the manifest by category, choose variants, and review the stow plan for the picks or a loadout.
+private enum ManifestSection: Hashable {
+    case all
+    case loadouts
+    case category(Schemas.CatalogCategory)
+}
+
+/// Browse the manifest as a two-column card board: move cards right to stow on Snug Harbor, or left to remove.
 struct ManifestView: View {
     @Bindable var env: AppEnvironment
     private var manifest: ManifestModel { env.manifest }
+    @State private var section: ManifestSection = .all
 
     var body: some View {
         @Bindable var manifest = env.manifest
         HStack(spacing: 0) {
-            List(selection: $manifest.category) {
+            List(selection: $section) {
+                Label("All supplies", systemImage: "square.grid.2x2")
+                    .tag(ManifestSection.all)
                 Label("Loadouts", systemImage: "shippingbox.and.arrow.backward")
-                    .tag(Schemas.CatalogCategory?.none)
+                    .tag(ManifestSection.loadouts)
                 Section("Categories") {
                     ForEach(manifest.categories) { category in
                         Label(category.title, systemImage: Format.categorySymbol(category.id))
                             .badge(category.itemCount)
-                            .tag(Optional(category.id))
+                            .tag(ManifestSection.category(category.id))
                     }
                 }
             }
@@ -25,20 +34,28 @@ struct ManifestView: View {
             .frame(width: 210)
             Divider()
             VStack(spacing: 0) {
-                if manifest.category == nil && manifest.search.isEmpty {
+                if section == .loadouts && manifest.search.isEmpty {
                     LoadoutsList(env: env)
                 } else {
-                    itemsList
+                    ManifestBoard(env: env)
                 }
-                if !manifest.picks.isEmpty {
+                if manifest.hasPendingChanges {
                     Divider()
-                    picksBar
+                    changesBar
                 }
             }
         }
         .searchable(text: $manifest.search, prompt: "Search the manifest")
         .toolbar {
             Toggle("Show unavailable", isOn: $manifest.showUnavailable)
+        }
+        .onChange(of: section) { _, next in
+            switch next {
+            case .all, .loadouts:
+                manifest.category = nil
+            case .category(let cat):
+                manifest.category = cat
+            }
         }
         .task(id: env.store.manifestRevision) { await manifest.load() }
         .overlay {
@@ -48,39 +65,37 @@ struct ManifestView: View {
         }
     }
 
-    private var itemsList: some View {
-        List {
-            if let category = manifest.categories.first(where: { $0.id == manifest.category }), let description = category.description {
-                Text(description).foregroundStyle(.secondary)
-            }
-            ForEach(manifest.filteredSupplies) { item in
-                SupplyRow(env: env, item: item)
-            }
-        }
-        .overlay {
-            if manifest.filteredSupplies.isEmpty && !manifest.isLoading {
-                ContentUnavailableView.search(text: manifest.search)
-            }
-        }
-    }
-
-    private var picksBar: some View {
+    private var changesBar: some View {
         @Bindable var manifest = env.manifest
+        let addCount = manifest.picks.count
+        let removeCount = manifest.removals.count
+        var parts: [String] = []
+        if addCount > 0 {
+            parts.append("\(addCount) to add (~\(Format.bytes(manifest.approxPickedBytes)))")
+        }
+        if removeCount > 0 {
+            parts.append("\(removeCount) to remove (frees ~\(Format.bytes(manifest.approxRemovalBytes)))")
+        }
+        let summary = parts.joined(separator: " · ")
+        let names = (manifest.picks.map(\.title) + manifest.removals.map(\.title)).joined(separator: ", ")
+
         return HStack(spacing: 12) {
-            Image(systemName: "cart")
-            VStack(alignment: .leading) {
-                Text(manifest.picks.count == 1 ? "1 item picked" : "\(manifest.picks.count) items picked").bold()
-                Text(manifest.picks.map(\.title).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Image(systemName: "arrow.left.arrow.right.circle.fill")
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary).bold()
+                Text(names).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text("About \(Format.bytes(manifest.approxPickedBytes))").foregroundStyle(.secondary)
-            Picker("Drive", selection: $manifest.targetDockId) {
-                Text("Best fit").tag(String?.none)
-                ForEach(env.store.docks.filter(\.adopted)) { dock in
-                    Text(dock.name).tag(Optional(dock.id))
+            if addCount > 0 {
+                Picker("Drive", selection: $manifest.targetDockId) {
+                    Text("Best fit").tag(String?.none)
+                    ForEach(env.store.docks.filter(\.adopted)) { dock in
+                        Text(dock.name).tag(Optional(dock.id))
+                    }
                 }
+                .fixedSize()
             }
-            .fixedSize()
             Button("Clear") { manifest.clearPicks() }
             Button("Review stow plan…") { env.review(manifest.stowPlanRequest()) }
                 .buttonStyle(.borderedProminent)
@@ -90,61 +105,295 @@ struct ManifestView: View {
     }
 }
 
-struct SupplyRow: View {
+/// Two-column card board: Available on the left, On Snug Harbor on the right. Cards move via buttons or drag-and-drop.
+struct ManifestBoard: View {
+    var env: AppEnvironment
+    private var manifest: ManifestModel { env.manifest }
+    @State private var leftTargeted = false
+    @State private var rightTargeted = false
+    @State private var regionFor: Schemas.SupplySummary?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let category = manifest.categories.first(where: { $0.id == manifest.category }),
+               let description = category.description {
+                HStack {
+                    Text(description).font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                Divider()
+            }
+            HStack(spacing: 0) {
+                column(
+                    title: "Available",
+                    subtitle: "Move right to stow on Snug Harbor",
+                    items: manifest.leftSupplies,
+                    onRight: false,
+                    targeted: leftTargeted,
+                    highlight: .orange
+                )
+                .dropDestination(for: String.self) { ids, _ in
+                    var handled = false
+                    for id in ids {
+                        if let item = manifest.supply(id: id), manifest.isOnRight(item) {
+                            manifest.moveLeft(item)
+                            handled = true
+                        }
+                    }
+                    return handled
+                } isTargeted: { leftTargeted = $0 }
+
+                Divider()
+
+                column(
+                    title: "On Snug Harbor",
+                    subtitle: "Move left to remove from Snug Harbor",
+                    items: manifest.rightSupplies,
+                    onRight: true,
+                    targeted: rightTargeted,
+                    highlight: .accentColor
+                )
+                .dropDestination(for: String.self) { ids, _ in
+                    var handled = false
+                    for id in ids {
+                        guard let item = manifest.supply(id: id), !manifest.isOnRight(item) else { continue }
+                        if manifest.isMarkedForRemoval(item.id) {
+                            manifest.moveRight(item)
+                            handled = true
+                        } else if item.status.available {
+                            if manifest.needsRegion(item) {
+                                regionFor = item
+                            } else {
+                                manifest.moveRight(item)
+                            }
+                            handled = true
+                        }
+                    }
+                    return handled
+                } isTargeted: { rightTargeted = $0 }
+            }
+        }
+        .overlay {
+            if manifest.filteredSupplies.isEmpty && !manifest.isLoading {
+                ContentUnavailableView.search(text: manifest.search)
+            }
+        }
+        .sheet(item: $regionFor) { item in
+            VStack(alignment: .leading) {
+                Text("\(item.title) needs a region").font(.headline)
+                RegionPicker(manifest: manifest) { region in
+                    regionFor = nil
+                    manifest.moveRight(item, region: region)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { regionFor = nil }
+                }
+            }
+            .padding()
+        }
+    }
+
+    private func column(
+        title: String,
+        subtitle: String,
+        items: [Schemas.SupplySummary],
+        onRight: Bool,
+        targeted: Bool,
+        highlight: Color
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.headline)
+                Text("\(items.count)")
+                    .font(.caption.monospacedDigit())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(.secondary.opacity(0.15), in: Capsule())
+                Spacer()
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.bar)
+            Divider()
+            ScrollView {
+                if items.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: onRight ? "arrow.right.square" : "checkmark.circle")
+                            .font(.title2)
+                            .foregroundStyle(.tertiary)
+                        Text(onRight ? "Drag or move cards here to stow them" : "Everything in this view is on Snug Harbor")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+                } else {
+                    LazyVStack(spacing: 10) {
+                        ForEach(items) { item in
+                            SupplyCard(env: env, item: item, onRight: onRight)
+                        }
+                    }
+                    .padding(12)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(targeted ? highlight.opacity(0.08) : Color.clear)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(targeted ? highlight : .clear, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                .padding(4)
+        )
+    }
+}
+
+struct SupplyCard: View {
     var env: AppEnvironment
     var item: Schemas.SupplySummary
+    var onRight: Bool
     @State private var variant: String?
     @State private var choosingRegion = false
 
     private var manifest: ManifestModel { env.manifest }
     private var chosenVariant: String { variant ?? manifest.picks.first { $0.supplyId == item.id }?.variant ?? item.defaultVariant }
+    private var isPendingAdd: Bool { manifest.isPicked(item.id) }
+    private var isPendingRemove: Bool { manifest.isMarkedForRemoval(item.id) }
+    private var canDrag: Bool { onRight || isPendingRemove || item.status.available }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: Format.categorySymbol(item.category))
-                .font(.title2).frame(width: 28).foregroundStyle(categoryColor(item.category))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(item.title).font(.headline)
-                    if manifest.isStowed(item) { FitBadge(label: "Stowed", color: .green) }
-                    if item.licence.review { FitBadge(label: "Licence review", color: .orange) }
-                    if let reason = item.status.unavailableReason { FitBadge(label: unavailableText(reason), color: .secondary) }
+        cardBody
+            .modifier(DraggableIf(enabled: canDrag, payload: item.id))
+            .popover(isPresented: $choosingRegion) {
+                RegionPicker(manifest: manifest) { region in
+                    choosingRegion = false
+                    manifest.moveRight(item, variant: chosenVariant, region: region)
                 }
-                Text(item.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    if let publisher = item.publisher { Text(publisher) }
-                    Text(item.licence.name)
-                    if let fit = modelFit { Text("Needs \(Format.bytes(fit.ramBytes)) memory · \(fitText(fit.fit))") }
-                }
-                .font(.caption).foregroundStyle(.tertiary)
             }
-            Spacer()
-            if item.status.available {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Picker("Variant", selection: Binding(get: { chosenVariant }, set: { choose($0) })) {
-                        ForEach(item.variants) { variant in
-                            Text("\(variant.title) · \(Format.bytes(variant.approxBytes))").tag(variant.id)
-                        }
+    }
+
+    private var cardBody: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: Format.categorySymbol(item.category))
+                    .font(.title3)
+                    .frame(width: 24)
+                    .foregroundStyle(categoryColor(item.category))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(item.title).font(.headline)
+                        statusBadge
                     }
-                    .labelsHidden()
-                    .fixedSize()
-                    if manifest.isPicked(item.id) {
-                        Button("Remove", systemImage: "checkmark.circle.fill") { manifest.unpick(item.id) }
-                            .tint(.green)
+                    Text(item.summary)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+            }
+
+            HStack(spacing: 10) {
+                if let publisher = item.publisher { Text(publisher) }
+                Text(item.licence.name)
+                if let fit = modelFit { Text("Needs \(Format.bytes(fit.ramBytes)) RAM · \(fitText(fit.fit))") }
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+
+            HStack(spacing: 8) {
+                if onRight {
+                    if isPendingAdd {
+                        variantPicker
                     } else {
-                        Button("Add", systemImage: "plus.circle") { add() }
+                        Text(Format.bytes(manifest.stowedBytes(item)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        manifest.moveLeft(item)
+                    } label: {
+                        Label(isPendingAdd ? "Undo" : "Remove", systemImage: "arrow.left")
+                    }
+                    .controlSize(.small)
+                    .tint(isPendingAdd ? .secondary : .red)
+                } else {
+                    if isPendingRemove {
+                        Text("Frees ~\(Format.bytes(manifest.stowedBytes(item)))")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button {
+                            manifest.moveRight(item)
+                        } label: {
+                            Label("Keep", systemImage: "arrow.right")
+                        }
+                        .controlSize(.small)
+                    } else if item.status.available {
+                        variantPicker
+                        Spacer()
+                        Button {
+                            moveToRight()
+                        } label: {
+                            Label("Stow", systemImage: "arrow.right")
+                        }
+                        .controlSize(.small)
+                    } else if let reason = item.status.unavailableReason {
+                        Text(unavailableText(reason))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
                     }
                 }
-                .controlSize(.small)
             }
         }
-        .padding(.vertical, 4)
-        .popover(isPresented: $choosingRegion) {
-            RegionPicker(manifest: manifest) { region in
-                choosingRegion = false
-                manifest.pick(item, variant: chosenVariant, region: region)
+        .padding(12)
+        .background(cardBackground, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(cardBorder, lineWidth: isPendingAdd || isPendingRemove ? 1.5 : 1)
+        )
+    }
+
+    @ViewBuilder
+    private var statusBadge: some View {
+        if isPendingAdd {
+            FitBadge(label: "Will add", color: .blue)
+        } else if isPendingRemove {
+            FitBadge(label: "Will remove", color: .orange)
+        } else if manifest.isStowed(item) {
+            FitBadge(label: "Stowed", color: .green)
+        } else if let reason = item.status.unavailableReason {
+            FitBadge(label: unavailableText(reason), color: .secondary)
+        }
+    }
+
+    private var variantPicker: some View {
+        Picker("Variant", selection: Binding(get: { chosenVariant }, set: { choose($0) })) {
+            ForEach(item.variants) { v in
+                Text("\(v.title) · \(Format.bytes(v.approxBytes))").tag(v.id)
             }
         }
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
+    }
+
+    private var cardBackground: Color {
+        if isPendingAdd { return Color.accentColor.opacity(0.08) }
+        if isPendingRemove { return Color.orange.opacity(0.08) }
+        return Color.secondary.opacity(0.06)
+    }
+
+    private var cardBorder: Color {
+        if isPendingAdd { return Color.accentColor.opacity(0.6) }
+        if isPendingRemove { return Color.orange.opacity(0.6) }
+        return Color.secondary.opacity(0.15)
     }
 
     private var modelFit: Schemas.SupplyStatus.ModelFitPayloadPayload? {
@@ -158,11 +407,11 @@ struct SupplyRow: View {
         }
     }
 
-    private func add() {
+    private func moveToRight() {
         if manifest.needsRegion(item) {
             choosingRegion = true
         } else {
-            manifest.pick(item, variant: chosenVariant)
+            manifest.moveRight(item, variant: chosenVariant)
         }
     }
 
@@ -179,6 +428,20 @@ struct SupplyRow: View {
         case .fits: "fits this Mac"
         case .tight: "tight on this Mac"
         case .tooLarge: "too large for this Mac"
+        }
+    }
+}
+
+private struct DraggableIf: ViewModifier {
+    var enabled: Bool
+    var payload: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.draggable(payload)
+        } else {
+            content
         }
     }
 }
