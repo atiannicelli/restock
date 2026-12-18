@@ -4,29 +4,23 @@ test.beforeEach(async ({ page }) => {
   await resetMock(page);
 });
 
-test('home shows what is stowed and that it is ready to go offline', async ({ page }) => {
+test('home shows what is stowed cleanly', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'The internet is down' })).toBeVisible();
-  await expect(page.getByText(/Offline-ready/)).toBeVisible();
   const stowed = page.getByRole('region', { name: "What's stowed" });
   for (const name of ['Library', 'Maps', 'Ask', 'Files', 'Sources']) {
     await expect(stowed.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
   }
+  await expect(page.getByText('Coming later')).toHaveCount(0);
   await expectAccessible(page);
 });
 
-test('home explains what an offline check problem affects, and that it is fixed on the Mac', async ({ page }) => {
+test('home stays clean and warning-free even when an offline check fails', async ({ page }) => {
   await resetMock(page, { seaworthy: 'failed' });
   await page.goto('/');
-  await expect(page.getByText(/Not offline-ready yet/)).toBeVisible();
-  const block = page.locator('.attention');
-  await expect(block.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
-  const items = block.getByRole('listitem');
-  await expect(items).toHaveCount(3);
-  await expect(items.nth(0)).toContainText('Needs fixing');
-  await expect(items.nth(1)).toContainText('Worth a look');
-  await expect(items.nth(1)).toContainText('Photos stays stopped until someone logs in');
-  await expect(block.getByText('and 3 more checks')).toBeVisible();
+  await expect(page.getByText(/Not offline-ready yet/)).toHaveCount(0);
+  await expect(page.locator('.attention')).toHaveCount(0);
+  await expect(page.getByText('Needs attention')).toHaveCount(0);
   await expectAccessible(page);
 });
 
