@@ -231,8 +231,11 @@ func waitScan(t *testing.T, h *harness, wantCount int) []runCall {
 		h.mu.Lock()
 		var scans []runCall
 		for _, r := range h.runs {
-			if len(r.args) >= 3 && r.args[1] == "manage" && r.args[2] == "scanforcontent" {
-				scans = append(scans, r)
+			for _, a := range r.args {
+				if a == "scanforcontent" {
+					scans = append(scans, r)
+					break
+				}
 			}
 		}
 		h.mu.Unlock()
@@ -324,13 +327,17 @@ func TestKolibriLifecycleAndPortal(t *testing.T) {
 	h.mu.Lock()
 	repaired := false
 	for _, r := range h.runs {
-		if len(r.args) >= 4 && r.args[1] == "manage" && r.args[2] == "shell" && r.args[3] == "-c" {
+		if strings.Contains(strings.Join(r.args, " "), "manage --skip-update shell -c") {
 			repaired = true
 		}
 	}
 	h.mu.Unlock()
 	if !repaired {
 		t.Error("expected ensureFacility to repair empty facility list")
+	}
+	// Spec passes --zip-port (hyphen, not underscore) as Kolibri's click CLI expects.
+	if spec := h.svc.spec(h.svc.python, h.svc.runtime, nil); !strings.Contains(strings.Join(spec.Args, " "), "--zip-port 18707") {
+		t.Errorf("spec args = %v, want --zip-port 18707", spec.Args)
 	}
 
 	// Portal GET /api/v1/learn matches the OpenAPI contract.
