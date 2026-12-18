@@ -628,6 +628,40 @@ func TestPortalMissing(t *testing.T) {
 	}
 }
 
+func TestAppSameOriginFrameHeaders(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer backend.Close()
+	addr := strings.TrimPrefix(backend.URL, "http://")
+	g := New(Options{
+		Config: &config.Config{},
+		SPA:    fstest.MapFS{},
+		Apps: map[string]App{
+			"/learn-zip/": {Addr: addr, Section: "learn", Title: "Learn", SameOriginFrame: true},
+			"/media/":     {Addr: addr, Section: "media", Title: "Media"},
+		},
+		Log: slog.New(slog.DiscardHandler),
+	})
+
+	req1 := httptest.NewRequest("GET", "http://127.0.0.1/learn-zip/content/static/sandbox/index.html", nil)
+	req1.RemoteAddr = loop
+	rec1 := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec1, req1)
+	if rec1.Code != 200 || rec1.Header().Get("Content-Security-Policy") != sameOriginFrameCSP || rec1.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("SameOriginFrame headers = %d CSP=%q XFO=%q", rec1.Code, rec1.Header().Get("Content-Security-Policy"), rec1.Header().Get("X-Frame-Options"))
+	}
+
+	req2 := httptest.NewRequest("GET", "http://127.0.0.1/media/web/", nil)
+	req2.RemoteAddr = loop
+	rec2 := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec2, req2)
+	if rec2.Code != 200 || rec2.Header().Get("Content-Security-Policy") != contentCSP || rec2.Header().Get("X-Frame-Options") != "DENY" {
+		t.Errorf("default app headers = %d CSP=%q XFO=%q", rec2.Code, rec2.Header().Get("Content-Security-Policy"), rec2.Header().Get("X-Frame-Options"))
+	}
+}
+
 // freePort returns a port that was free on 127.0.0.1 and on all interfaces a moment ago.
 func freePort(t *testing.T) int {
 	t.Helper()
