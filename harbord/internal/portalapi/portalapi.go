@@ -18,6 +18,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/problem"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/seaworthy"
 )
 
 // Prefix is where the gateway mounts the portal API.
@@ -42,6 +43,39 @@ type Seaworthy struct {
 	Result     *string
 	Level      *string
 	FinishedAt *time.Time
+	// Issues are the checks that failed or warned, failures first and at most MaxIssues of them. IssueCount is how
+	// many there are in all. They carry only the check's title and what it affects, never its message, which can
+	// hold file paths and error text meant for the admin.
+	Issues     []SeaworthyIssue
+	IssueCount int
+}
+
+// MaxIssues is how many issues the portal's status lists.
+const MaxIssues = 5
+
+// SeaworthyIssue is one failing or warning check, as a visitor on the network sees it.
+type SeaworthyIssue struct {
+	Title  string `json:"title"`
+	Result string `json:"result"`
+	Impact string `json:"impact"`
+}
+
+// IssuesOf turns a run's problems into the portal's issues, at most MaxIssues of them. Only the title and the impact
+// go out. A check's message and steps can name files and carry error text, and the portal is open to the whole
+// network, so they stay in the Mac app.
+func IssuesOf(problems []seaworthy.Check) []SeaworthyIssue {
+	out := make([]SeaworthyIssue, 0, min(len(problems), MaxIssues))
+	for _, c := range problems {
+		if len(out) == MaxIssues {
+			break
+		}
+		impact := ""
+		if c.Impact != nil {
+			impact = *c.Impact
+		}
+		out = append(out, SeaworthyIssue{Title: c.Title, Result: c.Result, Impact: impact})
+	}
+	return out
 }
 
 // SectionState reports whether a section can serve, overriding the stow-based default. It is only called when the
@@ -176,6 +210,10 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 	if s.d.Seaworthy != nil {
 		rd = s.d.Seaworthy(ctx)
 	}
+	issues := rd.Issues
+	if issues == nil {
+		issues = []SeaworthyIssue{}
+	}
 
 	type storeSummary struct {
 		Entries  int   `json:"entries"`
@@ -247,6 +285,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) error {
 			"result":      rd.Result,
 			"level":       rd.Level,
 			"finished_at": utcPtr(rd.FinishedAt),
+			"issues":      issues,
+			"issue_count": rd.IssueCount,
 		},
 		"stores":           st,
 		"last_resupply_at": utcPtr(last),

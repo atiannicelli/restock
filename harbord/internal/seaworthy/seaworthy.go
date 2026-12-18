@@ -60,13 +60,18 @@ const (
 
 // Check is the admin SeaworthyCheck schema.
 type Check struct {
-	ID        string         `json:"id"`
-	Group     string         `json:"group"`
-	Title     string         `json:"title"`
-	Result    string         `json:"result"`
-	Message   *string        `json:"message"`
-	Fix       *string        `json:"fix"`
-	FixAction *string        `json:"fix_action"`
+	ID        string  `json:"id"`
+	Group     string  `json:"group"`
+	Title     string  `json:"title"`
+	Result    string  `json:"result"`
+	Message   *string `json:"message"`
+	Fix       *string `json:"fix"`
+	FixAction *string `json:"fix_action"`
+	// Impact says what stops working while the check isn't passing. Steps are the things to do about it, in order,
+	// and FixScreen is the Mac app screen where the user does them. All three are set by guide, not by the probes.
+	Impact    *string        `json:"impact,omitempty"`
+	Steps     []string       `json:"steps,omitempty"`
+	FixScreen *string        `json:"fix_screen,omitempty"`
 	Subject   *model.Subject `json:"subject,omitempty"`
 }
 
@@ -430,7 +435,7 @@ func (r *Runner) autoShare(ctx context.Context, offline bool) Check {
 	default:
 		c.Result = Fail
 		c.Message = ptr("Sharing was still off " + wait.String() + " after the internet went down.")
-		c.Fix = ptr("Check Share on the network in Settings › Sharing, or turn sharing on by hand.")
+		c.Fix = ptr("Check Share on the network in Sharing, or turn sharing on by hand.")
 	}
 	return c
 }
@@ -508,6 +513,9 @@ func (r *Runner) add(a *active, cs ...Check) {
 	defer r.mu.Unlock()
 	if r.active != a {
 		return
+	}
+	for i := range cs {
+		cs[i] = guide(cs[i])
 	}
 	a.run.Checks = append(a.run.Checks, cs...)
 	a.run.Summary = summarize(a.run.Checks)

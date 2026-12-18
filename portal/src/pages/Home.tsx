@@ -24,6 +24,33 @@ const SECTION_INFO: Record<SectionId, { icon: IconName; blurb: string }> = {
 
 const ORDER: SectionId[] = ['library', 'learn', 'maps', 'ask', 'files', 'media', 'photos', 'sources', 'apps', 'tools'];
 
+type Issue = Status['seaworthy']['issues'][number];
+
+/** What the last offline check flagged and what it affects. Only titles and impacts reach the portal; the fixing is done on the Mac. */
+export function Attention({ issues, count }: { issues: Issue[]; count: number }) {
+  const more = count - issues.length;
+  return (
+    <div class="attention">
+      <h2 class="attention-title">Needs attention</h2>
+      <ul class="attention-list">
+        {issues.map((issue, i) => (
+          <li key={`${i}-${issue.title}`} class="attention-item" data-result={issue.result}>
+            <span class="attention-head">
+              <span class={`badge ${issue.result === 'fail' ? 'badge-bad' : 'badge-warn'}`}>
+                <Icon name="alert" size={14} />
+                {issue.result === 'fail' ? 'Needs fixing' : 'Worth a look'}
+              </span>
+              <strong>{issue.title}</strong>
+            </span>
+            {issue.impact !== '' && <p class="attention-impact">{issue.impact}</p>}
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <p class="attention-more small">and {pluralize(more, 'more check')}</p>}
+    </div>
+  );
+}
+
 function Hero({ status }: { status: Status }) {
   const now = useNow();
   const { state } = status.connectivity;
@@ -38,14 +65,21 @@ function Hero({ status }: { status: Status }) {
       };
       break;
     case 'warned':
-      ready = { icon: 'alert', text: 'Mostly offline-ready. The last offline check found something to look at on the Mac.' };
+      ready = {
+        icon: 'alert',
+        text: 'Mostly offline-ready. The last offline check found something to look at. To sort it out, open the Snug Harbor app on the Mac.',
+      };
       break;
     case 'failed':
-      ready = { icon: 'alert', text: 'Not offline-ready yet. The last offline check failed; see the Snug Harbor app on the Mac.' };
+      ready = {
+        icon: 'alert',
+        text: 'Not offline-ready yet. The last offline check failed. To fix this, open the Snug Harbor app on the Mac.',
+      };
       break;
     default:
       ready = { icon: 'clock', text: "The offline check hasn't run yet." };
   }
+  const attention = (seaworthy.result === 'warned' || seaworthy.result === 'failed') && seaworthy.issues.length > 0;
   return (
     <section class="hero" data-state={state} aria-labelledby="hero-title">
       <span class="hero-icon">
@@ -62,6 +96,7 @@ function Hero({ status }: { status: Status }) {
           <Icon name={ready.icon} size={18} />
           {ready.text}
         </p>
+        {attention && <Attention issues={seaworthy.issues} count={seaworthy.issue_count} />}
       </div>
     </section>
   );

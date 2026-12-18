@@ -100,7 +100,9 @@ func (d *Daemon) portalSeaworthy(ctx context.Context) portalapi.Seaworthy {
 		return portalapi.Seaworthy{}
 	}
 	state, level := best.State, best.Level
-	return portalapi.Seaworthy{Result: &state, Level: &level, FinishedAt: best.FinishedAt}
+	problems := best.Problems()
+	return portalapi.Seaworthy{Result: &state, Level: &level, FinishedAt: best.FinishedAt,
+		Issues: portalapi.IssuesOf(problems), IssueCount: len(problems)}
 }
 
 func (d *Daemon) searchLibrary(ctx context.Context, q portalapi.Query) (portalapi.Group, error) {

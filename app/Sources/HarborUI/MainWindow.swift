@@ -74,7 +74,7 @@ public struct ScreenView: View {
                 case .stores: StoresView(env: env)
                 case .storage: StorageView(env: env)
                 case .sharing: SharingView(store: env.store)
-                case .seaworthy: SeaworthyView(store: env.store)
+                case .seaworthy: SeaworthyView(env: env)
                 }
             }
         }

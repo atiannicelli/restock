@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/ids"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/manifest"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/model"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/seaworthy"
 )
 
 type fixture struct {
@@ -145,6 +148,52 @@ func TestStatus(t *testing.T) {
 	f.get(t, "/status", 200, &st)
 	if len(st.URLs) != 2 {
 		t.Errorf("urls = %v", st.URLs)
+	}
+}
+
+func TestStatusListsSeaworthyIssues(t *testing.T) {
+	at := time.Now()
+	res, lvl := "failed", "full"
+	var problems []seaworthy.Check
+	for i := 0; i < 7; i++ {
+		problems = append(problems, seaworthy.Check{ID: "x", Title: "Check " + strconv.Itoa(i), Result: seaworthy.Fail,
+			Message:   model.Ptr("open /Volumes/Secret/photos/img.jpg: permission denied"),
+			Steps:     []string{"Look in /Users/alex/private"},
+			Impact:    model.Ptr("Something stops working."),
+			FixScreen: model.Ptr("stores")})
+	}
+	f := newFixture(t, func(d *Deps) {
+		d.Seaworthy = func(context.Context) Seaworthy {
+			return Seaworthy{Result: &res, Level: &lvl, FinishedAt: &at, Issues: IssuesOf(problems), IssueCount: len(problems)}
+		}
+	})
+	body := f.get(t, "/status", 200, nil) // the fixture checks the body against the portal contract
+	var st struct {
+		Seaworthy struct {
+			Issues     []SeaworthyIssue `json:"issues"`
+			IssueCount int              `json:"issue_count"`
+		} `json:"seaworthy"`
+	}
+	if err := json.Unmarshal(body, &st); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Seaworthy.Issues) != MaxIssues || st.Seaworthy.IssueCount != 7 {
+		t.Errorf("issues = %d, count = %d, want %d and 7", len(st.Seaworthy.Issues), st.Seaworthy.IssueCount, MaxIssues)
+	}
+	if got := st.Seaworthy.Issues[0]; got.Title != "Check 0" || got.Result != "fail" || got.Impact != "Something stops working." {
+		t.Errorf("first issue = %+v", got)
+	}
+	for _, leak := range []string{"Volumes", "permission denied", "/Users/alex", "Look in", "fix_screen", "steps"} {
+		if strings.Contains(string(body), leak) {
+			t.Errorf("the portal status leaks %q: %s", leak, body)
+		}
+	}
+
+	// With nothing wrong the lists are empty, not missing.
+	f = newFixture(t, nil)
+	body = f.get(t, "/status", 200, nil)
+	if !strings.Contains(string(body), `"issues":[]`) || !strings.Contains(string(body), `"issue_count":0`) {
+		t.Errorf("a clean status should list no issues: %s", body)
 	}
 }
 

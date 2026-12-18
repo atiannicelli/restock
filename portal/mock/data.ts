@@ -438,6 +438,50 @@ export interface MockState {
   uploadsAllowed: boolean;
   mediaAvailable: boolean;
   photosReason: Section['reason'];
+  /** Which offline-check result `/status` reports. */
+  seaworthy: 'passed' | 'warned' | 'failed' | 'failed_no_detail' | 'never';
+}
+
+type Seaworthy = Status['seaworthy'];
+
+const PHOTOS_LOGIN: Seaworthy['issues'][number] = {
+  title: 'Photos can start without anyone logged in',
+  result: 'warn',
+  impact: 'After a restart or power cut, Photos stays stopped until someone logs in to the Mac, so phones can\u2019t back up in the meantime.',
+};
+
+export function seaworthy(kind: MockState['seaworthy']): Seaworthy {
+  const finished_at = iso(-2 * DAY);
+  switch (kind) {
+    case 'passed':
+      return { result: 'passed', level: 'offline_drill', finished_at, issues: [], issue_count: 0 };
+    case 'warned':
+      return { result: 'warned', level: 'offline_drill', finished_at, issues: [PHOTOS_LOGIN], issue_count: 1 };
+    case 'failed':
+      return {
+        result: 'failed',
+        level: 'offline_drill',
+        finished_at,
+        issues: [
+          {
+            title: 'Ask can answer a question',
+            result: 'fail',
+            impact: 'Ask can\u2019t answer questions.',
+          },
+          { ...PHOTOS_LOGIN, result: 'warn' },
+          {
+            title: 'Photos can be reached from phones',
+            result: 'warn',
+            impact: 'Phones can\u2019t reach Photos, so backups pause and pictures won\u2019t load.',
+          },
+        ],
+        issue_count: 6,
+      };
+    case 'failed_no_detail':
+      return { result: 'failed', level: 'full', finished_at, issues: [], issue_count: 0 };
+    case 'never':
+      return { result: null, level: null, finished_at: null, issues: [], issue_count: 0 };
+  }
 }
 
 export function status(state: MockState, host: string): Status {
@@ -450,7 +494,7 @@ export function status(state: MockState, host: string): Status {
     urls: [`http://${host}/`, 'http://harbor.local/', 'http://192.168.1.20/'].filter((u, i, all) => all.indexOf(u) === i),
     connectivity: { state: state.connectivity, since: iso(-3 * HOUR) },
     sharing: { enabled: true, enabled_by: 'user', enabled_at: iso(-3 * HOUR) },
-    seaworthy: { result: 'passed', level: 'offline_drill', finished_at: iso(-2 * DAY) },
+    seaworthy: seaworthy(state.seaworthy),
     stores: { entries: 17, ready: 16, updating: 1, offline: 0, fresh: 14, due: 2, overdue: 1, bytes: 21_840_000_000 },
     last_resupply_at: iso(-2 * DAY),
     next_resupply_at: iso(5 * DAY),

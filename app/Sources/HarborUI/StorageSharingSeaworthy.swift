@@ -312,7 +312,8 @@ struct AddressRow: View {
 
 /// The offline-seaworthy check: quick and full runs, and the drill that disconnects and checks everything offline.
 struct SeaworthyView: View {
-    var store: HarborStore
+    var env: AppEnvironment
+    var store: HarborStore { env.store }
 
     var body: some View {
         ScrollView {
@@ -328,7 +329,7 @@ struct SeaworthyView: View {
                 .disabled(store.seaworthy?.running != nil)
                 if let running = store.seaworthy?.running { runningCard(running) }
                 ForEach(finishedRuns) { run in
-                    RunSection(run: run)
+                    RunSection(run: run, env: env)
                 }
             }
             .padding(20)
@@ -367,6 +368,7 @@ struct SeaworthyView: View {
 
 struct RunSection: View {
     var run: Schemas.SeaworthyRun
+    var env: AppEnvironment
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -376,6 +378,14 @@ struct RunSection: View {
                 Spacer()
                 Text("\(run.summary.pass) passed · \(run.summary.warn) warnings · \(run.summary.fail) failed")
                     .foregroundStyle(run.summary.fail > 0 ? .red : run.summary.warn > 0 ? .orange : .green)
+            }
+            if let summary = SeaworthyAdvice.attentionSummary(run) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Needs attention: \(summary)").font(.subheadline.bold())
+                    ForEach(SeaworthyAdvice.problems(in: run)) { check in
+                        ProblemRow(check: check, run: run, env: env)
+                    }
+                }
             }
             ForEach(groups, id: \.0) { group, checks in
                 VStack(alignment: .leading, spacing: 4) {
@@ -388,9 +398,6 @@ struct RunSection: View {
                                 if let message = check.message, check.result != .pass {
                                     Text(message).font(.caption).foregroundStyle(.secondary)
                                 }
-                                if let fix = check.fix, check.result != .pass {
-                                    Text(fix).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                                }
                             }
                         }
                     }
@@ -401,13 +408,95 @@ struct RunSection: View {
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
     }
 
+    /// The checks that don't need attention, by group. The failures and warnings are listed above them.
     private var groups: [(Schemas.SeaworthyCheck.GroupPayload, [Schemas.SeaworthyCheck])] {
         var order: [Schemas.SeaworthyCheck.GroupPayload] = []
         var byGroup: [Schemas.SeaworthyCheck.GroupPayload: [Schemas.SeaworthyCheck]] = [:]
-        for check in run.checks {
+        for check in run.checks where !SeaworthyAdvice.isProblem(check) {
             if byGroup[check.group] == nil { order.append(check.group) }
             byGroup[check.group, default: []].append(check)
         }
         return order.map { ($0, byGroup[$0]!) }
+    }
+}
+
+/// A failed or warned check: what it affects, what to do, buttons for doing it, and the technical detail tucked away.
+struct ProblemRow: View {
+    var check: Schemas.SeaworthyCheck
+    var run: Schemas.SeaworthyRun
+    var env: AppEnvironment
+
+    var body: some View {
+        let todo = SeaworthyAdvice.todo(check)
+        let fixes = env.seaworthyFixes
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: check.result.symbol).foregroundStyle(check.result.color)
+                Text(check.title).font(.body.bold())
+                Text(Format.seaworthyGroup(check.group)).font(.caption).foregroundStyle(.secondary)
+            }
+            if let impact = SeaworthyAdvice.impact(check) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("What it affects").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(impact).textSelection(.enabled)
+                }
+            }
+            if !todo.items.isEmpty {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("What to do").font(.caption.bold()).foregroundStyle(.secondary)
+                    ForEach(Array(todo.items.enumerated()), id: \.offset) { index, item in
+                        if todo.numbered {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                                Text(item).textSelection(.enabled)
+                            }
+                        } else {
+                            Text(item).font(.callout.monospaced()).textSelection(.enabled)
+                        }
+                    }
+                }
+            }
+            buttons(fixes)
+            if let error = fixes.errors[check.id] {
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
+                    .textSelection(.enabled)
+            } else if fixes.applied.contains(check.id), SeaworthyAdvice.rerunLevel(run) == nil {
+                Text("Applied. Run the offline drill again to confirm.").font(.caption).foregroundStyle(.secondary)
+            }
+            if let message = check.message, !message.isEmpty {
+                if SeaworthyAdvice.demotesMessage(check) {
+                    DisclosureGroup("Details") {
+                        Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private func buttons(_ fixes: SeaworthyFixModel) -> some View {
+        let action = SeaworthyAdvice.fixAction(check)
+        let destination = SeaworthyAdvice.destination(check)
+        if action != nil || destination != nil {
+            HStack {
+                if action != nil {
+                    Button("Fix it") { Task { await fixes.fix(check, in: run) } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(fixes.fixing != nil)
+                    if fixes.fixing == check.id { ProgressView().controlSize(.small) }
+                }
+                if let destination {
+                    Button(destination.buttonTitle) { env.open(destination) }
+                }
+            }
+            .controlSize(.small)
+        }
     }
 }

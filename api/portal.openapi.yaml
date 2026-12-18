@@ -1448,6 +1448,20 @@ components:
     NullableTimestamp:
       type: [string, 'null']
       format: date-time
+    SeaworthyIssue:
+      description: One check that failed or warned, as the portal shows it.
+      type: object
+      required: [title, result, impact]
+      properties:
+        title:
+          type: string
+          examples: [Photos can start without anyone logged in]
+        result:
+          type: string
+          enum: [warn, fail]
+        impact:
+          description: What stops working, in plain words. Empty when the run predates this field.
+          type: string
     Bytes:
       type: integer
       format: int64
@@ -1694,7 +1708,7 @@ components:
         seaworthy:
           description: The latest `full` or `offline_drill` seaworthiness run.
           type: object
-          required: [result, level, finished_at]
+          required: [result, level, finished_at, issues, issue_count]
           properties:
             result:
               type: [string, 'null']
@@ -1704,6 +1718,19 @@ components:
               enum: [full, offline_drill, null]
             finished_at:
               $ref: '#/components/schemas/NullableTimestamp'
+            issues:
+              description: |
+                The checks that failed or warned in that run, failures first, at most five. They carry only a title
+                and what it affects: the admin's messages can name files and carry error text, so they stay in the
+                Mac app. Empty when the run passed.
+              type: array
+              maxItems: 5
+              items:
+                $ref: '#/components/schemas/SeaworthyIssue'
+            issue_count:
+              description: How many checks failed or warned in all, which can be more than `issues` lists.
+              type: integer
+              minimum: 0
         stores:
           type: object
           required: [entries, ready, updating, offline, fresh, due, overdue, bytes]

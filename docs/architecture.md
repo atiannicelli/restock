@@ -770,7 +770,21 @@ The **seaworthy check** proves it. It comes in three levels, each run from the m
 | `full` | Everything in `quick`, plus: every portal page and API endpoint answers through the gateway; every ZIM opens and serves its main page; every map loads a tile at three zooms; a place search and an Ask round trip work; the portal's HTML, CSS and JavaScript reference no remote URL |
 | `offline_drill` | A guided "unplug the router" drill. The app asks you to disconnect the internet, waits for the monitor to report `offline`, confirms that sharing is on (on a home network, unless **Share on the network** is **Off**), runs `full`, then asks you to reconnect |
 
-The result is a list of checks with pass, warn or fail, and a fix for each failure.
+The result is a list of checks with pass, warn or fail. Each warning or failure comes with help for solving it:
+
+- **`message`** is what the check found, in technical terms. The Mac app shows it as detail.
+- **`impact`** is what stops working until it's fixed, in plain words.
+- **`steps`** are the things to do, in order. The first is also `fix`, so older clients still show something.
+- **`fix_action`** is a setting `harbor-helper` can apply, which the app offers as **Fix it**.
+- **`fix_screen`** is the app screen where the steps are done, which the app offers as an **Open** button. A check's
+  `subject` is the fallback.
+
+The advice lives in one table, `harbord/internal/seaworthy/guide.go`, and is attached to each check as it joins a run,
+so the probes only describe what they found.
+
+The portal's `GET /status` lists up to five of the failing and warning checks, with only their title and `impact`. A
+check's message and steps can name files and carry error text, and the portal is open to the whole network, so they
+stay in the Mac app.
 
 ## Updates and distribution
 

@@ -15,6 +15,26 @@ test('home shows what is stowed and that it is ready to go offline', async ({ pa
   await expectAccessible(page);
 });
 
+test('home explains what an offline check problem affects, and that it is fixed on the Mac', async ({ page }) => {
+  await resetMock(page, { seaworthy: 'failed' });
+  await page.goto('/');
+  await expect(page.getByText(/Not offline-ready yet/)).toBeVisible();
+  const block = page.locator('.attention');
+  await expect(block.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+  const items = block.getByRole('listitem');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toContainText('Needs fixing');
+  await expect(items.nth(1)).toContainText('Worth a look');
+  await expect(items.nth(1)).toContainText('Photos stays stopped until someone logs in');
+  await expect(block.getByText('and 3 more checks')).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('home shows no problem list when the offline check passed', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Needs attention')).toHaveCount(0);
+});
+
 test('home says so when the internet is back', async ({ page }) => {
   await resetMock(page, { connectivity: 'online' });
   await page.goto('/');

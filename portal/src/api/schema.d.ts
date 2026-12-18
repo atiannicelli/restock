@@ -754,6 +754,15 @@ export type components = {
         Timestamp: string;
         /** Format: date-time */
         NullableTimestamp: string | null;
+        /** @description One check that failed or warned, as the portal shows it. */
+        SeaworthyIssue: {
+            /** @example Photos can start without anyone logged in */
+            title: string;
+            /** @enum {string} */
+            result: "warn" | "fail";
+            /** @description What stops working, in plain words. Empty when the run predates this field. */
+            impact: string;
+        };
         /** Format: int64 */
         Bytes: number;
         NextOffset: number | null;
@@ -887,6 +896,14 @@ export type components = {
                 /** @enum {string|null} */
                 level: "full" | "offline_drill" | null;
                 finished_at: components["schemas"]["NullableTimestamp"];
+                /**
+                 * @description The checks that failed or warned in that run, failures first, at most five. They carry only a title
+                 *     and what it affects: the admin's messages can name files and carry error text, so they stay in the
+                 *     Mac app. Empty when the run passed.
+                 */
+                issues: components["schemas"]["SeaworthyIssue"][];
+                /** @description How many checks failed or warned in all, which can be more than `issues` lists. */
+                issue_count: number;
             };
             stores: {
                 /** @description Store entries that are serving or offline. */

@@ -276,7 +276,7 @@ func drives(vols []model.Dock) Check {
 	}
 	switch {
 	case len(missing) > 0:
-		c = c.with(Fail, "Not mounted: "+strings.Join(missing, ", ")+".", "Connect the drives, or release them in Storage.", "")
+		c = c.with(Fail, "Not mounted: "+strings.Join(missing, ", ")+".", "Connect the drives, or choose another drive in Storage.", "")
 	case len(issues) > 0:
 		c = c.with(Warn, "Needs attention: "+strings.Join(issues, "; ")+".", "Open Storage for details.", "")
 	default:

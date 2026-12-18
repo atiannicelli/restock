@@ -4814,6 +4814,38 @@ components:
           - firewall_allow
           - background_item
           - confirm_fixed_address
+        impact:
+          description: 'What stops working while the check is a warning or failure, in plain words. Absent on checks that
+            pass or
+
+            were skipped.
+
+            '
+          type: string
+        steps:
+          description: 'What to do about a warning or failure, in order. The first step is also `fix` when the check has no
+            other
+
+            fix. Absent on checks that pass or were skipped.
+
+            '
+          type: array
+          items:
+            type: string
+        fix_screen:
+          description: 'The Mac app screen where the user does the steps. A check with a `subject` can also open that service,
+
+            store entry or dock.
+
+            '
+          type: string
+          enum:
+          - services
+          - stores
+          - storage
+          - sharing
+          - media
+          - photos
         subject:
           $ref: '#/components/schemas/Subject'
     SeaworthyRun:
