@@ -45,8 +45,18 @@ func (d *Daemon) openStores(ctx context.Context) error {
 
 	d.kiwix = kiwix.New(kiwix.Options{Config: d.cfg, Supervisor: d.sup, Stores: d.storeList, Alerts: d.al,
 		Log: d.log.With("component", "kiwix")})
-	d.kolibri = kolibri.New(kolibri.Options{Config: d.cfg, Supervisor: d.sup, KV: d.db,
-		Log: d.log.With("component", "kolibri")})
+	d.kolibri = kolibri.New(kolibri.Options{
+		Config:     d.cfg,
+		Supervisor: d.sup,
+		KV:         d.db,
+		GatewayPort: func() int {
+			if d.gw != nil && d.gw.Port() > 0 {
+				return d.gw.Port()
+			}
+			return d.cfg.GatewayPort
+		},
+		Log: d.log.With("component", "kolibri"),
+	})
 	d.ollama = ollama.New(ollama.Options{Config: d.cfg, Supervisor: d.sup, ModelsDir: d.vols.ModelsDir,
 		Log: d.log.With("component", "ollama")})
 	d.index = search.NewIndex(d.log.With("component", "search"))

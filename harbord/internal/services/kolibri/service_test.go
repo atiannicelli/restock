@@ -84,9 +84,14 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	dir := t.TempDir()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == RootPath+"/api/public/info/" {
+		switch r.URL.Path {
+		case RootPath + "/api/public/info/":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"application":"kolibri","kolibri_version":"0.17.0"}`))
+			_, _ = w.Write([]byte(`{"application":"kolibri","kolibri_version":"0.19.5"}`))
+			return
+		case RootPath + "/api/auth/facility/":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`[]`))
 			return
 		}
 		http.NotFound(w, r)
@@ -94,10 +99,12 @@ func newHarness(t *testing.T) *harness {
 	t.Cleanup(srv.Close)
 
 	cfg := &config.Config{
-		StateDir:    filepath.Join(dir, "state"),
-		LogDir:      filepath.Join(dir, "logs"),
-		BindHost:    "127.0.0.1",
-		KolibriPort: 18703,
+		StateDir:       filepath.Join(dir, "state"),
+		LogDir:         filepath.Join(dir, "logs"),
+		BindHost:       "127.0.0.1",
+		GatewayPort:    80,
+		KolibriPort:    18703,
+		KolibriZipPort: 18707,
 	}
 	sup := supervisor.New(cfg, nil, nil, nil, supervisor.Options{
 		ProbeInterval: 50 * time.Millisecond, StartPoll: 10 * time.Millisecond, Grace: time.Second,
@@ -287,20 +294,43 @@ func TestKolibriLifecycleAndPortal(t *testing.T) {
 	if b, err := os.ReadFile(provPath); err != nil || json.Unmarshal(b, &prov) != nil {
 		t.Fatalf("read provision file: %v", err)
 	}
+	if prov["facility_name"] != "Snug Harbor" {
+		t.Fatalf("provision file facility_name = %v, want Snug Harbor", prov["facility_name"])
+	}
 	user, pass, ok := h.svc.AdminCredentials(ctx)
 	if !ok || user != adminUser || pass == "" {
 		t.Fatalf("AdminCredentials = %q %q %v", user, pass, ok)
 	}
 
-	// scanforcontent ran with KOLIBRI_CONTENT_FALLBACK_DIRS pointing at the stowed channel.
+	// scanforcontent ran with KOLIBRI_CONTENT_FALLBACK_DIRS and zipcontent proxy env vars.
 	scans := waitScan(t, h, 1)
 	joinedEnv := strings.Join(scans[0].env, "\n")
 	wantDir := filepath.Join(khan.Dir, "content")
 	if !strings.Contains(joinedEnv, "KOLIBRI_CONTENT_FALLBACK_DIRS="+wantDir) {
 		t.Errorf("scan env missing fallback dir %q:\n%s", wantDir, joinedEnv)
 	}
-	if !strings.Contains(joinedEnv, "KOLIBRI_URL_PATH_PREFIX=/learn/") || !strings.Contains(joinedEnv, "KOLIBRI_DISABLE_PING=true") {
-		t.Errorf("scan env missing prefix/offline flags:\n%s", joinedEnv)
+	for _, want := range []string{
+		"KOLIBRI_URL_PATH_PREFIX=/learn/",
+		"KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX=/learn-zip/",
+		"KOLIBRI_ZIP_CONTENT_PORT=18707",
+		"KOLIBRI_ZIP_CONTENT_ORIGIN=80",
+		"KOLIBRI_DISABLE_PING=true",
+	} {
+		if !strings.Contains(joinedEnv, want) {
+			t.Errorf("scan env missing %q:\n%s", want, joinedEnv)
+		}
+	}
+	// Empty /api/auth/facility/ triggered automatic facility repair before scanforcontent.
+	h.mu.Lock()
+	repaired := false
+	for _, r := range h.runs {
+		if len(r.args) >= 4 && r.args[1] == "manage" && r.args[2] == "shell" && r.args[3] == "-c" {
+			repaired = true
+		}
+	}
+	h.mu.Unlock()
+	if !repaired {
+		t.Error("expected ensureFacility to repair empty facility list")
 	}
 
 	// Portal GET /api/v1/learn matches the OpenAPI contract.

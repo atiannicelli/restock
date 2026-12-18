@@ -31,6 +31,8 @@ type App struct {
 	Title string
 	// MaxBody limits request bodies. 0 means Options.MaxBodyBytes.
 	MaxBody int64
+	// SameOriginFrame allows the app to embed its own pages in an iframe (e.g. Kolibri's EPUB/HTML5 viewer sandbox).
+	SameOriginFrame bool
 }
 
 const appRetryAfter = 30

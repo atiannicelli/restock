@@ -22,18 +22,20 @@ const (
 	DefaultKiwixPort           = 8701
 	DefaultOllamaPort          = 8702
 	DefaultKolibriPort         = 8703
+	DefaultKolibriZipPort      = 8707
 	DefaultJellyfinPort        = 8704
 	DefaultImmichPort          = 8706
 	// DefaultPhotosPort is the LAN port the gateway serves Immich on: Immich can't run under a path prefix.
 	DefaultPhotosPort = 2283
 
-	DevGatewayPort  = 18080
-	DevKiwixPort    = 18701
-	DevOllamaPort   = 18702
-	DevKolibriPort  = 18703
-	DevJellyfinPort = 18704
-	DevImmichPort   = 18706
-	DevPhotosPort   = 12283
+	DevGatewayPort    = 18080
+	DevKiwixPort      = 18701
+	DevOllamaPort     = 18702
+	DevKolibriPort    = 18703
+	DevKolibriZipPort = 18707
+	DevJellyfinPort   = 18704
+	DevImmichPort     = 18706
+	DevPhotosPort     = 12283
 )
 
 // Version is set at build time with -ldflags "-X .../config.Version=...".
@@ -61,6 +63,7 @@ type Config struct {
 	KiwixPort           int
 	OllamaPort          int
 	KolibriPort         int
+	KolibriZipPort      int
 	JellyfinPort        int
 	ImmichPort          int
 	PhotosPort          int
@@ -109,6 +112,7 @@ func Parse(args []string) (*Config, error) {
 	fs.IntVar(&c.KiwixPort, "kiwix-port", 0, "kiwix-serve loopback port (default 8701, dev 18701)")
 	fs.IntVar(&c.OllamaPort, "ollama-port", 0, "ollama loopback port (default 8702, dev 18702)")
 	fs.IntVar(&c.KolibriPort, "kolibri-port", 0, "kolibri loopback port (default 8703, dev 18703)")
+	fs.IntVar(&c.KolibriZipPort, "kolibri-zip-port", 0, "kolibri zipcontent loopback port (default 8707, dev 18707)")
 	fs.IntVar(&c.JellyfinPort, "jellyfin-port", 0, "jellyfin loopback port (default 8704, dev 18704)")
 	fs.IntVar(&c.ImmichPort, "immich-port", 0, "immich server loopback port (default 8706, dev 18706)")
 	fs.IntVar(&c.PhotosPort, "photos-port", 0, "LAN port the gateway serves Immich on (default 2283, dev 12283)")
@@ -157,6 +161,7 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.KiwixPort, DevKiwixPort)
 		setInt(&c.OllamaPort, DevOllamaPort)
 		setInt(&c.KolibriPort, DevKolibriPort)
+		setInt(&c.KolibriZipPort, DevKolibriZipPort)
 		setInt(&c.JellyfinPort, DevJellyfinPort)
 		setInt(&c.ImmichPort, DevImmichPort)
 		setInt(&c.PhotosPort, DevPhotosPort)
@@ -178,6 +183,7 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.KiwixPort, DefaultKiwixPort)
 		setInt(&c.OllamaPort, DefaultOllamaPort)
 		setInt(&c.KolibriPort, DefaultKolibriPort)
+		setInt(&c.KolibriZipPort, DefaultKolibriZipPort)
 		setInt(&c.JellyfinPort, DefaultJellyfinPort)
 		setInt(&c.ImmichPort, DefaultImmichPort)
 		setInt(&c.PhotosPort, DefaultPhotosPort)
@@ -205,7 +211,7 @@ func (c *Config) applyDefaults() error {
 	if c.ContainerPath == "" {
 		c.ContainerPath = "/usr/local/bin/container"
 	}
-	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.KolibriPort, c.JellyfinPort, c.ImmichPort, c.PhotosPort} {
+	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.KolibriPort, c.KolibriZipPort, c.JellyfinPort, c.ImmichPort, c.PhotosPort} {
 		if p <= 0 || p > 65535 {
 			return errors.New("ports must be between 1 and 65535")
 		}
@@ -230,6 +236,7 @@ func (c *Config) LogFile(name string) string { return filepath.Join(c.LogDir, na
 func (c *Config) KiwixAddr() string          { return c.BindHost + ":" + strconv.Itoa(c.KiwixPort) }
 func (c *Config) OllamaAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.OllamaPort) }
 func (c *Config) KolibriAddr() string        { return c.BindHost + ":" + strconv.Itoa(c.KolibriPort) }
+func (c *Config) KolibriZipAddr() string     { return c.BindHost + ":" + strconv.Itoa(c.KolibriZipPort) }
 func (c *Config) JellyfinAddr() string       { return c.BindHost + ":" + strconv.Itoa(c.JellyfinPort) }
 func (c *Config) ImmichAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.ImmichPort) }
 

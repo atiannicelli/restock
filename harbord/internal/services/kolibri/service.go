@@ -41,6 +41,8 @@ const (
 	PythonItem = "runtime-python"
 	// RootPath is the URL prefix Kolibri answers under, on its own port and through the gateway.
 	RootPath = "/learn"
+	// ZipRootPath is the URL prefix Kolibri's alternate sandbox/zipcontent server answers under through the gateway.
+	ZipRootPath = "/learn-zip"
 
 	stateKey  = "kolibri"
 	adminUser = "harbor"
@@ -64,6 +66,9 @@ type Options struct {
 	KV         KV
 	// BaseURL is Kolibri's origin. By default, http://Config.KolibriAddr().
 	BaseURL string
+	// GatewayPort returns the LAN port the gateway listens on, so Kolibri's sandboxed zipcontent iframe points at
+	// the gateway instead of an unreachable loopback port. By default, Config.GatewayPort.
+	GatewayPort func() int
 	// Run executes a Kolibri management command (scanforcontent, --version). By default, exec.CommandContext.
 	Run func(ctx context.Context, binary string, args, env []string, dir string) ([]byte, error)
 	Log *slog.Logger
@@ -107,12 +112,13 @@ type PortalChannel struct {
 
 // Service is the kolibri core.Service: the Python runtime, the Kolibri PEX runtime, and every stowed channel.
 type Service struct {
-	cfg  *config.Config
-	proc *supervisor.Process
-	kv   KV
-	base string
-	run  func(ctx context.Context, binary string, args, env []string, dir string) ([]byte, error)
-	log  *slog.Logger
+	cfg         *config.Config
+	proc        *supervisor.Process
+	kv          KV
+	base        string
+	gatewayPort func() int
+	run         func(ctx context.Context, binary string, args, env []string, dir string) ([]byte, error)
+	log         *slog.Logger
 
 	mu         sync.Mutex
 	python     *pythonEntry
@@ -141,13 +147,18 @@ func New(o Options) *Service {
 	if run == nil {
 		run = defaultRun
 	}
+	gwPort := o.GatewayPort
+	if gwPort == nil {
+		gwPort = func() int { return o.Config.GatewayPort }
+	}
 	s := &Service{
-		cfg:      o.Config,
-		kv:       o.KV,
-		base:     strings.TrimRight(o.BaseURL, "/"),
-		run:      run,
-		log:      o.Log.With("service", ServiceID),
-		channels: map[string]*channelEntry{},
+		cfg:         o.Config,
+		kv:          o.KV,
+		base:        strings.TrimRight(o.BaseURL, "/"),
+		gatewayPort: gwPort,
+		run:         run,
+		log:         o.Log.With("service", ServiceID),
+		channels:    map[string]*channelEntry{},
 	}
 	s.proc = o.Supervisor.Register(supervisor.Info{
 		ID: ServiceID, Title: "Kolibri", Phase: "2", Path: RootPath, Port: o.Config.KolibriPort,
@@ -414,12 +425,16 @@ func (s *Service) rebuild(ctx context.Context) error {
 }
 
 func (s *Service) spec(py *pythonEntry, rt *runtimeEntry, contentDirs []string) *supervisor.Spec {
+	args := []string{
+		rt.pex, "start", "--foreground",
+		"--port", fmt.Sprint(s.cfg.KolibriPort),
+	}
+	if s.cfg.KolibriZipPort > 0 {
+		args = append(args, "--zip_port", fmt.Sprint(s.cfg.KolibriZipPort))
+	}
 	return &supervisor.Spec{
-		Binary: py.binary,
-		Args: []string{
-			rt.pex, "start", "--foreground",
-			"--port", fmt.Sprint(s.cfg.KolibriPort),
-		},
+		Binary:  py.binary,
+		Args:    args,
 		Env:     s.kolibriEnv(contentDirs),
 		Dir:     s.cfg.KolibriDir(),
 		Version: rt.version,
@@ -434,11 +449,18 @@ func (s *Service) kolibriEnv(contentDirs []string) []string {
 		"KOLIBRI_LISTEN_ADDRESS=" + s.cfg.BindHost,
 		"KOLIBRI_HTTP_PORT=" + fmt.Sprint(s.cfg.KolibriPort),
 		"KOLIBRI_URL_PATH_PREFIX=" + RootPath + "/",
+		"KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX=" + ZipRootPath + "/",
 		"KOLIBRI_AUTOMATIC_PROVISION_FILE=" + filepath.Join(home, "automatic_provision.json"),
 		"KOLIBRI_DISABLE_PING=true",
 		"KOLIBRI_ZEROCONF_ENABLED=false",
 		"KOLIBRI_DONATION_NOTIFICATIONS_ENABLED=false",
 		"PEX_ROOT=" + filepath.Join(home, "pex"),
+	}
+	if s.cfg.KolibriZipPort > 0 {
+		env = append(env, "KOLIBRI_ZIP_CONTENT_PORT="+fmt.Sprint(s.cfg.KolibriZipPort))
+	}
+	if p := s.gatewayPort(); p > 0 {
+		env = append(env, "KOLIBRI_ZIP_CONTENT_ORIGIN="+fmt.Sprint(p))
 	}
 	if len(contentDirs) > 0 {
 		env = append(env, "KOLIBRI_CONTENT_FALLBACK_DIRS="+strings.Join(contentDirs, ";"))
@@ -469,6 +491,9 @@ func (s *Service) scheduleScan(chanSig string, py pythonEntry, rt runtimeEntry, 
 				s.log.Warn("kolibri: wait for server before content scan", "err", err)
 			}
 			return
+		}
+		if err := s.ensureFacility(scanCtx, py, rt, contentDirs); err != nil && scanCtx.Err() == nil {
+			s.log.Warn("kolibri: ensure facility failed", "err", err)
 		}
 		if err := s.runScan(scanCtx, chanSig, py, rt, contentDirs); err != nil && scanCtx.Err() == nil {
 			s.log.Warn("kolibri: scanforcontent failed", "err", err)
@@ -520,6 +545,59 @@ func (s *Service) runScan(ctx context.Context, chanSig string, py pythonEntry, r
 	return nil
 }
 
+const repairFacilityScript = `
+import os
+from kolibri.core.auth.models import Facility, FacilityUser
+from kolibri.core.device.utils import create_facility, set_device_settings
+f = Facility.get_default_facility() or Facility.objects.first()
+if f is None:
+    f = create_facility(facility_name="Snug Harbor", preset="informal")
+    for k in ("learner_can_sign_up", "learner_can_edit_username", "learner_can_edit_password", "learner_can_delete_account"):
+        setattr(f.dataset, k, False)
+    f.dataset.save()
+set_device_settings(default_facility=f, allow_guest_access=True, landing_page="learn")
+u, p = os.environ.get("SH_KOLIBRI_USER", ""), os.environ.get("SH_KOLIBRI_PASS", "")
+if u and p and not FacilityUser.objects.filter(username__iexact=u, facility=f).exists():
+    FacilityUser.objects.create_superuser(u, p, facility=f)
+`
+
+// ensureFacility repairs a Kolibri instance that was provisioned without a default facility (for example by an earlier
+// automatic_provision.json), so progress logging and People learner accounts work without resetting the database.
+func (s *Service) ensureFacility(ctx context.Context, py pythonEntry, rt runtimeEntry, contentDirs []string) error {
+	fctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(fctx, http.MethodGet, s.base+RootPath+"/api/auth/facility/", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var facs []json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&facs); err != nil || len(facs) > 0 {
+		return nil
+	}
+
+	st := s.loadState(ctx)
+	env := append(s.kolibriEnv(contentDirs),
+		"SH_KOLIBRI_USER="+st.AdminUser,
+		"SH_KOLIBRI_PASS="+st.AdminPassword,
+	)
+	sctx, scancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer scancel()
+	out, err := s.run(sctx, py.binary, []string{rt.pex, "manage", "shell", "-c", repairFacilityScript}, env, s.cfg.KolibriDir())
+	if err != nil {
+		return fmt.Errorf("create default facility: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	s.log.Info("created default Kolibri facility")
+	return nil
+}
+
 func (s *Service) loadState(ctx context.Context) state {
 	s.mu.Lock()
 	if s.st != nil {
@@ -563,8 +641,8 @@ func (s *Service) ensureProvisionFile(ctx context.Context) error {
 	}
 
 	prov := map[string]any{
-		"facility": map[string]any{"name": "Snug Harbor"},
-		"preset":   "informal",
+		"facility_name": "Snug Harbor",
+		"preset":        "informal",
 		"facility_settings": map[string]any{
 			"learner_can_sign_up":        false,
 			"learner_can_edit_username":  false,

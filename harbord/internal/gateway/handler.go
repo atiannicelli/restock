@@ -20,6 +20,8 @@ const (
 	// contentCSP covers other proxied and stowed content. Book pages under /library/content/ get no policy from the
 	// gateway: the portal's reader frames them and kiwix-serve sets its own.
 	contentCSP = "frame-ancestors 'none'"
+	// sameOriginFrameCSP covers apps whose own pages frame each other (such as Kolibri's viewer sandbox).
+	sameOriginFrameCSP = "frame-ancestors 'self'"
 	// sandboxCSP covers stowed HTML, SVG and XML files, so they can't run scripts on the portal's origin.
 	sandboxCSP = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
 		"media-src 'self'; frame-ancestors 'none'"
@@ -124,6 +126,9 @@ func (g *Gateway) rules(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/library/content/"):
+		case isApp && app.SameOriginFrame:
+			h.Set("Content-Security-Policy", sameOriginFrameCSP)
+			h.Set("X-Frame-Options", "SAMEORIGIN")
 		case g.contentPath(r.URL.Path):
 			h.Set("Content-Security-Policy", contentCSP)
 			h.Set("X-Frame-Options", "DENY")

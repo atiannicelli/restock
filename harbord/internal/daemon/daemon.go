@@ -274,8 +274,9 @@ func (d *Daemon) openGateway(ctx context.Context) error {
 		FilesDir:     d.filesDir,
 		SourceDir:    d.sourceDir,
 		Apps: map[string]gateway.App{
-			"/learn/": {Addr: d.cfg.KolibriAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20},
-			"/media/": {Addr: d.cfg.JellyfinAddr(), Section: "media", Title: "Media", MaxBody: 64 << 20},
+			"/learn/":     {Addr: d.cfg.KolibriAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20, SameOriginFrame: true},
+			"/learn-zip/": {Addr: d.cfg.KolibriZipAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20, SameOriginFrame: true},
+			"/media/":     {Addr: d.cfg.JellyfinAddr(), Section: "media", Title: "Media", MaxBody: 64 << 20},
 		},
 		// Immich can't run under a path, so it gets a LAN port of its own. Phone backups upload whole videos.
 		PortApps: []gateway.PortApp{{Port: d.cfg.PhotosPort,
