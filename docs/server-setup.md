@@ -26,8 +26,8 @@ of them for you. The commands below are what it runs, for anyone who wants to do
 | **UPS** | A UPS that reports to macOS over USB, sized to run the Mac, the drives **and the router** for at least 15 minutes. Without the router, nobody can reach the Mac. |
 | **Network** | Ethernet from the Mac to the router. Wi-Fi works, but Ethernet is faster and doesn't depend on Wi-Fi settings after a restart. |
 
-Loadouts give a sense of the space you'll need: 128 GB for the Pocket loadout, 512 GB for Household, 2 TB for Community
-and 8 TB for Archive. Stow plan shows exactly what your selection needs before anything downloads.
+Loadouts give a sense of the space you'll need: 128 GB for the Skiff loadout, 512 GB for Sloop, 2 TB for Schooner
+and 8 TB for Ark. Stow plan shows exactly what your selection needs before anything downloads.
 
 ## Before installing
 
