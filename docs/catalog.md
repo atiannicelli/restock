@@ -477,7 +477,8 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
 | **Communications** | | | | |
 | `ham-radio-qa` | Amateur Radio Q&A | kiwix-opds | **all 77 MB** | CC-BY-SA |
 | **Education** | | | | |
-| `khan-academy` | Khan Academy (Kiwix) | kiwix-opds | **all 180 GB** | CC-BY-NC-SA-3.0 |
+| `kolibri-khan-academy-en` | Khan Academy (Kolibri, English) | kolibri-channel | **all 67.8 GB** | CC-BY-NC-SA-3.0 |
+| `kolibri-african-storybook` | African Storybook (Kolibri) | kolibri-channel | **all 8.7 GB** | CC-BY-4.0 |
 | `phet` | PhET interactive simulations | kiwix-opds | **all 115 MB** | CC-BY-4.0 |
 | `libretexts` | LibreTexts open textbooks | kiwix-opds | **essential 7.0 GB**, standard 8.8 GB, all 17.3 GB | LicenseRef-LibreTexts |
 | `openstax-textbooks` | OpenStax textbooks (PDF) | http-index | **essential 2.4 GB**, all 8.5 GB | CC-BY-4.0 AND CC-BY-NC-SA-4.0 |
@@ -518,8 +519,6 @@ The seed catalog has 76 items: 55 for the MVP (including 3 hidden runtimes) and 
 | `usda-fooddata-central` | USDA FoodData Central | http-index | **foundation 1 MB**, full 485 MB | CC0-1.0 |
 | `fcc-uls-amateur` | FCC amateur radio licence database | http-file | **all 193 MB** | US government work |
 | `meshtastic-firmware` | Meshtastic firmware | github-release | **common 257 MB**, all 272 MB | GPL-3.0-only |
-| `kolibri-khan-academy-en` | Khan Academy (Kolibri, English) | kolibri-channel | **all 67.8 GB** | CC-BY-NC-SA-3.0 |
-| `kolibri-african-storybook` | African Storybook (Kolibri) | kolibri-channel | **all 8.7 GB** | CC-BY-4.0 |
 | `standard-ebooks` | Standard Ebooks | opds-books | **all 2.0 GB** (needs a Patrons Circle account) | CC0-1.0 |
 | `raspberry-pi-os-lite` | Raspberry Pi OS Lite (64-bit) | http-index | **arm64 562 MB** | LicenseRef-Raspberry-Pi-OS |
 | `tool-cyberchef` | CyberChef | github-release | **web 83 MB** | Apache-2.0 |

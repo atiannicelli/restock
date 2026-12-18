@@ -35,6 +35,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/immich"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/jellyfin"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/kiwix"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/services/kolibri"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/maps"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/ollama"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/settings"
@@ -74,6 +75,7 @@ type Daemon struct {
 	reg         *core.Registry
 	sup         *supervisor.Supervisor
 	kiwix       *kiwix.Service
+	kolibri     *kolibri.Service
 	ollama      *ollama.Service
 	index       *search.Index
 	maps        *maps.Service
@@ -272,6 +274,7 @@ func (d *Daemon) openGateway(ctx context.Context) error {
 		FilesDir:     d.filesDir,
 		SourceDir:    d.sourceDir,
 		Apps: map[string]gateway.App{
+			"/learn/": {Addr: d.cfg.KolibriAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20},
 			"/media/": {Addr: d.cfg.JellyfinAddr(), Section: "media", Title: "Media", MaxBody: 64 << 20},
 		},
 		// Immich can't run under a path, so it gets a LAN port of its own. Phone backups upload whole videos.

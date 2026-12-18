@@ -156,7 +156,7 @@ type Serve struct {
 
 // ShippedServices are serving backends from a later phase that this harbord already has. Their supplies can be stowed
 // before the rest of their phase.
-var ShippedServices = map[string]bool{"jellyfin": true, "immich": true}
+var ShippedServices = map[string]bool{"jellyfin": true, "immich": true, "kolibri": true, "runtime": true}
 
 // ServiceShipped reports whether the supply is served by a backend in ShippedServices.
 func ServiceShipped(it *Supply) bool { return it != nil && ShippedServices[it.Serve.Service] }

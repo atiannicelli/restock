@@ -21,6 +21,7 @@ const (
 	DefaultGatewayFallbackPort = 8080
 	DefaultKiwixPort           = 8701
 	DefaultOllamaPort          = 8702
+	DefaultKolibriPort         = 8703
 	DefaultJellyfinPort        = 8704
 	DefaultImmichPort          = 8706
 	// DefaultPhotosPort is the LAN port the gateway serves Immich on: Immich can't run under a path prefix.
@@ -29,6 +30,7 @@ const (
 	DevGatewayPort  = 18080
 	DevKiwixPort    = 18701
 	DevOllamaPort   = 18702
+	DevKolibriPort  = 18703
 	DevJellyfinPort = 18704
 	DevImmichPort   = 18706
 	DevPhotosPort   = 12283
@@ -58,6 +60,7 @@ type Config struct {
 	GatewayFallbackPort int
 	KiwixPort           int
 	OllamaPort          int
+	KolibriPort         int
 	JellyfinPort        int
 	ImmichPort          int
 	PhotosPort          int
@@ -105,6 +108,7 @@ func Parse(args []string) (*Config, error) {
 	fs.IntVar(&c.GatewayFallbackPort, "gateway-fallback-port", 0, "gateway port when the main one can't be bound (default 8080, dev 18081)")
 	fs.IntVar(&c.KiwixPort, "kiwix-port", 0, "kiwix-serve loopback port (default 8701, dev 18701)")
 	fs.IntVar(&c.OllamaPort, "ollama-port", 0, "ollama loopback port (default 8702, dev 18702)")
+	fs.IntVar(&c.KolibriPort, "kolibri-port", 0, "kolibri loopback port (default 8703, dev 18703)")
 	fs.IntVar(&c.JellyfinPort, "jellyfin-port", 0, "jellyfin loopback port (default 8704, dev 18704)")
 	fs.IntVar(&c.ImmichPort, "immich-port", 0, "immich server loopback port (default 8706, dev 18706)")
 	fs.IntVar(&c.PhotosPort, "photos-port", 0, "LAN port the gateway serves Immich on (default 2283, dev 12283)")
@@ -152,6 +156,7 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.GatewayFallbackPort, DevGatewayPort+1)
 		setInt(&c.KiwixPort, DevKiwixPort)
 		setInt(&c.OllamaPort, DevOllamaPort)
+		setInt(&c.KolibriPort, DevKolibriPort)
 		setInt(&c.JellyfinPort, DevJellyfinPort)
 		setInt(&c.ImmichPort, DevImmichPort)
 		setInt(&c.PhotosPort, DevPhotosPort)
@@ -172,6 +177,7 @@ func (c *Config) applyDefaults() error {
 		setInt(&c.GatewayFallbackPort, DefaultGatewayFallbackPort)
 		setInt(&c.KiwixPort, DefaultKiwixPort)
 		setInt(&c.OllamaPort, DefaultOllamaPort)
+		setInt(&c.KolibriPort, DefaultKolibriPort)
 		setInt(&c.JellyfinPort, DefaultJellyfinPort)
 		setInt(&c.ImmichPort, DefaultImmichPort)
 		setInt(&c.PhotosPort, DefaultPhotosPort)
@@ -199,7 +205,7 @@ func (c *Config) applyDefaults() error {
 	if c.ContainerPath == "" {
 		c.ContainerPath = "/usr/local/bin/container"
 	}
-	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.JellyfinPort, c.ImmichPort, c.PhotosPort} {
+	for _, p := range []int{c.GatewayPort, c.GatewayFallbackPort, c.KiwixPort, c.OllamaPort, c.KolibriPort, c.JellyfinPort, c.ImmichPort, c.PhotosPort} {
 		if p <= 0 || p > 65535 {
 			return errors.New("ports must be between 1 and 65535")
 		}
@@ -223,8 +229,12 @@ func (c *Config) PidFile(name string) string { return filepath.Join(c.RunDir(), 
 func (c *Config) LogFile(name string) string { return filepath.Join(c.LogDir, name+".log") }
 func (c *Config) KiwixAddr() string          { return c.BindHost + ":" + strconv.Itoa(c.KiwixPort) }
 func (c *Config) OllamaAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.OllamaPort) }
+func (c *Config) KolibriAddr() string        { return c.BindHost + ":" + strconv.Itoa(c.KolibriPort) }
 func (c *Config) JellyfinAddr() string       { return c.BindHost + ":" + strconv.Itoa(c.JellyfinPort) }
 func (c *Config) ImmichAddr() string         { return c.BindHost + ":" + strconv.Itoa(c.ImmichPort) }
+
+// KolibriDir holds Kolibri's home directory (SQLite databases, provisioning config and PEX cache).
+func (c *Config) KolibriDir() string { return filepath.Join(c.StateDir, "kolibri") }
 
 // JellyfinDir holds Jellyfin's data and configuration; JellyfinBackupsDir its copies from before a version change.
 func (c *Config) JellyfinDir() string        { return filepath.Join(c.StateDir, "jellyfin") }
@@ -241,7 +251,7 @@ func (c *Config) ContainersRunDir() string { return filepath.Join(c.RunDir(), "c
 
 // EnsureDirs creates the state and log directories.
 func (c *Config) EnsureDirs() error {
-	for _, d := range []string{c.StateDir, c.RunDir(), c.ManifestDir(), c.KiwixDir(), c.MapStylesDir(), c.LogDir} {
+	for _, d := range []string{c.StateDir, c.RunDir(), c.ManifestDir(), c.KiwixDir(), c.KolibriDir(), c.MapStylesDir(), c.LogDir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}

@@ -50,7 +50,7 @@ items:
   - item: woodworking-qa
   - item: electronics-qa
   - item: ham-radio-qa
-  - item: khan-academy
+  - item: kolibri-khan-academy-en
   - item: phet
   - item: libretexts
     variant: all
