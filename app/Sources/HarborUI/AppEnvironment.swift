@@ -47,6 +47,11 @@ public enum Screen: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
+/// The tabs of the Settings window.
+public enum SettingsTab: String, Hashable, Sendable {
+    case general, manifest, media, photos, updates, about
+}
+
 /// Everything the scenes share.
 @MainActor
 @Observable
@@ -57,10 +62,13 @@ public final class AppEnvironment {
     public let onboarding: OnboardingModel
     public let media: MediaModel
     public let photos: PhotosModel
+    public let seaworthyFixes: SeaworthyFixModel
     public let updater: any AppUpdater
     public let appVersion: String
 
     public var screen: Screen = .status
+    /// The tab the Settings window shows.
+    public var settingsTab: SettingsTab = .general
     /// The stow plan sheet; set it to show a stow plan before anything is stowed.
     public var stowPlan: StowPlanModel?
     public var showOnboarding = false
@@ -90,11 +98,28 @@ public final class AppEnvironment {
         self.daemon = daemon
         self.media = MediaModel(store: store, passwords: passwords)
         self.photos = PhotosModel(store: store, passwords: passwords)
+        self.seaworthyFixes = SeaworthyFixModel(store: store, daemon: daemon, appVersion: appVersion)
         self.updater = updater
         self.appVersion = appVersion
         self.onboarding = OnboardingModel(
             store: store, daemon: daemon, manifest: manifest, appVersion: appVersion
         )
+    }
+
+    /// Takes the user to where a seaworthy check's steps are done: a screen of the main window, or a Settings tab.
+    public func open(_ destination: SeaworthyDestination) {
+        switch destination {
+        case .services: screen = .status
+        case .stores: screen = .stores
+        case .storage: screen = .storage
+        case .sharing: screen = .sharing
+        case .mediaSettings:
+            settingsTab = .media
+            openSettings()
+        case .photosSettings:
+            settingsTab = .photos
+            openSettings()
+        }
     }
 
     /// Opens the stow plan sheet for `request`.

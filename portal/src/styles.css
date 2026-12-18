@@ -725,6 +725,54 @@ button.list-item {
   font-weight: 600;
 }
 
+.attention {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.hero .attention-title {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.attention-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.attention-item {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--warn);
+}
+
+.attention-item[data-result='fail'] {
+  border-inline-start-color: var(--bad);
+}
+
+.attention-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+.hero .attention-impact {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.hero .attention-more {
+  margin-top: 8px;
+}
+
 .home-search {
   margin-top: 20px;
 }

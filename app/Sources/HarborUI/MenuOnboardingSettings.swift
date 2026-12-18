@@ -379,13 +379,14 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { general }
-            Tab("Manifest", systemImage: "books.vertical") { manifest }
-            Tab("Media", systemImage: "play.rectangle.on.rectangle") { MediaSettings(env: env) }
-            Tab("Photos", systemImage: "photo.on.rectangle") { PhotosSettings(env: env) }
-            Tab("Updates", systemImage: "arrow.down.app") { updates }
-            Tab("About", systemImage: "info.circle") { about }
+        @Bindable var env = env
+        TabView(selection: $env.settingsTab) {
+            Tab("General", systemImage: "gearshape", value: SettingsTab.general) { general }
+            Tab("Manifest", systemImage: "books.vertical", value: SettingsTab.manifest) { manifest }
+            Tab("Media", systemImage: "play.rectangle.on.rectangle", value: SettingsTab.media) { MediaSettings(env: env) }
+            Tab("Photos", systemImage: "photo.on.rectangle", value: SettingsTab.photos) { PhotosSettings(env: env) }
+            Tab("Updates", systemImage: "arrow.down.app", value: SettingsTab.updates) { updates }
+            Tab("About", systemImage: "info.circle", value: SettingsTab.about) { about }
         }
         .frame(width: 560, height: 520)
     }

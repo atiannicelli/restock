@@ -29,6 +29,18 @@ extension MockAdminAPI {
                let running = state.services.first(where: { $0.id.rawValue == service }) {
                 checks[index].result = running.state == .running ? .pass : .fail
                 checks[index].message = running.state == .running ? nil : running.stateReason
+                if running.state != .running {
+                    // Mirrors harbord/internal/seaworthy/guide.go for a service that isn't running.
+                    checks[index].impact = "\(running.title) won't work for anyone until it's running."
+                    checks[index].steps = [
+                        "On the Status screen, under Services, choose Restart next to \(running.title) (Start if it's stopped).",
+                        "If it stops again, its log is in /Library/Logs/SnugHarbor; the last lines usually say why.",
+                        "Run the check again.",
+                    ]
+                    checks[index].fixScreen = .services
+                    checks[index].subject = .init(serviceId: running.id)
+                    checks[index].fix = checks[index].fix ?? checks[index].steps?.first
+                }
             }
             if checks[index].group == .lan {
                 checks[index].result = state.lan.sharing ? .pass : .skipped
@@ -71,7 +83,14 @@ extension MockAdminAPI {
             fix: changed == nil
                 ? "Add a DHCP reservation for this Mac in your router, then confirm it."
                 : "Check the DHCP reservation in your router, then confirm the new address.",
-            fixAction: .confirmFixedAddress)
+            fixAction: .confirmFixedAddress,
+            impact: "If your router hands this Mac a new address, bookmarks, QR codes and phones pointed at the old address stop working. The harbor.local name still works for most devices.",
+            steps: [
+                "Open your router's settings and add a DHCP reservation for this Mac so it always gets the same address.",
+                "Come back to the Sharing screen and choose I've reserved it.",
+                "Run the check again.",
+            ],
+            fixScreen: .sharing)
     }
 
     static func summary(_ checks: [Schemas.SeaworthyCheck]) -> Schemas.SeaworthyRun.SummaryPayload {

@@ -41,7 +41,7 @@ func (r *Runner) services(ctx context.Context) []Check {
 			if s.LastError != nil && *s.LastError != "" {
 				msg += " " + *s.LastError
 			}
-			c = c.with(Fail, msg, "Restart it from Services, and check its log.", "")
+			c = c.with(Fail, msg, "Restart it from the Status screen, under Services.", "")
 		}
 		out = append(out, c)
 	}
@@ -103,11 +103,11 @@ func (r *Runner) files(e model.StoreEntry, c Check) Check {
 	}
 	if len(missing) > 0 {
 		return c.with(Fail, fmt.Sprintf("%d of %d files are missing, for example %s.", len(missing), len(e.Internal.Files), missing[0]),
-			"Verify it from the store list; a failed verify resupplies it.", "")
+			"Open Stores and choose Resupply now to fetch it again.", "")
 	}
 	if e.Bytes != nil && total < *e.Bytes*99/100 {
 		return c.with(Fail, fmt.Sprintf("Its files hold %d bytes, less than the %d recorded.", total, *e.Bytes),
-			"Verify it from the store list; a failed verify resupplies it.", "")
+			"Open Stores and choose Resupply now to fetch it again.", "")
 	}
 	return c.with(Pass, "", "", "")
 }

@@ -176,6 +176,11 @@ public enum Format {
         }
     }
 
+    /// The screen a check's steps are done on, as the "Open ..." button names it.
+    public static func seaworthyScreen(_ screen: Schemas.SeaworthyCheck.FixScreenPayload) -> String {
+        SeaworthyDestination(screen).label
+    }
+
     public static func seaworthyLevel(_ level: Schemas.SeaworthyLevel) -> String {
         switch level {
         case .quick: "Quick check"

@@ -48,7 +48,7 @@ type Res = ServerResponse;
 
 const API = '/api/v1';
 
-export const defaultState = (): MockState => ({ connectivity: 'offline', askAvailable: true, uploadsAllowed: true, mediaAvailable: true, photosReason: null });
+export const defaultState = (): MockState => ({ connectivity: 'offline', askAvailable: true, uploadsAllowed: true, mediaAvailable: true, photosReason: null, seaworthy: 'passed' });
 
 class HttpProblem extends Error {
   constructor(

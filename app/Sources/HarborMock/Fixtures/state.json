@@ -1106,7 +1106,13 @@
           "result": "warn",
           "message": "AutomountDisksWithoutUserLogin isn't set, so Stores mounts only after someone logs in.",
           "fix": "sudo defaults write /Library/Preferences/SystemConfiguration/autodiskmount AutomountDisksWithoutUserLogin -bool true",
-          "fix_action": "automount"
+          "fix_action": "automount",
+          "impact": "After a restart your external drives stay unmounted until someone logs in, so everything stowed on them is offline in the meantime.",
+          "steps": [
+            "Choose Fix it to let Snug Harbor turn on mounting drives before login. It asks for the admin password.",
+            "Run the check again."
+          ],
+          "fix_screen": "storage"
         },
         {
           "id": "ups",
@@ -1115,7 +1121,13 @@
           "result": "warn",
           "message": "No UPS is connected over USB.",
           "fix": "sudo pmset -u haltlevel 20 haltremain 10",
-          "fix_action": "ups_halt"
+          "fix_action": "ups_halt",
+          "impact": "A power cut turns the Mac, router and drives off at once, which can damage drives.",
+          "steps": [
+            "Connect a UPS to the Mac over USB, with the router and drives plugged into it.",
+            "Run the check again. Snug Harbor then offers to set a safe shutdown level.",
+            "This stays a warning if you choose not to use a UPS."
+          ]
         },
         {
           "id": "background_item",
