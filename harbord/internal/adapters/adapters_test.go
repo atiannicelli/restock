@@ -55,7 +55,7 @@ func TestSupplies(t *testing.T) {
 		}
 	}
 	t.Logf("variants checked: %v", checked)
-	for _, name := range []string{"kiwix-opds", "http-file", "http-index", "github-release", "ollama-registry", "overture-pmtiles"} {
+	for _, name := range []string{"kiwix-opds", "http-file", "http-index", "github-release", "ollama-registry", "overture-pmtiles", "kolibri-channel"} {
 		if checked[name] == 0 {
 			t.Errorf("no supply uses %s", name)
 		}
@@ -66,7 +66,7 @@ func TestResolverFallsBackToItemCheck(t *testing.T) {
 	reg := core.NewRegistry()
 	Register(reg)
 	for _, name := range []string{"kiwix-length", "pinned", "http-head", "http-range", "index-field", "github-asset",
-		"ollama-manifest", "pmtiles-dry-run"} {
+		"ollama-manifest", "pmtiles-dry-run", "kolibri-studio"} {
 		if _, ok := reg.Resolvers[name]; !ok {
 			t.Errorf("resolver %s missing", name)
 		}

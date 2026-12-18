@@ -20,7 +20,7 @@ var sectionDefs = []sectionDef{
 	{"maps", "Maps", "mvp", false},
 	{"ask", "Ask", "mvp", false},
 	{"files", "Files", "mvp", false},
-	{"learn", "Learn", "2", false},
+	{"learn", "Learn", "2", true},
 	{"media", "Media", "2", true},
 	{"photos", "Photos", "3", true},
 	{"apps", "Apps", "2", false},

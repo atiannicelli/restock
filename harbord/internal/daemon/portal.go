@@ -34,6 +34,7 @@ func (d *Daemon) openPortal() {
 		Seaworthy: d.portalSeaworthy,
 		Sections: map[string]portalapi.SectionState{
 			"library": d.kiwix.SectionState,
+			"learn":   d.kolibri.SectionState,
 			"maps":    d.maps.SectionState,
 			"media":   d.media.SectionState,
 			"photos":  d.photos.SectionState,
@@ -62,6 +63,9 @@ func (d *Daemon) openPortal() {
 	d.mountMaps(mux)
 	d.ask.Mount(mux, portalapi.Prefix)
 	d.docs.MountPortal(mux, portalapi.Prefix)
+	d.kolibri.MountPortal(mux, portalapi.Prefix, func(ctx context.Context) (bool, string, error) {
+		return d.portal.Section(ctx, "learn")
+	}, func(section, reason string) error { return portalapi.SectionUnavailable(section, reason) })
 	d.media.MountPortal(mux, portalapi.Prefix, func(ctx context.Context) (bool, string, error) {
 		return d.portal.Section(ctx, "media")
 	}, func(section, reason string) error { return portalapi.SectionUnavailable(section, reason) })

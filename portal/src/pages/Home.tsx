@@ -22,7 +22,7 @@ const SECTION_INFO: Record<SectionId, { icon: IconName; blurb: string }> = {
   tools: { icon: 'tool', blurb: 'Calculators and reference tools' },
 };
 
-const ORDER: SectionId[] = ['library', 'maps', 'ask', 'files', 'media', 'photos', 'sources', 'learn', 'apps', 'tools'];
+const ORDER: SectionId[] = ['library', 'learn', 'maps', 'ask', 'files', 'media', 'photos', 'sources', 'apps', 'tools'];
 
 function Hero({ status }: { status: Status }) {
   const now = useNow();

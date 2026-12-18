@@ -4,7 +4,7 @@ id: runtime-python
 title: Python 3.12
 summary: A standalone Python build for add-ons such as Kolibri and Argos Translate.
 category: runtime
-phase: '2'
+phase: mvp
 hidden: true
 languages:
 - zxx

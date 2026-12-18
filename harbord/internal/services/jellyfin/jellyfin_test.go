@@ -980,3 +980,45 @@ func TestPeopleWithPhotos(t *testing.T) {
 		t.Fatalf("remove: %v, Immich disabled %v", err, photos.disabled)
 	}
 }
+
+func TestPeopleWithLearn(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	photos := &fakePhotos{stowed: true, accounts: map[string]string{}, disabled: map[string]bool{}}
+	learn := &fakePhotos{stowed: true, accounts: map[string]string{}, disabled: map[string]bool{}}
+	h.svc.SetPhotos(photos)
+	h.svc.SetLearn(learn)
+	h.start()
+
+	p, pw, err := h.svc.AddPerson(ctx, "Jordan")
+	if err != nil || p.Accounts.Jellyfin == nil || p.Accounts.Immich == nil || p.Accounts.Kolibri == nil {
+		t.Fatalf("add with all three apps: %v %+v", err, p)
+	}
+	if learn.accounts[p.Accounts.Kolibri.UserID] != pw {
+		t.Fatalf("Kolibri password mismatch: got %q, want %q", learn.accounts[p.Accounts.Kolibri.UserID], pw)
+	}
+
+	// If Kolibri fails during AddPerson, both Jellyfin and Immich accounts are disabled again.
+	learn.fail = errors.New("kolibri is down")
+	if _, _, err := h.svc.AddPerson(ctx, "Taylor"); err == nil {
+		t.Fatal("add succeeded with Kolibri failing")
+	}
+	if u := h.fake.userByName("Taylor"); u == nil || u.Policy["IsDisabled"] != true {
+		t.Fatalf("Jellyfin account not rolled back: %+v", u)
+	}
+	if !photos.disabled["im2"] {
+		t.Fatalf("Immich account not rolled back: %+v", photos.disabled)
+	}
+	learn.fail = nil
+
+	// ResetPassword updates all three with one new password.
+	p, pw2, err := h.svc.ResetPassword(ctx, p.ID)
+	if err != nil || learn.accounts[p.Accounts.Kolibri.UserID] != pw2 || photos.accounts[p.Accounts.Immich.UserID] != pw2 {
+		t.Fatalf("reset: %v %+v", err, p)
+	}
+
+	// RemovePerson disables Kolibri too.
+	if err := h.svc.RemovePerson(ctx, p.ID); err != nil || !learn.disabled[p.Accounts.Kolibri.UserID] {
+		t.Fatalf("remove: %v, Kolibri disabled %v", err, learn.disabled)
+	}
+}

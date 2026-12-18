@@ -4,7 +4,7 @@ id: runtime-kolibri
 title: Kolibri
 summary: Learning Equality's offline learning platform, run with the bundled Python.
 category: runtime
-phase: '2'
+phase: mvp
 hidden: true
 languages:
 - zxx

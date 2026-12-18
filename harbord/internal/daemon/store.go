@@ -25,6 +25,7 @@ import (
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/immich"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/jellyfin"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/kiwix"
+	"github.com/atiannicelli/snug-harbor/harbord/internal/services/kolibri"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/maps"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/services/ollama"
 	"github.com/atiannicelli/snug-harbor/harbord/internal/store"
@@ -44,6 +45,8 @@ func (d *Daemon) openStores(ctx context.Context) error {
 
 	d.kiwix = kiwix.New(kiwix.Options{Config: d.cfg, Supervisor: d.sup, Stores: d.storeList, Alerts: d.al,
 		Log: d.log.With("component", "kiwix")})
+	d.kolibri = kolibri.New(kolibri.Options{Config: d.cfg, Supervisor: d.sup, KV: d.db,
+		Log: d.log.With("component", "kolibri")})
 	d.ollama = ollama.New(ollama.Options{Config: d.cfg, Supervisor: d.sup, ModelsDir: d.vols.ModelsDir,
 		Log: d.log.With("component", "ollama")})
 	d.index = search.NewIndex(d.log.With("component", "search"))
@@ -73,6 +76,7 @@ func (d *Daemon) openStores(ctx context.Context) error {
 		Log:     d.log.With("component", "jellyfin"),
 	})
 	d.photos = d.newPhotos()
+	d.media.SetLearn(d.kolibri)
 
 	var err error
 	d.docs, err = documents.New(documents.Options{
@@ -116,10 +120,19 @@ func (d *Daemon) openStores(ctx context.Context) error {
 		Bandwidth: func() int64 { return d.pipe.Bandwidth() },
 	})
 	d.pipe = pipeline.New(pipeline.Config{
-		DB:          d.db,
-		Manifest:    d.storeManifest,
-		Registry:    d.reg,
-		Services:    core.ServiceSet{kiwix.ServiceID: d.kiwix, ollama.ServiceID: d.ollama, search.ServiceID: search.NewService(d.index), maps.ServiceID: d.maps, jellyfin.ServiceID: d.media, immich.ServiceID: d.photos},
+		DB:       d.db,
+		Manifest: d.storeManifest,
+		Registry: d.reg,
+		Services: core.ServiceSet{
+			kiwix.ServiceID:    d.kiwix,
+			kolibri.ServiceID:  d.kolibri,
+			"runtime":          runtimeService{kolibri: d.kolibri},
+			ollama.ServiceID:   d.ollama,
+			search.ServiceID:   search.NewService(d.index),
+			maps.ServiceID:     d.maps,
+			jellyfin.ServiceID: d.media,
+			immich.ServiceID:   d.photos,
+		},
 		Docks:       d.vols,
 		Prechecker:  d.stowPlanner,
 		RetiredItem: d.retiredItem,
@@ -156,6 +169,7 @@ func (d *Daemon) boot(ctx context.Context) {
 	d.pipe.Reconcile(ctx)
 	d.kiwix.Refresh(ctx)
 	go d.kiwix.Watch(ctx)
+	d.kolibri.Refresh(ctx)
 	d.ollama.Refresh(ctx)
 	d.maps.Refresh(ctx)
 	d.media.Refresh(ctx)
@@ -244,6 +258,7 @@ func (d *Daemon) watchStores(ctx context.Context) {
 				d.syncRetired(ctx)
 			case events.DockChanged:
 				d.kiwix.Refresh(ctx)
+				d.kolibri.Refresh(ctx)
 				d.ollama.Refresh(ctx)
 				d.maps.Refresh(ctx)
 				d.media.Refresh(ctx)
@@ -254,6 +269,9 @@ func (d *Daemon) watchStores(ctx context.Context) {
 }
 
 func (d *Daemon) stopStores() {
+	if d.kolibri != nil {
+		d.kolibri.Close()
+	}
 	if d.ask != nil {
 		d.ask.Close()
 	}
@@ -386,4 +404,37 @@ func (d *Daemon) askModels(ctx context.Context) ([]ask.Model, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// runtimeService dispatches shared runtime supplies (serve.service: runtime, such as runtime-python) to the services
+// that depend on them.
+type runtimeService struct {
+	kolibri *kolibri.Service
+}
+
+func (runtimeService) ID() string { return "runtime" }
+
+func (r runtimeService) isPython(sv core.Served) bool {
+	return (sv.Item != nil && sv.Item.ID == kolibri.PythonItem) || (sv.Entry != nil && sv.Entry.SupplyID == kolibri.PythonItem)
+}
+
+func (r runtimeService) Activate(ctx context.Context, sv core.Served) error {
+	if r.kolibri != nil && r.isPython(sv) {
+		return r.kolibri.Activate(ctx, sv)
+	}
+	return nil
+}
+
+func (r runtimeService) Deactivate(ctx context.Context, sv core.Served) error {
+	if r.kolibri != nil && r.isPython(sv) {
+		return r.kolibri.Deactivate(ctx, sv)
+	}
+	return nil
+}
+
+func (r runtimeService) Health(ctx context.Context, sv core.Served) error {
+	if r.kolibri != nil && r.isPython(sv) {
+		return r.kolibri.Health(ctx, sv)
+	}
+	return nil
 }
