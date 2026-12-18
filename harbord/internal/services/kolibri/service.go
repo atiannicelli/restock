@@ -66,9 +66,6 @@ type Options struct {
 	KV         KV
 	// BaseURL is Kolibri's origin. By default, http://Config.KolibriAddr().
 	BaseURL string
-	// GatewayPort returns the LAN port the gateway listens on, so Kolibri's sandboxed zipcontent iframe points at
-	// the gateway instead of an unreachable loopback port. By default, Config.GatewayPort.
-	GatewayPort func() int
 	// Run executes a Kolibri management command (scanforcontent, --version). By default, exec.CommandContext.
 	Run func(ctx context.Context, binary string, args, env []string, dir string) ([]byte, error)
 	Log *slog.Logger
@@ -112,13 +109,12 @@ type PortalChannel struct {
 
 // Service is the kolibri core.Service: the Python runtime, the Kolibri PEX runtime, and every stowed channel.
 type Service struct {
-	cfg         *config.Config
-	proc        *supervisor.Process
-	kv          KV
-	base        string
-	gatewayPort func() int
-	run         func(ctx context.Context, binary string, args, env []string, dir string) ([]byte, error)
-	log         *slog.Logger
+	cfg  *config.Config
+	proc *supervisor.Process
+	kv   KV
+	base string
+	run  func(ctx context.Context, binary string, args, env []string, dir string) ([]byte, error)
+	log  *slog.Logger
 
 	mu         sync.Mutex
 	python     *pythonEntry
@@ -147,18 +143,13 @@ func New(o Options) *Service {
 	if run == nil {
 		run = defaultRun
 	}
-	gwPort := o.GatewayPort
-	if gwPort == nil {
-		gwPort = func() int { return o.Config.GatewayPort }
-	}
 	s := &Service{
-		cfg:         o.Config,
-		kv:          o.KV,
-		base:        strings.TrimRight(o.BaseURL, "/"),
-		gatewayPort: gwPort,
-		run:         run,
-		log:         o.Log.With("service", ServiceID),
-		channels:    map[string]*channelEntry{},
+		cfg:      o.Config,
+		kv:       o.KV,
+		base:     strings.TrimRight(o.BaseURL, "/"),
+		run:      run,
+		log:      o.Log.With("service", ServiceID),
+		channels: map[string]*channelEntry{},
 	}
 	s.proc = o.Supervisor.Register(supervisor.Info{
 		ID: ServiceID, Title: "Kolibri", Phase: "2", Path: RootPath, Port: o.Config.KolibriPort,
@@ -459,9 +450,9 @@ func (s *Service) kolibriEnv(contentDirs []string) []string {
 	if s.cfg.KolibriZipPort > 0 {
 		env = append(env, "KOLIBRI_ZIP_CONTENT_PORT="+fmt.Sprint(s.cfg.KolibriZipPort))
 	}
-	if p := s.gatewayPort(); p > 0 {
-		env = append(env, "KOLIBRI_ZIP_CONTENT_ORIGIN="+fmt.Sprint(p))
-	}
+	// Leave KOLIBRI_ZIP_CONTENT_ORIGIN unset: Kolibri 0.19.5 validates integer ports into int and then passes them to
+	// django-csp's " ".join(), crashing every request with TypeError. Leaving it blank gives frame-src http: https:,
+	// and the gateway clears __zipContentPort in /learn/ HTML so the browser uses window.location.origin + /learn-zip/.
 	if len(contentDirs) > 0 {
 		env = append(env, "KOLIBRI_CONTENT_FALLBACK_DIRS="+strings.Join(contentDirs, ";"))
 	}
