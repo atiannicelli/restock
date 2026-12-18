@@ -275,6 +275,9 @@ public struct MediaSettings: View {
                         if let account = person.accounts.immich {
                             Text("Immich: \(account.username)").font(.caption).foregroundStyle(.secondary)
                         }
+                        if let account = person.accounts.kolibri {
+                            Text("Kolibri: \(account.username)").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button("New Password") { Task { await model.resetPassword(person) } }
@@ -292,7 +295,7 @@ public struct MediaSettings: View {
         } header: {
             Text("People")
         } footer: {
-            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show, and their own Immich account for their photos when Immich is stowed. Anyone on the network can also sign in to Jellyfin as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
+            Text("Each person gets their own Jellyfin account, so Jellyfin remembers where they are in a film or show, their own Immich account for their photos when Immich is stowed, and their own Kolibri learner account when Kolibri channels are stowed. Anyone on the network can also sign in to Jellyfin as \(model.status?.setup.householdUser ?? "Household") and leave the password empty.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -348,6 +351,12 @@ public struct MediaCredentialsSheet: View {
                         GridRow {
                             Text("Immich email").foregroundStyle(.secondary)
                             Text(immich.username).textSelection(.enabled)
+                        }
+                    }
+                    if let kolibri = credentials.person.accounts.kolibri {
+                        GridRow {
+                            Text("Kolibri username").foregroundStyle(.secondary)
+                            Text(kolibri.username).textSelection(.enabled)
                         }
                     }
                     GridRow {

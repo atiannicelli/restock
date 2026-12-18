@@ -76,6 +76,7 @@ func (d *Daemon) openStores(ctx context.Context) error {
 		Log:     d.log.With("component", "jellyfin"),
 	})
 	d.photos = d.newPhotos()
+	d.media.SetLearn(d.kolibri)
 
 	var err error
 	d.docs, err = documents.New(documents.Options{

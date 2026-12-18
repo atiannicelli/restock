@@ -115,6 +115,7 @@ type Service struct {
 	tm        tmCache
 	lastAlert time.Time
 	photos    AccountProvider
+	learn     AccountProvider
 }
 
 type serverEntry struct {

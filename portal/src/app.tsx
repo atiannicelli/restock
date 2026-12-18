@@ -10,6 +10,7 @@ import { Library } from './pages/Library';
 import { Reader } from './pages/Reader';
 import { Files } from './pages/Files';
 import { Sources } from './pages/Sources';
+import { Learn } from './pages/Learn';
 import { Media } from './pages/Media';
 import { Photos } from './pages/Photos';
 import { ComingLater, NotFound } from './pages/Other';
@@ -171,6 +172,7 @@ function Page({ route }: { route: Route }) {
     case '/photos':
       return <Photos route={route} />;
     case '/learn':
+      return <Learn route={route} />;
     case '/apps':
     case '/tools':
       return <ComingLater route={route} />;

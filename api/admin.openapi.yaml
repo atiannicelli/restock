@@ -4766,6 +4766,10 @@ components:
               oneOf:
                 - $ref: '#/components/schemas/MediaAccount'
                 - type: 'null'
+            kolibri:
+              oneOf:
+                - $ref: '#/components/schemas/MediaAccount'
+                - type: 'null'
     PhotosStatus:
       type: object
       required: [state, state_reason, runtime, runtime_version, runtime_package, runtime_installed, store_id, version, server_urls, library, library_bytes,

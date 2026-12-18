@@ -23,10 +23,11 @@ type Person struct {
 	Accounts  PersonAccounts `json:"accounts"`
 }
 
-// PersonAccounts are a person's accounts in each media app.
+// PersonAccounts are a person's accounts in each stowed app.
 type PersonAccounts struct {
 	Jellyfin *Account `json:"jellyfin"`
 	Immich   *Account `json:"immich"`
+	Kolibri  *Account `json:"kolibri"`
 }
 
 // Account is one app account.
@@ -53,11 +54,27 @@ func (s *Service) SetPhotos(p AccountProvider) {
 	s.mu.Unlock()
 }
 
+// SetLearn sets the Kolibri account provider.
+func (s *Service) SetLearn(p AccountProvider) {
+	s.mu.Lock()
+	s.learn = p
+	s.mu.Unlock()
+}
+
 func (s *Service) photosProvider() AccountProvider {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.photos != nil && s.photos.Stowed() {
 		return s.photos
+	}
+	return nil
+}
+
+func (s *Service) learnProvider() AccountProvider {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.learn != nil && s.learn.Stowed() {
+		return s.learn
 	}
 	return nil
 }
@@ -158,10 +175,10 @@ func (s *Service) disableJellyfin(ctx context.Context, a *Account) error {
 }
 
 func notStowed() error {
-	return problem.Conflict("media_not_stowed", "Neither Jellyfin nor Immich is stowed, so there are no accounts to create.")
+	return problem.Conflict("media_not_stowed", "None of Jellyfin, Immich or Kolibri is stowed, so there are no accounts to create.")
 }
 
-// AddPerson adds a person and creates their accounts in each stowed media app with one new password, which is
+// AddPerson adds a person and creates their accounts in each stowed app with one new password, which is
 // returned only now. If an account can't be created, the ones already created are disabled again.
 func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, error) {
 	name = strings.Join(strings.Fields(name), " ")
@@ -178,11 +195,30 @@ func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, e
 		return Person{}, "", problem.Conflict("person_exists", name+" is already on the list.")
 	}
 	photos := s.photosProvider()
-	if !s.Stowed() && photos == nil {
+	learn := s.learnProvider()
+	if !s.Stowed() && photos == nil && learn == nil {
 		return Person{}, "", notStowed()
 	}
 	password := newPassword()
 	var acc PersonAccounts
+	rollback := func() {
+		rctx := context.WithoutCancel(ctx)
+		if acc.Jellyfin != nil {
+			if derr := s.disableJellyfin(rctx, acc.Jellyfin); derr != nil {
+				s.log.Warn("disable the Jellyfin account after another app failed", "err", derr)
+			}
+		}
+		if acc.Immich != nil && photos != nil {
+			if derr := photos.DisableAccount(rctx, acc.Immich.UserID); derr != nil {
+				s.log.Warn("disable the Immich account after another app failed", "err", derr)
+			}
+		}
+		if acc.Kolibri != nil && learn != nil {
+			if derr := learn.DisableAccount(rctx, acc.Kolibri.UserID); derr != nil {
+				s.log.Warn("disable the Kolibri account after another app failed", "err", derr)
+			}
+		}
+	}
 	if s.Stowed() {
 		if acc.Jellyfin, err = s.createJellyfin(ctx, name, password); err != nil {
 			return Person{}, "", err
@@ -191,14 +227,18 @@ func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, e
 	if photos != nil {
 		a, err := photos.CreateAccount(ctx, name, password)
 		if err != nil {
-			if acc.Jellyfin != nil {
-				if derr := s.disableJellyfin(context.WithoutCancel(ctx), acc.Jellyfin); derr != nil {
-					s.log.Warn("disable the Jellyfin account after Immich failed", "err", derr)
-				}
-			}
+			rollback()
 			return Person{}, "", err
 		}
 		acc.Immich = &a
+	}
+	if learn != nil {
+		a, err := learn.CreateAccount(ctx, name, password)
+		if err != nil {
+			rollback()
+			return Person{}, "", err
+		}
+		acc.Kolibri = &a
 	}
 	p := Person{ID: ids.New(ids.Person), Name: name, CreatedAt: s.now().UTC(), Accounts: acc}
 	if err := s.savePeople(ctx, append(people, p)); err != nil {
@@ -207,8 +247,8 @@ func (s *Service) AddPerson(ctx context.Context, name string) (Person, string, e
 	return p, password, nil
 }
 
-// RemovePerson disables the person's accounts, keeping their watch logbook and photos in case they come back, and
-// takes them off the list.
+// RemovePerson disables the person's accounts, keeping their watch logbook, photos and learning progress in case they
+// come back, and takes them off the list.
 func (s *Service) RemovePerson(ctx context.Context, id string) error {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
@@ -232,11 +272,18 @@ func (s *Service) RemovePerson(ctx context.Context, id string) error {
 			}
 		}
 	}
+	if a := people[i].Accounts.Kolibri; a != nil {
+		if learn := s.learnProvider(); learn != nil {
+			if err := learn.DisableAccount(ctx, a.UserID); err != nil {
+				return err
+			}
+		}
+	}
 	return s.savePeople(ctx, slices.Delete(people, i, i+1))
 }
 
 // ResetPassword gives all the person's accounts one new password, returned only now. It also creates their account
-// in a media app stowed since they were added.
+// in an app stowed since they were added.
 func (s *Service) ResetPassword(ctx context.Context, id string) (Person, string, error) {
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
@@ -250,7 +297,8 @@ func (s *Service) ResetPassword(ctx context.Context, id string) (Person, string,
 	}
 	p := people[i]
 	photos := s.photosProvider()
-	if !s.Stowed() && photos == nil {
+	learn := s.learnProvider()
+	if !s.Stowed() && photos == nil && learn == nil {
 		return Person{}, "", notStowed()
 	}
 	password := newPassword()
@@ -281,6 +329,19 @@ func (s *Service) ResetPassword(ctx context.Context, id string) (Person, string,
 				return Person{}, "", err
 			}
 			p.Accounts.Immich = &a
+		}
+	}
+	if learn != nil {
+		if a := p.Accounts.Kolibri; a != nil {
+			if err := learn.SetPassword(ctx, a.UserID, password); err != nil {
+				return Person{}, "", err
+			}
+		} else {
+			a, err := learn.CreateAccount(ctx, p.Name, password)
+			if err != nil {
+				return Person{}, "", err
+			}
+			p.Accounts.Kolibri = &a
 		}
 	}
 	if p.Accounts != people[i].Accounts {

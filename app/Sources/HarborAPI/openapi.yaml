@@ -5537,6 +5537,8 @@ components:
               $ref: '#/components/schemas/MediaAccount'
             immich:
               $ref: '#/components/schemas/MediaAccount'
+            kolibri:
+              $ref: '#/components/schemas/MediaAccount'
     PhotosStatus:
       type: object
       required:

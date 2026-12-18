@@ -11,6 +11,7 @@ import type {
   Document,
   EmergencyGroup,
   FileList,
+  LearnInfo,
   LibrarySearchResults,
   LibrarySuggestion,
   MapsInfo,
@@ -249,6 +250,7 @@ export const api = {
     signal?: AbortSignal,
   ) => getJSON<FileList>('/files', query, signal),
   sources: (signal?: AbortSignal) => getJSON<{ sources: Source[] }>('/sources', undefined, signal),
+  learn: (signal?: AbortSignal) => getJSON<LearnInfo>('/learn', undefined, signal),
   media: (signal?: AbortSignal) => getJSON<MediaInfo>('/media', undefined, signal),
   photos: (signal?: AbortSignal) => getJSON<PhotosInfo>('/photos', undefined, signal),
 };

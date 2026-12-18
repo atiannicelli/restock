@@ -63,6 +63,8 @@ export type FileList = S['FileList'];
 export type FileEntry = S['FileEntry'];
 export type Source = S['Source'];
 
+export type LearnChannel = S['LearnChannel'];
+export type LearnInfo = { channels: LearnChannel[] };
 export type MediaLibrary = S['MediaLibrary'];
 export type MediaInfo = { libraries: MediaLibrary[]; web_url: string; server_urls: string[] };
 export type PhotosInfo = { server_urls: string[]; port: number };
