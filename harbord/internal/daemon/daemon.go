@@ -274,7 +274,12 @@ func (d *Daemon) openGateway(ctx context.Context) error {
 		FilesDir:     d.filesDir,
 		SourceDir:    d.sourceDir,
 		Apps: map[string]gateway.App{
-			"/learn/":     {Addr: d.cfg.KolibriAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20, SameOriginFrame: true},
+			"/learn/": {
+				Addr: d.cfg.KolibriAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20, SameOriginFrame: true,
+				HTMLReplace: map[string]string{
+					fmt.Sprintf(`"__zipContentPort":"%d"`, d.cfg.KolibriZipPort): `"__zipContentPort":""`,
+				},
+			},
 			"/learn-zip/": {Addr: d.cfg.KolibriZipAddr(), Section: "learn", Title: "Learn", MaxBody: 64 << 20, SameOriginFrame: true},
 			"/media/":     {Addr: d.cfg.JellyfinAddr(), Section: "media", Title: "Media", MaxBody: 64 << 20},
 		},

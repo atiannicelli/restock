@@ -49,13 +49,7 @@ func (d *Daemon) openStores(ctx context.Context) error {
 		Config:     d.cfg,
 		Supervisor: d.sup,
 		KV:         d.db,
-		GatewayPort: func() int {
-			if d.gw != nil && d.gw.Port() > 0 {
-				return d.gw.Port()
-			}
-			return d.cfg.GatewayPort
-		},
-		Log: d.log.With("component", "kolibri"),
+		Log:        d.log.With("component", "kolibri"),
 	})
 	d.ollama = ollama.New(ollama.Options{Config: d.cfg, Supervisor: d.sup, ModelsDir: d.vols.ModelsDir,
 		Log: d.log.With("component", "ollama")})

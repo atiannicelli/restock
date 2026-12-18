@@ -1,14 +1,17 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +36,9 @@ type App struct {
 	MaxBody int64
 	// SameOriginFrame allows the app to embed its own pages in an iframe (e.g. Kolibri's EPUB/HTML5 viewer sandbox).
 	SameOriginFrame bool
+	// HTMLReplace rewrites literal substrings in text/html 200 responses from the app (used to clear Kolibri's
+	// loopback __zipContentPort so browsers use window.location.origin + /learn-zip/ on any host or IP).
+	HTMLReplace map[string]string
 }
 
 const appRetryAfter = 30
@@ -65,6 +71,9 @@ func (g *Gateway) appProxy(a App) http.Handler {
 			pr.SetXForwarded()
 			dropCookie(pr.Out, ClientCookie)
 			dropCookie(pr.Out, LegacyClientCookie)
+			if len(a.HTMLReplace) > 0 && !strings.Contains(pr.In.URL.Path, "/static/") && !strings.Contains(pr.In.URL.Path, "/content/") {
+				pr.Out.Header.Del("Accept-Encoding")
+			}
 		},
 		Transport: transport,
 		// Video and music stream; send what arrives without waiting for a full buffer.
@@ -72,6 +81,26 @@ func (g *Gateway) appProxy(a App) http.Handler {
 		ModifyResponse: func(resp *http.Response) error {
 			for _, k := range []string{"X-Content-Type-Options", "Referrer-Policy", "X-Frame-Options"} {
 				resp.Header.Del(k)
+			}
+			if len(a.HTMLReplace) > 0 && resp.StatusCode == http.StatusOK &&
+				strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") &&
+				resp.Header.Get("Content-Encoding") == "" {
+				const maxHTML = 4 << 20
+				body, err := io.ReadAll(io.LimitReader(resp.Body, maxHTML+1))
+				if err != nil {
+					return err
+				}
+				_ = resp.Body.Close()
+				if len(body) <= maxHTML {
+					for old, rep := range a.HTMLReplace {
+						body = bytes.ReplaceAll(body, []byte(old), []byte(rep))
+					}
+					resp.Body = io.NopCloser(bytes.NewReader(body))
+					resp.ContentLength = int64(len(body))
+					resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
+				} else {
+					resp.Body = io.NopCloser(bytes.NewReader(body))
+				}
 			}
 			return nil
 		},

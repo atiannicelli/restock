@@ -630,6 +630,11 @@ func TestPortalMissing(t *testing.T) {
 
 func TestAppSameOriginFrameHeaders(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/page") {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<script>{"__zipContentPort":"8707"}</script>`))
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	}))
@@ -639,11 +644,23 @@ func TestAppSameOriginFrameHeaders(t *testing.T) {
 		Config: &config.Config{},
 		SPA:    fstest.MapFS{},
 		Apps: map[string]App{
+			"/learn/": {
+				Addr: addr, Section: "learn", Title: "Learn", SameOriginFrame: true,
+				HTMLReplace: map[string]string{`"__zipContentPort":"8707"`: `"__zipContentPort":""`},
+			},
 			"/learn-zip/": {Addr: addr, Section: "learn", Title: "Learn", SameOriginFrame: true},
 			"/media/":     {Addr: addr, Section: "media", Title: "Media"},
 		},
 		Log: slog.New(slog.DiscardHandler),
 	})
+
+	reqHTML := httptest.NewRequest("GET", "http://127.0.0.1/learn/page", nil)
+	reqHTML.RemoteAddr = loop
+	recHTML := httptest.NewRecorder()
+	g.Handler().ServeHTTP(recHTML, reqHTML)
+	if recHTML.Code != 200 || recHTML.Body.String() != `<script>{"__zipContentPort":""}</script>` {
+		t.Errorf("HTMLReplace = %d %q", recHTML.Code, recHTML.Body.String())
+	}
 
 	req1 := httptest.NewRequest("GET", "http://127.0.0.1/learn-zip/content/static/sandbox/index.html", nil)
 	req1.RemoteAddr = loop

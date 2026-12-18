@@ -316,12 +316,14 @@ func TestKolibriLifecycleAndPortal(t *testing.T) {
 		"KOLIBRI_URL_PATH_PREFIX=/learn/",
 		"KOLIBRI_ZIP_CONTENT_URL_PATH_PREFIX=/learn-zip/",
 		"KOLIBRI_ZIP_CONTENT_PORT=18707",
-		"KOLIBRI_ZIP_CONTENT_ORIGIN=80",
 		"KOLIBRI_DISABLE_PING=true",
 	} {
 		if !strings.Contains(joinedEnv, want) {
 			t.Errorf("scan env missing %q:\n%s", want, joinedEnv)
 		}
+	}
+	if strings.Contains(joinedEnv, "KOLIBRI_ZIP_CONTENT_ORIGIN=") {
+		t.Errorf("KOLIBRI_ZIP_CONTENT_ORIGIN must stay unset (Kolibri 0.19.5 CSP crashes on integer port):\n%s", joinedEnv)
 	}
 	// Empty /api/auth/facility/ triggered automatic facility repair before scanforcontent.
 	h.mu.Lock()
