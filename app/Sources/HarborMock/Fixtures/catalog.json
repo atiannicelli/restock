@@ -6024,7 +6024,7 @@
   {
    "schema_version": 1,
    "id": "archive-8tb",
-   "title": "Archive (8 TB)",
+   "title": "Ark (8 TB)",
    "summary": "Everything in the catalog at its largest size, with room for country-sized maps, several AI models and years of growth.",
    "description": "The archive kit stocks every MVP item at its comprehensive variant. It uses about a fifth of the drive at first, which\nleaves room to pick a whole country (or several regions) for the maps, to add Phase 2 items such as Kolibri channels and\nDailyMed, and for collections to grow between restocks.\n",
    "phase": "mvp",
@@ -6221,7 +6221,7 @@
   {
    "schema_version": 1,
    "id": "community-2tb",
-   "title": "Community (2 TB)",
+   "title": "Schooner (2 TB)",
    "summary": "A library for a neighbourhood, school or clinic: everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger AI models.",
    "phase": "mvp",
    "drive_bytes": 2000000000000,
@@ -6413,7 +6413,7 @@
   {
    "schema_version": 1,
    "id": "household-512gb",
-   "title": "Household (512 GB)",
+   "title": "Sloop (512 GB)",
    "summary": "A well-stocked home library: full Wikipedia with images, medical references, survival and repair guides, practical books, textbooks, detailed regional maps with address search, and a capable AI model.",
    "phase": "mvp",
    "drive_bytes": 512000000000,
@@ -6568,7 +6568,7 @@
   {
    "schema_version": 1,
    "id": "pocket-128gb",
-   "title": "Pocket (128 GB)",
+   "title": "Skiff (128 GB)",
    "summary": "The essentials for a small drive or a Mac's spare internal space: a compact encyclopedia, medical and preparedness guides, repair, maps of your region and a small AI model.",
    "phase": "mvp",
    "drive_bytes": 128000000000,

@@ -137,10 +137,10 @@ actual drives before anything downloads.
 
 | Loadout | Drive | Stored size (approx) | What's in it |
 |---|---|---|---|
-| **Pocket** | 128 GB | 58 GB | Wikipedia introductions and top articles with images, Simple English Wikipedia, Wikivoyage, medical references, Army manuals, Ready.gov and preparedness guides, Appropedia, canning, gardening, cooking, iFixit, PhET, OpenStax essentials, regional maps with place search, and a 4B AI model |
-| **Household** | 512 GB | 263 GB | Full Wikipedia with images, every medical, food and repair source, the survival guides except Survivor Library, LibreTexts and OpenStax, Wikibooks, practical and science books from Project Gutenberg, programming references, detailed regional maps with address search, and 8B and 3B AI models |
-| **Community** | 2 TB | 1.1 TB | Everything in Household at full size, plus Survivor Library, Khan Academy, TED-Ed, CrashCourse, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia, Wikisource, Wikiversity, and 30B and gpt-oss models |
-| **Archive** | 8 TB | 1.1 TB | The whole MVP manifest at its largest, leaving room for country-sized maps, Phase 2 sources and years of growth |
+| **Skiff** | 128 GB | 58 GB | Wikipedia introductions and top articles with images, Simple English Wikipedia, Wikivoyage, medical references, Army manuals, Ready.gov and preparedness guides, Appropedia, canning, gardening, cooking, iFixit, PhET, OpenStax essentials, regional maps with place search, and a 4B AI model |
+| **Sloop** | 512 GB | 263 GB | Full Wikipedia with images, every medical, food and repair source, the survival guides except Survivor Library, LibreTexts and OpenStax, Wikibooks, practical and science books from Project Gutenberg, programming references, detailed regional maps with address search, and 8B and 3B AI models |
+| **Schooner** | 2 TB | 1.1 TB | Everything in Sloop at full size, plus Survivor Library, Khan Academy, TED-Ed, CrashCourse, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia, Wikisource, Wikiversity, and 30B and gpt-oss models |
+| **Ark** | 8 TB | 1.1 TB | The whole MVP manifest at its largest, leaving room for country-sized maps, Phase 2 sources and years of growth |
 
 Regional maps scale with the region; the sizes above use Massachusetts.
 

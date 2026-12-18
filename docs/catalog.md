@@ -393,7 +393,7 @@ the user sees exactly what it needs on *their* drives before anything downloads.
 ```yaml
 schema_version: 1
 id: pocket-128gb
-title: Pocket (128 GB)
+title: Skiff (128 GB)
 summary: The essentials for a small drive ...
 phase: mvp
 drive_bytes: 128000000000     # the drive the kit is designed for

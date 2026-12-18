@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../kit.schema.json
 schema_version: 1
 id: pocket-128gb
-title: Pocket (128 GB)
+title: Skiff (128 GB)
 summary: "The essentials for a small drive or a Mac's spare internal space: a compact encyclopedia, medical and preparedness guides, repair, maps of your region and a small AI model."
 phase: mvp
 drive_bytes: 128000000000
