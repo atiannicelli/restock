@@ -97,4 +97,46 @@ import Testing
         let results = await manifest.searchRegions("united")
         #expect(!results.isEmpty)
     }
+
+    @Test func movingCardsLeftAndRightStagesAddsAndRemovals() async throws {
+        let store = try await connectedStore()
+        let manifest = await loadedManifest(store)
+        let stowed = try #require(manifest.supplies.first { manifest.isStowed($0) })
+        let unstowed = try #require(manifest.supplies.first { !manifest.isStowed($0) && !manifest.needsRegion($0) && $0.status.available })
+
+        #expect(manifest.isOnRight(stowed))
+        #expect(!manifest.isOnRight(unstowed))
+        #expect(!manifest.hasPendingChanges)
+
+        // Move stowed card left -> staged for removal, appears in leftSupplies.
+        manifest.moveLeft(stowed)
+        #expect(!manifest.isOnRight(stowed))
+        #expect(manifest.isMarkedForRemoval(stowed.id))
+        #expect(manifest.leftSupplies.contains { $0.id == stowed.id })
+        #expect(manifest.approxRemovalBytes > 0)
+
+        // Move unstowed card right -> staged to add, appears in rightSupplies.
+        manifest.moveRight(unstowed)
+        #expect(manifest.isOnRight(unstowed))
+        #expect(manifest.isPicked(unstowed.id))
+        #expect(manifest.rightSupplies.contains { $0.id == unstowed.id })
+
+        // Combined stow plan contains both the removal(s) and the addition.
+        let req = manifest.stowPlanRequest()
+        let removes = (req.changes ?? []).compactMap { change -> Schemas.RemoveChange? in
+            if case .remove(let r) = change { r } else { nil }
+        }
+        let adds = (req.changes ?? []).compactMap { change -> Schemas.AddChange? in
+            if case .add(let a) = change { a } else { nil }
+        }
+        #expect(removes.map(\.storeId) == stowed.status.storeIds)
+        #expect(adds.map(\.supplyId) == [unstowed.id])
+
+        // Moving them back cancels both pending changes cleanly.
+        manifest.moveRight(stowed)
+        manifest.moveLeft(unstowed)
+        #expect(manifest.isOnRight(stowed))
+        #expect(!manifest.isOnRight(unstowed))
+        #expect(!manifest.hasPendingChanges)
+    }
 }

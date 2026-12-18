@@ -4,8 +4,8 @@ import type { PageProps } from '../app';
 import { Icon, type IconName } from '../components/Icon';
 import { QrCode } from '../components/QrCode';
 import { ErrorView, Loading } from '../components/States';
-import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize, reasonText } from '../lib/format';
-import { useDocumentTitle, useNow } from '../lib/hooks';
+import { formatBytes, formatDateTime, formatNumber, pluralize } from '../lib/format';
+import { useDocumentTitle } from '../lib/hooks';
 import { appLink, navigate } from '../router';
 import { useStatus } from '../status';
 
@@ -24,62 +24,9 @@ const SECTION_INFO: Record<SectionId, { icon: IconName; blurb: string }> = {
 
 const ORDER: SectionId[] = ['library', 'learn', 'maps', 'ask', 'files', 'media', 'photos', 'sources', 'apps', 'tools'];
 
-type Issue = Status['seaworthy']['issues'][number];
-
-/** What the last offline check flagged and what it affects. Only titles and impacts reach the portal; the fixing is done on the Mac. */
-export function Attention({ issues, count }: { issues: Issue[]; count: number }) {
-  const more = count - issues.length;
-  return (
-    <div class="attention">
-      <h2 class="attention-title">Needs attention</h2>
-      <ul class="attention-list">
-        {issues.map((issue, i) => (
-          <li key={`${i}-${issue.title}`} class="attention-item" data-result={issue.result}>
-            <span class="attention-head">
-              <span class={`badge ${issue.result === 'fail' ? 'badge-bad' : 'badge-warn'}`}>
-                <Icon name="alert" size={14} />
-                {issue.result === 'fail' ? 'Needs fixing' : 'Worth a look'}
-              </span>
-              <strong>{issue.title}</strong>
-            </span>
-            {issue.impact !== '' && <p class="attention-impact">{issue.impact}</p>}
-          </li>
-        ))}
-      </ul>
-      {more > 0 && <p class="attention-more small">and {pluralize(more, 'more check')}</p>}
-    </div>
-  );
-}
-
 function Hero({ status }: { status: Status }) {
-  const now = useNow();
   const { state } = status.connectivity;
   const online = state === 'online' || state === 'degraded';
-  const seaworthy = status.seaworthy;
-  let ready: { icon: IconName; text: string };
-  switch (seaworthy.result) {
-    case 'passed':
-      ready = {
-        icon: 'check',
-        text: `Offline-ready. The last ${seaworthy.level === 'offline_drill' ? 'offline drill' : 'offline check'} passed ${formatRelative(seaworthy.finished_at, now)}.`,
-      };
-      break;
-    case 'warned':
-      ready = {
-        icon: 'alert',
-        text: 'Mostly offline-ready. The last offline check found something to look at. To sort it out, open the Snug Harbor app on the Mac.',
-      };
-      break;
-    case 'failed':
-      ready = {
-        icon: 'alert',
-        text: 'Not offline-ready yet. The last offline check failed. To fix this, open the Snug Harbor app on the Mac.',
-      };
-      break;
-    default:
-      ready = { icon: 'clock', text: "The offline check hasn't run yet." };
-  }
-  const attention = (seaworthy.result === 'warned' || seaworthy.result === 'failed') && seaworthy.issues.length > 0;
   return (
     <section class="hero" data-state={state} aria-labelledby="hero-title">
       <span class="hero-icon">
@@ -89,14 +36,9 @@ function Hero({ status }: { status: Status }) {
         <h1 id="hero-title">{online ? 'The internet is up' : 'The internet is down'}</h1>
         <p>
           {online
-            ? 'Everything here is also stowed on this Mac, so it keeps working if the internet goes down.'
+            ? 'Everything here is stowed on this Mac, so it keeps working if the internet goes down.'
             : `Since ${formatDateTime(status.connectivity.since)}. Everything below still works from this Mac.`}
         </p>
-        <p class="ready-line">
-          <Icon name={ready.icon} size={18} />
-          {ready.text}
-        </p>
-        {attention && <Attention issues={seaworthy.issues} count={seaworthy.issue_count} />}
       </div>
     </section>
   );
@@ -133,51 +75,26 @@ function HomeSearch() {
 
 function SectionTile({ section }: { section: Section }) {
   const info = SECTION_INFO[section.id];
-  const body = (
-    <>
+  const label =
+    section.id === 'sources'
+      ? pluralize(section.item_count, 'stowed item')
+      : section.id === 'learn'
+        ? pluralize(section.item_count, 'channel')
+        : section.id === 'ask' || section.id === 'media' || section.id === 'photos'
+          ? 'Ready'
+          : pluralize(section.item_count, 'item');
+  return (
+    <a class="tile" href={appLink(section.path)}>
       <Icon name={info.icon} size={26} />
       <span class="tile-title">{section.title}</span>
       <span class="muted small">{info.blurb}</span>
-      <span class="small">
-        {section.available ? (
-          section.id === 'sources' ? (
-            pluralize(section.item_count, 'stowed item')
-          ) : section.id === 'ask' || section.id === 'media' || section.id === 'photos' ? (
-            'Ready'
-          ) : (
-            pluralize(section.item_count, 'item')
-          )
-        ) : (
-          <span class={section.reason === 'coming_later' ? 'badge' : 'badge badge-warn'}>
-            {section.reason === 'coming_later' ? 'Coming later' : reasonText(section.reason)}
-          </span>
-        )}
-      </span>
-    </>
-  );
-  if (!section.available && section.reason === 'coming_later') {
-    return (
-      <div class="tile" aria-disabled="true">
-        {body}
-      </div>
-    );
-  }
-  return (
-    <a class="tile" href={appLink(section.path)}>
-      {body}
+      <span class="small">{label}</span>
     </a>
   );
 }
 
 function Stores({ status }: { status: Status }) {
-  const now = useNow();
   const { stores } = status;
-  const total = Math.max(1, stores.fresh + stores.due + stores.overdue);
-  const parts = [
-    { key: 'fresh', label: 'Up to date', n: stores.fresh },
-    { key: 'due', label: 'Check due', n: stores.due },
-    { key: 'overdue', label: 'Overdue', n: stores.overdue },
-  ] as const;
   return (
     <section class="section card" aria-labelledby="stores-title">
       <h2 id="stores-title">Stores</h2>
@@ -190,34 +107,7 @@ function Stores({ status }: { status: Status }) {
           <dt>On disk</dt>
           <dd>{formatBytes(stores.bytes)}</dd>
         </div>
-        <div class="stat">
-          <dt>Last resupply</dt>
-          <dd>{status.last_resupply_at ? formatRelative(status.last_resupply_at, now) : 'Never'}</dd>
-        </div>
-        <div class="stat">
-          <dt>Next resupply</dt>
-          <dd>{status.next_resupply_at ? formatRelative(status.next_resupply_at, now) : 'Not scheduled'}</dd>
-        </div>
       </dl>
-      <div class="freshness-bar" role="img" aria-label={parts.map((p) => `${p.n} ${p.label.toLowerCase()}`).join(', ')}>
-        {parts.map((p) =>
-          p.n > 0 ? <span key={p.key} class={`fresh-${p.key}`} style={{ width: `${(p.n / total) * 100}%` }} /> : null,
-        )}
-      </div>
-      <ul class="legend">
-        {parts.map((p) => (
-          <li key={p.key}>
-            <span class={`swatch fresh-${p.key}`} aria-hidden="true" />
-            {p.label}: {formatNumber(p.n)}
-          </li>
-        ))}
-      </ul>
-      {(stores.updating > 0 || stores.offline > 0) && (
-        <p class="small muted section-note">
-          {stores.updating > 0 && `${pluralize(stores.updating, 'item')} resupplying now. `}
-          {stores.offline > 0 && `${pluralize(stores.offline, 'item')} on a drive that isn't connected.`}
-        </p>
-      )}
     </section>
   );
 }
@@ -258,37 +148,27 @@ export function Home(_: PageProps) {
     if (error) return <ErrorView error={error} retry={reload} title="Can't reach Snug Harbor" />;
     return <Loading />;
   }
-  const sorted = [...sections].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
-  const later = sorted.filter((s) => s.reason === 'coming_later');
-  const now = sorted.filter((s) => s.reason !== 'coming_later');
+  const available = [...sections]
+    .filter((s) => s.available)
+    .sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
   return (
     <>
-      {error !== undefined && <ErrorView error={error} retry={reload} title="Lost touch with the Mac" />}
       <Hero status={status} />
       <HomeSearch />
-      <section class="section" aria-labelledby="sections-title">
-        <h2 id="sections-title">What's stowed</h2>
-        <div class="tiles">
-          {now.map((s) => (
-            <SectionTile key={s.id} section={s} />
-          ))}
-        </div>
-        {later.length > 0 && (
-          <>
-            <h3 class="section-sub muted">Coming later</h3>
-            <div class="tiles">
-              {later.map((s) => (
-                <SectionTile key={s.id} section={s} />
-              ))}
-            </div>
-          </>
-        )}
-      </section>
+      {available.length > 0 && (
+        <section class="section" aria-labelledby="sections-title">
+          <h2 id="sections-title">What's stowed</h2>
+          <div class="tiles">
+            {available.map((s) => (
+              <SectionTile key={s.id} section={s} />
+            ))}
+          </div>
+        </section>
+      )}
       <Stores status={status} />
       <Share status={status} />
       <p class="small muted section">
         {status.hostname} · {status.timezone}
-        {status.manifest_version ? ` · manifest ${status.manifest_version}` : ''}
       </p>
     </>
   );

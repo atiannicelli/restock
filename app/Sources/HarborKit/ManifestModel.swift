@@ -2,11 +2,11 @@ import Foundation
 import Observation
 import HarborAPI
 
-/// The manifest browser: categories, items, variants, loadouts, and the items picked for the next stow plan.
+/// The manifest browser: categories, items, variants, loadouts, and the adds/removals staged for the next stow plan.
 @MainActor
 @Observable
 public final class ManifestModel {
-    /// An item the user picked, waiting to go into a stow plan.
+    /// An item the user moved right (to add), waiting to go into a stow plan.
     public struct Pick: Identifiable, Equatable, Sendable {
         public var id: String { supplyId }
         public var supplyId: String
@@ -19,6 +19,22 @@ public final class ManifestModel {
             self.title = title
             self.variant = variant
             self.region = region
+        }
+    }
+
+    /// A stowed item the user moved left (to remove), waiting to go into a stow plan.
+    public struct Removal: Identifiable, Equatable, Sendable {
+        public var id: String { supplyId }
+        public var supplyId: String
+        public var storeIds: [String]
+        public var title: String
+        public var approxBytes: Int64
+
+        public init(supplyId: String, storeIds: [String], title: String, approxBytes: Int64) {
+            self.supplyId = supplyId
+            self.storeIds = storeIds
+            self.title = title
+            self.approxBytes = approxBytes
         }
     }
 
@@ -36,6 +52,7 @@ public final class ManifestModel {
     /// Show items that belong to a later phase.
     public var showUnavailable = false
     public private(set) var picks: [Pick] = []
+    public private(set) var removals: [Removal] = []
     /// The drive new items go to; `nil` lets harbord choose the primary drive.
     public var targetDockId: String?
 
@@ -74,6 +91,16 @@ public final class ManifestModel {
         }
     }
 
+    /// Items in the left column ("Available"): not stowed (and not staged to add), plus stowed items staged for removal.
+    public var leftSupplies: [Schemas.SupplySummary] {
+        filteredSupplies.filter { !isOnRight($0) }
+    }
+
+    /// Items in the right column ("On Snug Harbor"): stowed (unless staged for removal), plus items staged to add.
+    public var rightSupplies: [Schemas.SupplySummary] {
+        filteredSupplies.filter { isOnRight($0) }
+    }
+
     public func supplies(in category: Schemas.CatalogCategory) -> [Schemas.SupplySummary] {
         filteredSupplies.filter { $0.category == category }
     }
@@ -86,6 +113,22 @@ public final class ManifestModel {
         !item.status.storeIds.isEmpty
     }
 
+    /// Whether the card belongs in the right ("On Snug Harbor") column.
+    public func isOnRight(_ item: Schemas.SupplySummary) -> Bool {
+        (isStowed(item) && !isMarkedForRemoval(item.id)) || isPicked(item.id)
+    }
+
+    /// Actual stowed bytes for an item from the live store list, or its default variant estimate.
+    public func stowedBytes(_ item: Schemas.SupplySummary) -> Int64 {
+        let ids = Set(item.status.storeIds)
+        let actual: Int64 = store.stores
+            .filter { ids.contains($0.id) }
+            .compactMap(\.bytes)
+            .reduce(0) { $0 + Int64($1) }
+        if actual > 0 { return actual }
+        return defaultVariant(item)?.approxBytes ?? 0
+    }
+
     /// Items with parameters need a region before they can be planned.
     public func needsRegion(_ item: Schemas.SupplySummary) -> Bool {
         item.hasParams
@@ -95,9 +138,10 @@ public final class ManifestModel {
         item.variants.first { $0.id == item.defaultVariant } ?? item.variants.first
     }
 
-    // MARK: Picks
+    // MARK: Picks & Removals (Board movement)
 
     public func pick(_ item: Schemas.SupplySummary, variant: String? = nil, region: Schemas.Region? = nil) {
+        removals.removeAll { $0.supplyId == item.id }
         let pick = Pick(supplyId: item.id, title: item.title, variant: variant ?? item.defaultVariant, region: region)
         if let index = picks.firstIndex(where: { $0.supplyId == item.id }) {
             picks[index] = pick
@@ -114,8 +158,55 @@ public final class ManifestModel {
         picks.contains { $0.supplyId == supplyId }
     }
 
+    public func markForRemoval(_ item: Schemas.SupplySummary) {
+        guard isStowed(item) else { return }
+        picks.removeAll { $0.supplyId == item.id }
+        let removal = Removal(
+            supplyId: item.id,
+            storeIds: item.status.storeIds,
+            title: item.title,
+            approxBytes: stowedBytes(item)
+        )
+        if let index = removals.firstIndex(where: { $0.supplyId == item.id }) {
+            removals[index] = removal
+        } else {
+            removals.append(removal)
+        }
+    }
+
+    public func unmarkRemoval(_ supplyId: String) {
+        removals.removeAll { $0.supplyId == supplyId }
+    }
+
+    public func isMarkedForRemoval(_ supplyId: String) -> Bool {
+        removals.contains { $0.supplyId == supplyId }
+    }
+
+    /// Moves a card to the right ("On Snug Harbor"): cancels a pending removal, or stages a new add.
+    public func moveRight(_ item: Schemas.SupplySummary, variant: String? = nil, region: Schemas.Region? = nil) {
+        if isMarkedForRemoval(item.id) {
+            unmarkRemoval(item.id)
+        } else if !isStowed(item), item.status.available {
+            pick(item, variant: variant, region: region)
+        }
+    }
+
+    /// Moves a card to the left ("Available"): cancels a pending add, or stages a stowed item for removal.
+    public func moveLeft(_ item: Schemas.SupplySummary) {
+        if isPicked(item.id) {
+            unpick(item.id)
+        } else if isStowed(item) {
+            markForRemoval(item)
+        }
+    }
+
+    public var hasPendingChanges: Bool {
+        !picks.isEmpty || !removals.isEmpty
+    }
+
     public func clearPicks() {
         picks.removeAll()
+        removals.removeAll()
     }
 
     /// The manifest sizes of the picks; the stow plan replaces these with resolved sizes.
@@ -126,15 +217,26 @@ public final class ManifestModel {
         }
     }
 
+    /// Approximate bytes freed by staged removals.
+    public var approxRemovalBytes: Int64 {
+        removals.reduce(0) { $0 + $1.approxBytes }
+    }
+
     public func stowPlanRequest() -> Schemas.StowPlanRequest {
-        let changes = picks.map { pick in
-            Schemas.StowPlanChange.add(.init(
+        var changes: [Schemas.StowPlanChange] = []
+        for removal in removals {
+            for storeId in removal.storeIds {
+                changes.append(.remove(.init(op: .remove, storeId: storeId)))
+            }
+        }
+        for pick in picks {
+            changes.append(.add(.init(
                 op: .add,
                 supplyId: pick.supplyId,
                 variant: pick.variant,
                 params: pick.region.map { Schemas.Params(region: $0) },
                 dockId: targetDockId
-            ))
+            )))
         }
         return .init(changes: changes)
     }
