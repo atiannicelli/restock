@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../kit.schema.json
 schema_version: 1
 id: household-512gb
-title: Household (512 GB)
+title: Sloop (512 GB)
 summary: "A well-stocked home library: full Wikipedia with images, medical references, survival and repair guides, practical books, textbooks, detailed regional maps with address search, and a capable AI model."
 phase: mvp
 drive_bytes: 512000000000

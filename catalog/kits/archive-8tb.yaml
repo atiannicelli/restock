@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../kit.schema.json
 schema_version: 1
 id: archive-8tb
-title: Archive (8 TB)
+title: Ark (8 TB)
 summary: "Everything in the catalog at its largest size, with room for country-sized maps, several AI models and years of growth."
 description: |
   The archive kit stocks every MVP item at its comprehensive variant. It uses about a fifth of the drive at first, which

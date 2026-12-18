@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../kit.schema.json
 schema_version: 1
 id: community-2tb
-title: Community (2 TB)
+title: Schooner (2 TB)
 summary: "A library for a neighbourhood, school or clinic: everything in the household kit at full size, plus Survivor Library, Khan Academy, all of Project Gutenberg, Stack Overflow, Spanish Wikipedia and larger AI models."
 phase: mvp
 drive_bytes: 2000000000000
