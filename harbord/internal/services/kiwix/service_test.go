@@ -33,9 +33,12 @@ const (
 
 // fakeKiwix imitates the kiwix-serve 3.8 endpoints the service uses.
 type fakeKiwix struct {
-	mu       sync.Mutex
-	searches []string
-	books    map[string]bool // names kiwix-serve knows
+	mu           sync.Mutex
+	searches     []string
+	books        map[string]bool // names kiwix-serve knows
+	contentHits  int
+	catalogFail  bool
+	contentError bool
 }
 
 func (f *fakeKiwix) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +49,23 @@ func (f *fakeKiwix) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/library/catalog/v2/root.xml":
 		w.Header().Set("Content-Type", "application/atom+xml")
 		fmt.Fprint(w, `<feed/>`)
+	case p == "/library/catalog/v2/entries":
+		if f.catalogFail {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/atom+xml")
+		fmt.Fprint(w, `<feed>`)
+		for name := range f.books {
+			fmt.Fprintf(w, `<entry><link type="text/html" href="/library/content/%s"/></entry>`, xmlEscape(name))
+		}
+		fmt.Fprint(w, `</feed>`)
 	case strings.HasPrefix(p, "/library/content/"):
+		f.contentHits++
+		if f.contentError {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		name, _, _ := strings.Cut(strings.TrimPrefix(p, "/library/content/"), "/")
 		if !f.books[name] {
 			http.NotFound(w, r)

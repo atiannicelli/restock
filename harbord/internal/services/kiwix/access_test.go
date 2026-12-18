@@ -63,13 +63,57 @@ func TestCheckBooksAlertsWhenKiwixCannotOpenABook(t *testing.T) {
 	}
 
 	h.fake.setBooks("survival_en_all_maxi") // access granted, kiwix-serve restarted
+	h.fake.mu.Lock()
+	h.fake.contentHits = 0
+	h.fake.mu.Unlock()
 	h.svc.CheckBooks(ctx)
 	if len(al.resolved) != 1 || al.resolved[0].StoreID != storeWiki || al.resolved[0].SupplyID != "survival-wiki" {
 		t.Fatalf("resolved = %+v", al.resolved)
 	}
+	h.fake.mu.Lock()
+	hits := h.fake.contentHits
+	h.fake.mu.Unlock()
+	if hits != 0 {
+		t.Errorf("healthy CheckBooks hit /content/ %d times, want 0 (OPDS catalog only)", hits)
+	}
 	h.svc.CheckBooks(ctx)
 	if len(al.raised) != 1 || len(al.resolved) != 1 {
 		t.Errorf("a healthy library raised %d / resolved %d alerts, want no more", len(al.raised), len(al.resolved))
+	}
+}
+
+// A busy or erroring kiwix-serve must not trigger false Full Disk Access alerts.
+func TestCheckBooksIgnoresTransientServerErrors(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	al := &recAlerts{}
+	h.svc.alerts = al
+
+	if err := h.svc.Activate(ctx, h.runtime()); err != nil {
+		t.Fatal(err)
+	}
+	wiki := h.books(storeWiki, "survival-wiki", "survival_en_all_maxi_2026-10.zim", newTestZIM("Survival Wiki", "survival_en_all", "eng", 0xa1, true))
+	h.fake.setBooks()
+	if err := h.svc.Activate(ctx, wiki); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, h.svc.Process(), supervisor.Running)
+
+	h.fake.mu.Lock()
+	h.fake.catalogFail = true
+	h.fake.mu.Unlock()
+	h.svc.CheckBooks(ctx)
+	if len(al.raised) != 0 {
+		t.Fatalf("catalog 503 raised alerts: %+v", al.raised)
+	}
+
+	h.fake.mu.Lock()
+	h.fake.catalogFail = false
+	h.fake.contentError = true
+	h.fake.mu.Unlock()
+	h.svc.CheckBooks(ctx)
+	if len(al.raised) != 0 {
+		t.Fatalf("content 500 raised alerts: %+v", al.raised)
 	}
 }
 
